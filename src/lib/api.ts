@@ -1,0 +1,624 @@
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080/api';
+
+interface ApiResponse<T = any> {
+  status: boolean;
+  message: string;
+  data?: T;
+  errors?: Record<string, string[]>;
+}
+
+class ApiClient {
+  private isRefreshing = false;
+  private refreshPromise: Promise<string | null> | null = null;
+
+  private getAuthHeaders(): HeadersInit {
+    const token = localStorage.getItem('access_token');
+    return {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    };
+  }
+
+  private async refreshAccessToken(): Promise<string | null> {
+    const refreshToken = localStorage.getItem('refresh_token');
+    if (!refreshToken) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+
+      const data = await response.json();
+      
+      if (response.ok && data.status && data.data?.access_token) {
+        const newAccessToken = data.data.access_token;
+        localStorage.setItem('access_token', newAccessToken);
+        return newAccessToken;
+      } else {
+        // Refresh token juga expired, hapus tokens dan redirect ke login
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        window.location.href = '/auth/login';
+        return null;
+      }
+    } catch (error) {
+      console.error('Token refresh failed:', error);
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      window.location.href = '/auth/login';
+      return null;
+    }
+  }
+
+  private async handleResponse<T>(response: Response, originalRequest?: () => Promise<Response>): Promise<ApiResponse<T>> {
+    // Jika response 401 dan ada refresh token, coba refresh
+    if (response.status === 401 && localStorage.getItem('refresh_token') && originalRequest) {
+      if (this.isRefreshing) {
+        // Jika sudah ada proses refresh, tunggu hasilnya
+        const newToken = await this.refreshPromise;
+        if (newToken) {
+          // Retry request dengan token baru
+          const retryResponse = await originalRequest();
+          return this.handleResponse<T>(retryResponse);
+        }
+      } else {
+        // Mulai proses refresh
+        this.isRefreshing = true;
+        this.refreshPromise = this.refreshAccessToken();
+        
+        const newToken = await this.refreshPromise;
+        this.isRefreshing = false;
+        this.refreshPromise = null;
+        
+        if (newToken) {
+          // Retry request dengan token baru
+          const retryResponse = await originalRequest();
+          return this.handleResponse<T>(retryResponse);
+        }
+      }
+    }
+
+    // Baca sebagai text dulu untuk handle response kosong / non-JSON
+    const text = await response.text();
+    let parsed: any = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch (e) {
+        // bukan JSON valid, biarkan sebagai teks
+        parsed = text;
+      }
+    }
+    
+    if (!response.ok) {
+      const message = (parsed && typeof parsed === 'object' && parsed.message)
+        || (typeof parsed === 'string' && parsed)
+        || response.statusText
+        || 'Something went wrong';
+      // Sertakan status code agar mudah di-handle di UI (mis. mendeteksi 401)
+      const errText = `${response.status} ${message}`;
+      throw new Error(errText);
+    }
+    
+    // Jika JSON valid, kembalikan apa adanya
+    if (parsed && typeof parsed === 'object') {
+      return parsed as ApiResponse<T>;
+    }
+    
+    // Jika server balas string (mis. ""), balikan response default agar tidak crash di caller
+    return {
+      status: true,
+      message: typeof parsed === 'string' ? parsed : (response.statusText || 'OK'),
+    } as ApiResponse<T>;
+  }
+
+  async get<T>(endpoint: string): Promise<ApiResponse<T>> {
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'GET',
+      headers: this.getAuthHeaders(),
+    });
+    
+    const response = await makeRequest();
+    return this.handleResponse<T>(response, makeRequest);
+  }
+
+  async post<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    
+    const response = await makeRequest();
+    return this.handleResponse<T>(response, makeRequest);
+  }
+
+  async put<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PUT',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    
+    const response = await makeRequest();
+    return this.handleResponse<T>(response, makeRequest);
+  }
+
+  async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'DELETE',
+      headers: this.getAuthHeaders(),
+    });
+    
+    const response = await makeRequest();
+    return this.handleResponse<T>(response, makeRequest);
+  }
+
+  async patch<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PATCH',
+      headers: this.getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+
+    const response = await makeRequest();
+    return this.handleResponse<T>(response, makeRequest);
+  }
+}
+
+export const apiClient = new ApiClient();
+
+// Auth API
+export const authApi = {
+  register: (data: {
+    nama_bengkel: string;
+    nama_pemilik: string;
+    email: string;
+    password: string;
+    no_telepon: string;
+    alamat: string;
+  }) => apiClient.post('/auth/register', data),
+
+  login: (data: { email: string; password: string }) => 
+    apiClient.post<{
+      access_token: string;
+      refresh_token: string;
+      token_type: string;
+      expires_in: number;
+      merchant: any;
+    }>('/auth/login', data),
+
+  profile: () => apiClient.get('/profile'),
+  
+  updateProfile: (data: any) => apiClient.put('/profile', data),
+
+  refresh: (refreshToken: string) => 
+    apiClient.post<{
+      access_token: string;
+      token_type: string;
+      expires_in: number;
+    }>('/auth/refresh', { refresh_token: refreshToken }),
+};
+
+// Merchant API
+export const merchantApi = {
+  getProfile: () => apiClient.get('/merchant/profile'),
+  updateProfile: (data: any) => apiClient.put('/merchant/profile', data),
+};
+
+// Pelanggan API
+export const pelangganApi = {
+  getAll: (params?: { page?: string; limit?: string; search?: string; search_type?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.page) queryParams.append('page', params.page);
+    if (params?.limit) queryParams.append('limit', params.limit);
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.search_type) queryParams.append('search_type', params.search_type);
+    const queryString = queryParams.toString();
+    return apiClient.get(`/pelanggan${queryString ? `?${queryString}` : ''}`);
+  },
+  getById: (id: number) => apiClient.get(`/pelanggan/${id}`),
+  create: (data: any) => apiClient.post('/pelanggan', data),
+  update: (data: any) => apiClient.post('/pelanggan/update', data),
+  delete: (id: number) => apiClient.post('/pelanggan/delete', { id }),
+};
+
+// Layanan API
+export const layananApi = {
+  getAll: (params?: { status?: string; search?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.search) queryParams.append('search', params.search);
+    const queryString = queryParams.toString();
+    return apiClient.get(`/layanan${queryString ? `?${queryString}` : ''}`);
+  },
+  getById: (id: number) => apiClient.get(`/layanan/${id}`),
+  create: (data: any) => apiClient.post('/layanan', data),
+  update: (id: number, data: any) => apiClient.post('/layanan/update', { id, ...data }),
+  delete: (id: number) => apiClient.post('/layanan/delete', { id }),
+  toggleStatus: (id: number) => apiClient.post('/layanan/toggle-status', { id }),
+};
+
+// Barang API
+export const barangApi = {
+  getAll: (params?: {
+    page?: number;
+    per_page?: number;
+    search?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.page) queryParams.append('page', params.page.toString());
+    if (params?.per_page) queryParams.append('per_page', params.per_page.toString());
+    if (params?.search) queryParams.append('search', params.search);
+    
+    return apiClient.get(`/barang?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get(`/barang/${id}`),
+  create: (data: any) => apiClient.post('/barang', data),
+  update: (data: any) => apiClient.post('/barang/update', data),
+  delete: (id: number) => apiClient.post('/barang/delete', { id }),
+  addStock: (id: number, data: { 
+    jumlah: number;
+    harga_beli: number;
+    supplier: string;
+    tanggal_masuk: string;
+    keterangan?: string;
+  }) => {
+    return apiClient.post(`/barang/${id}/stok`, {
+      jumlah: data.jumlah,
+      harga_beli: data.harga_beli,
+      supplier: data.supplier,
+      tanggal_masuk: data.tanggal_masuk,
+      keterangan: data.keterangan || ''
+    });
+  },
+  getStokMinimum: () => apiClient.get('/barang/stok-minimum'),
+};
+
+// Stok API
+export const stokApi = {
+  getStokMasuk: (params?: {
+    limit?: string;
+    offset?: string;
+    id_barang?: string;
+    tanggal_dari?: string;
+    tanggal_sampai?: string;
+    supplier?: string;
+  }) => {
+    const queryParams = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return apiClient.get(`/stok/masuk${queryParams}`);
+  },
+  getStokKeluar: (params?: {
+    limit?: string;
+    offset?: string;
+    id_barang?: string;
+    tanggal_dari?: string;
+    tanggal_sampai?: string;
+    id_transaksi?: string;
+  }) => {
+    const queryParams = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return apiClient.get(`/stok/keluar${queryParams}`);
+  },
+  cancelStokMasuk: (id: number) => {
+    return apiClient.put(`/stok/masuk/cancel/${id}`, {});
+  },
+};
+
+// Mekanik API
+export const mekanikApi = {
+  getAll: (params?: { page?: string; limit?: string; search?: string; search_type?: string }) => {
+    const queryParams = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return apiClient.get(`/mekanik${queryParams}`);
+  },
+  getAktif: () => apiClient.get('/mekanik/aktif'),
+  getById: (id: number) => apiClient.get(`/mekanik/${id}`),
+  create: (data: {
+    nama_mekanik: string;
+    no_telepon?: string;
+    email?: string;
+    alamat?: string;
+    spesialisasi?: string;
+    status_aktif: string;
+  }) => apiClient.post('/mekanik', data),
+  update: (data: {
+    id: number;
+    nama_mekanik: string;
+    no_telepon?: string;
+    email?: string;
+    alamat?: string;
+    spesialisasi?: string;
+    status_aktif: string;
+  }) => apiClient.post('/mekanik/update', data),
+  delete: (id: number) => apiClient.post('/mekanik/delete', { id }),
+};
+
+// Transaksi API
+export const transaksiApi = {
+  getAll: (params?: { 
+    page?: string; 
+    limit?: string; 
+    status?: string; 
+    tanggal_dari?: string; 
+    tanggal_sampai?: string; 
+    pelanggan?: string 
+  }) => {
+    const queryParams = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return apiClient.get(`/transaksi${queryParams}`);
+  },
+  getById: (id: number) => apiClient.get(`/transaksi/${id}`),
+  create: (data: any) => apiClient.post('/transaksi', data),
+  updateStatus: (data: { 
+    id: number; 
+    status_transaksi?: string;
+    catatan_keluhan?: string;
+    estimasi_selesai?: string;
+    kilometer_saat_ini?: number;
+    alasan_batal?: string;
+    keterangan?: string;
+  }) => apiClient.post('/transaksi/update-status', data),
+  updateItems: (data: {
+    id: number;
+    barang?: Array<{
+      id_barang: number;
+      jumlah: number;
+      harga: number;
+    }>;
+    layanan?: Array<{
+      id_layanan: number;
+      harga: number;
+    }>;
+    total_barang?: number;
+    total_layanan?: number;
+    diskon?: number;
+    tarif_layanan?: number;
+    nilai_tarif_layanan?: number;
+    pajak?: number;
+    nilai_pajak?: number;
+    total_bayar?: number;
+  }) => apiClient.post('/transaksi/update-items', data),
+
+  updateBarang: (id: number, data: { id_barang: number, jumlah: number, harga_jual: number }) => 
+    apiClient.post('/transaksi/update-barang', {
+      id_transaksi: id,
+      ...data
+    }),
+
+  updateLayanan: (id: number, data: { id_layanan: number, jumlah?: number, harga: number }) => 
+    apiClient.post('/transaksi/update-layanan', {
+      id_transaksi: id,
+      ...data
+    }),
+  getRiwayatService: (params: { no_telepon: string; limit?: number }) => {
+    const queryParams = new URLSearchParams({ no_telepon: params.no_telepon });
+    if (params.limit) queryParams.append('limit', params.limit.toString());
+    return apiClient.get(`/transaksi/riwayat-service?${queryParams.toString()}`);
+  },
+  
+  searchByKode: (kode_transaksi: string) => 
+    apiClient.get(`/transaksi/search-by-kode?kode_transaksi=${encodeURIComponent(kode_transaksi)}`),
+};
+
+// Jenis Kendaraan API
+// Master Data API - Flexible API for various dropdown data
+export const masterDataApi = {
+  getAll: (key?: string) => {
+    const endpoint = key ? `/master-data?key=${key}` : '/master-data';
+    return apiClient.get(endpoint);
+  },
+  getById: (id: number) => apiClient.get(`/master-data/${id}`),
+  create: (data: { key: string; value: string; description?: string; is_active?: boolean }) => 
+    apiClient.post('/master-data', data),
+  update: (id: number, data: { key: string; value: string; description?: string; is_active?: boolean }) => 
+    apiClient.put(`/master-data/${id}`, data),
+  delete: (id: number) => apiClient.delete(`/master-data/${id}`),
+  getKeys: () => apiClient.get('/master-data/keys'),
+  getByKey: (key: string) => apiClient.get(`/master-data?key=${key}`),
+  getTarifConfig: () => apiClient.get('/master-data/tarif-config'),
+};
+
+
+
+// Dashboard API
+export const dashboardApi = {
+  getStats: () => apiClient.get('/dashboard'),
+};
+
+// Laporan API
+export const laporanApi = {
+  buktiPembayaran: (id: number) => 
+    fetch(`${API_BASE_URL}/laporan/bukti-pembayaran/${id}`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('access_token')}`,
+      },
+    }),
+  
+  laporanTransaksi: (params?: { start_date?: string; end_date?: string }) => 
+    fetch(`${API_BASE_URL}/laporan/transaksi?${new URLSearchParams(params)}`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('access_token')}`,
+      },
+    }),
+};
+
+// API untuk retur
+export const returApi = {
+  getAll: (params?: { 
+    page?: number; 
+    limit?: number; 
+    status?: string; 
+    jenis_retur?: string;
+    tanggal_dari?: string;
+    tanggal_sampai?: string;
+    search?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          queryParams.append(key, value.toString());
+        }
+      });
+    }
+    return apiClient.get(`/retur?${queryParams.toString()}`);
+  },
+  
+  getById: (id: number) => apiClient.get(`/retur/${id}`),
+  
+  create: (data: {
+    id_transaksi: number;
+    jenis_retur: string;
+    alasan_retur: string;
+    catatan_retur?: string;
+    metode_pengembalian: string;
+    total_retur_uang?: number;
+    barang_retur?: {
+      id_barang: number;
+      jumlah_retur: number;
+      kondisi_barang: string;
+      keterangan?: string;
+    }[];
+  }) => apiClient.post('/retur', data),
+
+  createManual: (data: {
+    jenis_retur: string;
+    alasan_retur: string;
+    catatan_retur?: string;
+    metode_pengembalian: string;
+    total_retur_uang?: number;
+    barang_retur?: {
+      id_barang: number;
+      nama_barang: string;
+      jumlah_retur: number;
+      harga_satuan: number;
+      kondisi_barang: string;
+      keterangan?: string;
+    }[];
+  }) => apiClient.post('/retur/manual', data),
+  
+  approve: (id: number) => apiClient.post(`/retur/${id}/approve`, {}),
+  
+  complete: (id: number) => apiClient.post(`/retur/${id}/complete`, {}),
+  
+  reject: (id: number, data: { alasan_reject: string }) => 
+    apiClient.post(`/retur/${id}/reject`, data),
+  
+  getLaporan: (params?: { tanggal_dari?: string; tanggal_sampai?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          queryParams.append(key, value);
+        }
+      });
+    }
+    return apiClient.get(`/retur/laporan?${queryParams.toString()}`);
+  },
+};
+
+// API untuk transaksi barang
+export const transaksiBarangApi = {
+  getAll: (params?: { 
+    page?: number; 
+    limit?: number; 
+    search?: string;
+    status?: string; 
+    tanggal_dari?: string;
+    tanggal_sampai?: string;
+    pelanggan?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') {
+          queryParams.append(key, value.toString());
+        }
+      });
+    }
+    const url = `/transaksi-barang?${queryParams.toString()}`;
+    console.log('API URL:', url);
+    return apiClient.get(url);
+  },
+  
+  getById: (id: number) => apiClient.get(`/transaksi-barang/${id}`),
+  
+  create: (data: {
+    id_pelanggan: number;
+    barang: {
+      kode_barang: string;
+      jumlah: number;
+    }[];
+    diskon?: number;
+    tarif_layanan?: number;
+    nilai_tarif_layanan?: number;
+    pajak?: number;
+    nilai_pajak?: number;
+    tanggal_transaksi?: string;
+    metode_bayar?: string;
+    catatan?: string;
+    status_transaksi?: string;
+    total_bayar?: number;
+  }) => apiClient.post('/transaksi-barang', data),
+  
+  update: (id: number, data: {
+    status_transaksi?: string;
+    metode_bayar?: string;
+    catatan?: string;
+  }) => apiClient.put(`/transaksi-barang/${id}`, data),
+  
+  delete: (id: number) => apiClient.delete(`/transaksi-barang/${id}`),
+  
+  createRetur: (id: number, data: {
+    jenis_retur: 'barang' | 'uang' | 'barang_uang';
+    metode_pengembalian: 'tunai' | 'transfer' | 'giro' | 'lainnya';
+    alasan_retur: string;
+    catatan_retur?: string;
+    barang: Array<{
+      id_barang: number;
+      jumlah_retur: number;
+      kondisi_barang?: 'baik' | 'rusak' | 'cacat' | 'tidak_sesuai';
+    }>;
+  }) => {
+    return apiClient.post(`/transaksi-barang/${id}/retur`, data);
+  },
+
+  addItemToTransaction: (id: number, barangId: number, jumlah: number) => {
+    return apiClient.put(`/transaksi-barang/${id}`, {
+      action: 'add_item',
+      barang_id: barangId,
+      jumlah: jumlah
+    });
+  },
+
+  removeItemFromTransaction: (id: number, itemId: number) => {
+    return apiClient.put(`/transaksi-barang/${id}`, {
+      action: 'remove_item',
+      item_id: itemId
+    });
+  },
+
+  updateItemQuantity: (id: number, itemId: number, jumlah: number) => {
+    return apiClient.post(`/transaksi-barang/${id}/update-quantity`, {
+      item_id: itemId,
+      jumlah: jumlah
+    });
+  },
+
+  updateStatus: (id: number, status: string, paymentData?: any) => {
+    return apiClient.post(`/transaksi-barang/${id}/status`, {
+      status_transaksi: status,
+      ...paymentData
+    });
+  },
+  
+  searchByKode: (kode_transaksi_barang: string) => 
+    apiClient.get(`/transaksi-barang/search-by-kode?kode_transaksi_barang=${encodeURIComponent(kode_transaksi_barang)}`),
+};
+
+export default apiClient;
