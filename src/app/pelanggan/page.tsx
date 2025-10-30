@@ -156,7 +156,7 @@ export default function PelangganPage() {
       
       if (response.status) {
         if (resetData || page === 1) {
-          setPelanggan(response.data);
+          setPelanggan(response.data.data);
         } else {
           // Append data untuk load more
           setPelanggan(prev => [...prev, ...response.data]);

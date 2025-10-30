@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { EyeIcon, EyeSlashIcon } from '@/components/Icons';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 
 export default function LoginPage() {
   const [formData, setFormData] = useState({
@@ -57,8 +57,17 @@ export default function LoginPage() {
       Sign in to your account
     </h2>
     {error && (
-      <div className="alert-error mt-4" role="alert">
-        {error}
+      <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md" role="alert">
+        <div className="flex">
+          <div className="flex-shrink-0">
+            <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+            </svg>
+          </div>
+          <div className="ml-3">
+            <p className="text-sm text-red-800">{error}</p>
+          </div>
+        </div>
       </div>
     )}
   </div>
@@ -91,17 +100,28 @@ export default function LoginPage() {
         >
           Password
         </label>
-        <div className="mt-2">
+        <div className="mt-2 relative">
           <input
             id="password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             name="password"
             required
             autoComplete="current-password"
             value={formData.password}
             onChange={handleChange}
-            className="block w-full rounded-md bg-white px-3 py-1.5 text-base text-gray-900 outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 sm:text-sm/6"
+            className="block w-full rounded-md bg-white px-3 py-1.5 pr-10 text-base text-gray-900 outline-1 -outline-offset-1 outline-gray-300 placeholder:text-gray-400 focus:outline-2 focus:-outline-offset-2 focus:outline-indigo-600 sm:text-sm/6"
           />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"
+          >
+            {showPassword ? (
+              <EyeSlashIcon className="h-5 w-5" />
+            ) : (
+              <EyeIcon className="h-5 w-5" />
+            )}
+          </button>
         </div>
       </div>
       <div>
@@ -115,13 +135,13 @@ export default function LoginPage() {
       </div>
     </form>
     <p className="mt-10 text-center text-sm/6 text-gray-500">
-      Not a member?
-      <a
-        href="#"
+      Belum punya akun?{' '}
+      <Link
+        href="/register"
         className="font-semibold text-indigo-600 hover:text-indigo-500"
       >
-        Start a 14 day free trial
-      </a>
+        Daftar sekarang
+      </Link>
     </p>
   </div>
 </div>
