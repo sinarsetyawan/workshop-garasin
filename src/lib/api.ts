@@ -205,6 +205,16 @@ export const authApi = {
       token_type: string;
       expires_in: number;
     }>('/auth/refresh', { refresh_token: refreshToken }),
+
+  googleAuth: (idToken: string) => 
+    apiClient.post<{
+      access_token: string;
+      refresh_token: string;
+      token_type: string;
+      expires_in: number;
+      user: any;
+      merchant: any;
+    }>('/auth/google-auth', { idToken }),
 };
 
 // Merchant API

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { authApi } from '@/lib/api';
+import { signIn, signOut, useSession } from 'next-auth/react';
 
 interface User {
   id: number;
@@ -20,6 +21,7 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
   register: (data: {
     nama_bengkel: string;
     nama_pemilik: string;
@@ -50,12 +52,33 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const { data: session, status } = useSession();
 
   const isAuthenticated = !!user && !!token;
 
   useEffect(() => {
     const initAuth = async () => {
       try {
+        // Check for Google session first
+        if (session?.user && status === 'authenticated') {
+          // User logged in with Google
+          const googleUser: User = {
+            id: parseInt(session.user.id || '0'),
+            nama_bengkel: session.user.name || '',
+            nama_pemilik: session.user.name || '',
+            email: session.user.email || '',
+            no_telepon: '',
+            alamat: '',
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          setUser(googleUser);
+          // For Google users, we'll use a special token identifier
+          setToken('google-session-token');
+          setIsLoading(false);
+          return;
+        }
+
         const storedToken = localStorage.getItem('access_token');
         const storedRefresh = localStorage.getItem('refresh_token');
 
@@ -105,7 +128,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
 
     initAuth();
-  }, []);
+  }, [session, status]);
 
   const login = async (email: string, password: string) => {
     try {
@@ -123,6 +146,67 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     } catch (error) {
       console.error('Login error:', error);
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loginWithGoogle = async () => {
+    try {
+      setIsLoading(true);
+      
+      // Trigger Google sign-in
+      const result = await signIn('google', { 
+        redirect: false 
+      });
+      
+      if (result?.error) {
+        throw new Error(result.error);
+      }
+      
+      // Wait for session to be available
+       const maxAttempts = 10;
+       let attempts = 0;
+       let currentSession = null;
+       
+       while (attempts < maxAttempts && !currentSession) {
+         await new Promise(resolve => setTimeout(resolve, 500));
+         const { getSession } = await import('next-auth/react');
+         const sessionData = await getSession();
+         if (sessionData?.user?.email && sessionData?.idToken) {
+           currentSession = sessionData;
+           break;
+         }
+         attempts++;
+       }
+      
+      if (!currentSession?.idToken) {
+         throw new Error('Failed to get Google ID token');
+       }
+       
+       // Send Google ID token to backend
+       const response = await authApi.googleAuth(currentSession.idToken);
+      
+      if (response.status && response.data) {
+        const { access_token, refresh_token, user, merchant } = response.data;
+        
+        // Store tokens
+        localStorage.setItem('access_token', access_token);
+        localStorage.setItem('refresh_token', refresh_token);
+        setToken(access_token);
+        
+        // Set user data from backend response
+        setUser(merchant || user);
+        
+        return response.data;
+      } else {
+        throw new Error(response.message || 'Google authentication failed');
+      }
+    } catch (error) {
+      console.error('Google login error:', error);
+      // Clean up on error
+      await signOut({ redirect: false });
       throw error;
     } finally {
       setIsLoading(false);
@@ -152,7 +236,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // Handle Google logout
+    if (session) {
+      await signOut({ callbackUrl: '/login' });
+    }
+    
+    // Handle regular logout
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     setToken(null);
@@ -183,6 +273,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isLoading,
     isAuthenticated,
     login,
+    loginWithGoogle,
     register,
     logout,
     updateProfile,

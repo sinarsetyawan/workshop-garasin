@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Toaster } from 'sonner';
+import SessionProvider from '@/components/SessionProvider';
 
 export const metadata: Metadata = {
   title: "Sistem Bengkel",
@@ -16,9 +17,11 @@ export default function RootLayout({
   return (
     <html lang="id">
       <body className="antialiased">
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+        <SessionProvider>
+          <AuthProvider>
+            {children}
+          </AuthProvider>
+        </SessionProvider>
         <Toaster position="top-right" richColors />
       </body>
     </html>

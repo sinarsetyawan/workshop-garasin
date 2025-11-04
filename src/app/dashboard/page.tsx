@@ -1,18 +1,27 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSession } from 'next-auth/react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { useAuth } from '@/contexts/AuthContext';
+import GoogleDashboard from '@/components/GoogleDashboard';
 import { dashboardApi } from '@/lib/api';
-import {
-  WrenchScrewdriverIcon,
-  DocumentTextIcon,
-  CubeIcon,
-  UserGroupIcon,
-  CurrencyDollarIcon,
-  ChartBarIcon,
-} from '@/components/Icons';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { 
+  Users, 
+  DollarSign, 
+  ShoppingCart, 
+  Package,
+  TrendingUp,
+  AlertTriangle,
+  Calendar,
+  Settings,
+  Plus,
+  FileText,
+  Wrench
+} from 'lucide-react';
 
 interface DashboardStats {
   totalTransaksi: number;
@@ -29,6 +38,7 @@ interface DashboardStats {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { data: session, status } = useSession();
   const [stats, setStats] = useState<DashboardStats>({
     totalTransaksi: 0,
     totalPendapatan: 0,
@@ -39,10 +49,30 @@ export default function DashboardPage() {
   });
   const [isLoading, setIsLoading] = useState(true);
 
+  // If user is authenticated with Google, use GoogleDashboard
+  if (session?.user && status === 'authenticated') {
+    return (
+      <ProtectedRoute>
+        <Layout>
+          <GoogleDashboard />
+        </Layout>
+      </ProtectedRoute>
+    );
+  }
+
   useEffect(() => {
     const loadStats = async () => {
       try {
         setIsLoading(true);
+        
+        // Check if user is authenticated with regular login
+        const token = localStorage.getItem('access_token');
+        if (!token && !user) {
+          console.log('No authentication token found, skipping stats load');
+          setIsLoading(false);
+          return;
+        }
+
         const response = await dashboardApi.getStats();
         if (response.status && response.data) {
           // Map backend data structure to frontend expectations
@@ -71,7 +101,7 @@ export default function DashboardPage() {
     };
 
     loadStats();
-  }, []);
+  }, [user]);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -85,42 +115,42 @@ export default function DashboardPage() {
     {
       title: 'Total Transaksi',
       value: stats.totalTransaksi,
-      icon: DocumentTextIcon,
+      icon: FileText,
       color: 'bg-blue-500',
       textColor: 'text-blue-600',
     },
     {
       title: 'Total Pendapatan',
       value: formatCurrency(stats.totalPendapatan),
-      icon: CurrencyDollarIcon,
+      icon: DollarSign,
       color: 'bg-green-500',
       textColor: 'text-green-600',
     },
     {
       title: 'Total Pelanggan',
       value: stats.totalPelanggan,
-      icon: UserGroupIcon,
+      icon: Users,
       color: 'bg-purple-500',
       textColor: 'text-purple-600',
     },
     {
       title: 'Transaksi Hari Ini',
       value: stats.transaksiHariIni,
-      icon: ChartBarIcon,
+      icon: TrendingUp,
       color: 'bg-orange-500',
       textColor: 'text-orange-600',
     },
     {
       title: 'Total Layanan',
       value: stats.totalLayanan,
-      icon: WrenchScrewdriverIcon,
+      icon: Wrench,
       color: 'bg-indigo-500',
       textColor: 'text-indigo-600',
     },
     {
       title: 'Barang Stok Minimum',
       value: stats.totalBarang,
-      icon: CubeIcon,
+      icon: Package,
       color: 'bg-pink-500',
       textColor: 'text-pink-600',
     },
@@ -181,7 +211,7 @@ export default function DashboardPage() {
                 href="/transaksi/create"
                 className="flex items-center p-4 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
               >
-                <DocumentTextIcon className="h-8 w-8 text-blue-600 mr-3" />
+                <FileText className="h-8 w-8 text-blue-600 mr-3" />
                 <div>
                   <p className="font-medium text-blue-900">Transaksi Baru</p>
                   <p className="text-sm text-blue-600">Buat transaksi servis</p>
@@ -192,7 +222,7 @@ export default function DashboardPage() {
                 href="/pelanggan/create"
                 className="flex items-center p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
               >
-                <UserGroupIcon className="h-8 w-8 text-green-600 mr-3" />
+                <Users className="h-8 w-8 text-green-600 mr-3" />
                 <div>
                   <p className="font-medium text-green-900">Pelanggan Baru</p>
                   <p className="text-sm text-green-600">Tambah pelanggan</p>
@@ -203,7 +233,7 @@ export default function DashboardPage() {
                 href="/layanan/create"
                 className="flex items-center p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
               >
-                <WrenchScrewdriverIcon className="h-8 w-8 text-purple-600 mr-3" />
+                <Wrench className="h-8 w-8 text-purple-600 mr-3" />
                 <div>
                   <p className="font-medium text-purple-900">Layanan Baru</p>
                   <p className="text-sm text-purple-600">Tambah layanan</p>
@@ -214,7 +244,7 @@ export default function DashboardPage() {
                 href="/barang/create"
                 className="flex items-center p-4 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors"
               >
-                <CubeIcon className="h-8 w-8 text-orange-600 mr-3" />
+                <Package className="h-8 w-8 text-orange-600 mr-3" />
                 <div>
                   <p className="font-medium text-orange-900">Barang Baru</p>
                   <p className="text-sm text-orange-600">Tambah barang</p>
