@@ -32,7 +32,7 @@ interface MasterData {
   key: string;
   value: string;
   description: string;
-  is_active: boolean;
+  is_active: number;
   created_at: string;
   updated_at: string;
 }
@@ -191,7 +191,7 @@ export default function PelangganPage() {
       const response = await masterDataApi.getByKey('jenis_kendaraan');
       if (response.status) {
         // Filter hanya jenis kendaraan yang aktif
-        const activeJenisKendaraan = response.data.filter((item: MasterData) => item.is_active);
+        const activeJenisKendaraan = response.data.filter((item: MasterData) => item.is_active === 1);
         setJenisKendaraan(activeJenisKendaraan);
       } else {
         console.error('Gagal memuat jenis kendaraan:', response.message);

@@ -195,9 +195,9 @@ export const authApi = {
       merchant: any;
     }>('/auth/login', data),
 
-  profile: () => apiClient.get('/profile'),
+  profile: () => apiClient.get('/auth/profile'),
   
-  updateProfile: (data: any) => apiClient.put('/profile', data),
+  updateProfile: (data: any) => apiClient.put('/auth/profile', data),
 
   refresh: (refreshToken: string) => 
     apiClient.post<{
