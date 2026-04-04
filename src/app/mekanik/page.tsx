@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { mekanikApi } from '@/lib/api';
@@ -12,519 +12,453 @@ import {
   UserCircleIcon,
 } from '@/components/Icons';
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+
 interface Mekanik {
   id: number;
-  nama_mekanik: string;
-  no_telepon?: string;
-  email?: string;
-  alamat?: string;
-  spesialisasi?: string;
-  status_aktif: string;
-  created_at: string;
-  updated_at: string;
+  kodeMekanik: string;
+  nama: string;
+  noHp: string;
+  email: string;
+  spesialisasi: string;
+  pengalaman: string;
+  alamat: string;
+  status: string; // "0" = non-aktif, "1" = aktif
+  createdAt: string;
+  updatedAt: string | null;
 }
+
+interface PaginationInfo {
+  currentPage: number;
+  perPage: number;
+  totalPages: number;
+  totalItems: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function MekanikPage() {
   const [mekanikList, setMekanikList] = useState<Mekanik[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  
-  // Modal states
+  const [isLoading, setIsLoading] = useState(true);
+  const [inputSearch, setInputSearch] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | '0' | '1'>('');
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    currentPage: 1,
+    perPage: 10,
+    totalPages: 1,
+    totalItems: 0,
+    hasNext: false,
+    hasPrevious: false,
+  });
+
   const [showModal, setShowModal] = useState(false);
   const [editingMekanik, setEditingMekanik] = useState<Mekanik | null>(null);
-  
-  // Form data
   const [formData, setFormData] = useState({
-    nama_mekanik: '',
-    no_telepon: '',
+    nama: '',
+    noHp: '',
     email: '',
-    alamat: '',
     spesialisasi: '',
-    status_aktif: 'aktif'
+    pengalaman: '',
+    alamat: '',
+    status: '1',
   });
-  
-  // Search and pagination
-  const [search, setSearch] = useState('');
-  const [searchType, setSearchType] = useState('all');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalData, setTotalData] = useState(0);
-  const [isSearching, setIsSearching] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    loadMekanikData();
-  }, [currentPage]);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  // Debounce search
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (search.trim()) {
-        setCurrentPage(1);
-        loadMekanikData();
-      } else if (isSearching) {
-        setIsSearching(false);
-        setCurrentPage(1);
-        loadMekanikData();
-      }
-    }, 300);
-    
-    return () => clearTimeout(timeoutId);
-  }, [search, searchType]);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  const loadMekanikData = async () => {
+  // ─── Load Data ─────────────────────────────────────────────────────────────
+
+  const loadMekanik = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
       setError('');
-      
-      const params: any = {
-        page: currentPage.toString(),
-        limit: '20'
-      };
-      
-      if (search.trim()) {
-        params.search = search.trim();
-        params.search_type = searchType;
-        setIsSearching(true);
-      }
-      
-      const response = await mekanikApi.getAll(params);
-      
-      if (response.status) {
-        setMekanikList(response.data || []);
-        if (response.pagination) {
-          setTotalPages(response.pagination.total_pages || 1);
-          setTotalData(response.pagination.total || 0);
-        }
-      } else {
-        setError(response.message || 'Gagal memuat data mekanik');
-      }
-    } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan saat memuat data');
+      const res = await mekanikApi.getAll({
+        page,
+        perPage: pagination.perPage,
+        search: searchTerm,
+        status: statusFilter,
+      });
+      const resData = (res as any)?.data;
+      const items: Mekanik[] = resData?.data ?? [];
+      setMekanikList(items);
+      setPagination({
+        currentPage: resData?.currentPage ?? page,
+        perPage: resData?.perPage ?? 10,
+        totalPages: resData?.totalPages ?? 1,
+        totalItems: resData?.totalItems ?? items.length,
+        hasNext: resData?.hasNext ?? false,
+        hasPrevious: resData?.hasPrevious ?? false,
+      });
+    } catch (err: any) {
+      console.error('Error loading mekanik:', err);
+      setError(err.message || 'Gagal memuat data mekanik');
     } finally {
       setIsLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, statusFilter, pagination.perPage]);
+
+  useEffect(() => {
+    loadMekanik(1);
+  }, [loadMekanik]);
+
+  // Debounce search — tunggu 500ms setelah berhenti mengetik baru hit API
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchTerm(inputSearch);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [inputSearch]);
+
+  // Auto-hide success
+  useEffect(() => {
+    if (!success) return;
+    const t = setTimeout(() => setSuccess(''), 3000);
+    return () => clearTimeout(t);
+  }, [success]);
+
+  // ─── Form ───────────────────────────────────────────────────────────────────
+
+  const resetForm = () => {
+    setFormData({ nama: '', noHp: '', email: '', spesialisasi: '', pengalaman: '', alamat: '', status: '1' });
+    setEditingMekanik(null);
+    setShowModal(false);
+    setError('');
   };
 
-  const [formErrors, setFormErrors] = useState<{[key: string]: string}>({});
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleEdit = (item: Mekanik) => {
+    setEditingMekanik(item);
+    setFormData({
+      nama: item.nama || '',
+      noHp: item.noHp || '',
+      email: item.email || '',
+      spesialisasi: item.spesialisasi || '',
+      pengalaman: item.pengalaman || '',
+      alamat: item.alamat || '',
+      status: item.status || '1',
+    });
+    setShowModal(true);
+    setError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    setError('');
-    setSuccess('');
-    setFormErrors({});
-    
-    // Client-side validation
-    const errors: {[key: string]: string} = {};
-    
-    if (!formData.nama_mekanik.trim()) {
-      errors.nama_mekanik = 'Nama mekanik wajib diisi';
-    }
-    
-    if (formData.no_telepon && formData.no_telepon.length < 10) {
-      errors.no_telepon = 'Nomor telepon minimal 10 karakter';
-    }
-    
-    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      errors.email = 'Format email tidak valid';
-    }
-    
-    if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
-      setIsLoading(false);
+    if (!formData.nama.trim()) {
+      setError('Nama mekanik wajib diisi');
       return;
     }
-    
+
+    setIsSubmitting(true);
+    setError('');
+    setSuccess('');
+
     try {
-      let response;
-      
       if (editingMekanik) {
-        response = await mekanikApi.update({
+        await mekanikApi.update({
           id: editingMekanik.id,
-          ...formData
+          nama: formData.nama.trim(),
+          noHp: formData.noHp.trim(),
+          email: formData.email.trim(),
+          spesialisasi: formData.spesialisasi.trim(),
+          pengalaman: formData.pengalaman.trim(),
+          alamat: formData.alamat.trim(),
+          status: formData.status,
         });
+        setSuccess('Mekanik berhasil diperbarui');
       } else {
-        response = await mekanikApi.create(formData);
+        await mekanikApi.create({
+          nama: formData.nama.trim(),
+          noHp: formData.noHp.trim(),
+          email: formData.email.trim(),
+          spesialisasi: formData.spesialisasi.trim(),
+          pengalaman: formData.pengalaman.trim(),
+          alamat: formData.alamat.trim(),
+          status: formData.status,
+        });
+        setSuccess('Mekanik berhasil ditambahkan');
       }
-      
-      if (response.status) {
-        setSuccess(editingMekanik ? 'Mekanik berhasil diupdate' : 'Mekanik berhasil ditambahkan');
-        setShowModal(false);
-        resetForm();
-        await loadMekanikData();
-      } else {
-        // Handle API validation errors
-        if (response.errors && typeof response.errors === 'object') {
-          setFormErrors(response.errors);
-        } else {
-          setError(response.message || 'Gagal menyimpan data mekanik');
-        }
-      }
-    } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan saat menyimpan data');
+      resetForm();
+      await loadMekanik(editingMekanik ? pagination.currentPage : 1);
+    } catch (err: any) {
+      setError(err.message || 'Terjadi kesalahan');
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const handleDelete = async (mekanik: Mekanik) => {
-    if (!confirm(`Apakah Anda yakin ingin menghapus mekanik ${mekanik.nama_mekanik}?`)) {
-      return;
-    }
-    
-    setIsLoading(true);
+  // ─── Delete ─────────────────────────────────────────────────────────────────
+
+  const handleDeleteConfirm = async () => {
+    if (deleteConfirmId === null) return;
+    setIsDeleting(true);
     setError('');
-    setSuccess('');
-    
     try {
-      const response = await mekanikApi.delete(mekanik.id);
-      
-      if (response.status) {
-        setSuccess('Mekanik berhasil dihapus');
-        await loadMekanikData();
-      } else {
-        setError(response.message || 'Gagal menghapus mekanik');
-      }
-    } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan saat menghapus data');
+      await mekanikApi.delete(deleteConfirmId);
+      setSuccess('Mekanik berhasil dihapus');
+      setDeleteConfirmId(null);
+      // Jika halaman terakhir hanya satu item, mundur 1 hal
+      const newPage =
+        mekanikList.length === 1 && pagination.currentPage > 1
+          ? pagination.currentPage - 1
+          : pagination.currentPage;
+      await loadMekanik(newPage);
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus mekanik');
+      setDeleteConfirmId(null);
     } finally {
-      setIsLoading(false);
+      setIsDeleting(false);
     }
   };
 
-  const handleEdit = (mekanik: Mekanik) => {
-    setEditingMekanik(mekanik);
-    setFormData({
-      nama_mekanik: mekanik.nama_mekanik,
-      no_telepon: mekanik.no_telepon || '',
-      email: mekanik.email || '',
-      alamat: mekanik.alamat || '',
-      spesialisasi: mekanik.spesialisasi || '',
-      status_aktif: mekanik.status_aktif
-    });
-    setShowModal(true);
-  };
-
-  const resetForm = () => {
-    setFormData({
-      nama_mekanik: '',
-      no_telepon: '',
-      email: '',
-      alamat: '',
-      spesialisasi: '',
-      status_aktif: 'aktif'
-    });
-    setEditingMekanik(null);
-    setFormErrors({});
-  };
-
-  const handleAddNew = () => {
-    resetForm();
-    setShowModal(true);
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('id-ID', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
+  // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <ProtectedRoute>
       <Layout>
         <div className="space-y-6">
+
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
+          <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Master Data Mekanik</h1>
-              <p className="text-sm sm:text-base text-gray-600">Kelola data mekanik bengkel</p>
+              <h1 className="text-2xl font-bold text-gray-900">Master Data Mekanik</h1>
+              <p className="text-gray-600">Kelola data mekanik bengkel Anda</p>
             </div>
             <button
-              onClick={handleAddNew}
-              className="btn-primary flex items-center justify-center w-full sm:w-auto"
-              disabled={isLoading}
+              onClick={() => setShowModal(true)}
+              className="btn-primary flex items-center"
             >
               <PlusIcon className="h-5 w-5 mr-2" />
-              <span className="hidden sm:inline">Tambah Mekanik</span>
-              <span className="sm:hidden">Tambah</span>
+              Tambah Mekanik
             </button>
           </div>
 
           {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
+          {error && <div className="alert-error">{error}</div>}
+          {success && <div className="alert-success">{success}</div>}
 
-          {/* Search and Filter */}
-          <div className="bg-white p-4 sm:p-6 rounded-lg shadow-sm border border-gray-200">
-            <div className="flex flex-col sm:flex-row sm:items-center space-y-4 sm:space-y-0 sm:space-x-4">
-              <div className="flex-1">
-                <div className="relative">
-                  <MagnifyingGlassIcon className="h-5 w-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Cari mekanik..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-10 pr-4 py-2 w-full border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm sm:text-base"
-                  />
-                </div>
-              </div>
-              <div className="w-full sm:w-48">
-                <select
-                  value={searchType}
-                  onChange={(e) => setSearchType(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm sm:text-base"
-                >
-                  <option value="all">Semua Field</option>
-                  <option value="nama">Nama</option>
-                  <option value="telepon">No. Telepon</option>
-                  <option value="spesialisasi">Spesialisasi</option>
-                  <option value="email">Email</option>
-                </select>
-              </div>
+          {/* Filter & Search */}
+          <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="relative md:col-span-2">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Cari mekanik..."
+                className="input-field pl-10"
+                value={inputSearch}
+                onChange={e => setInputSearch(e.target.value)}
+              />
+            </div>
+            <div>
+              <select
+                className="input-field"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
+              >
+                <option value="">Semua Status</option>
+                <option value="1">Aktif</option>
+                <option value="0">Non-aktif</option>
+              </select>
             </div>
           </div>
 
-          {/* Data Table */}
+          {/* Table */}
           <div className="card">
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-2">
-              <h3 className="text-lg font-semibold text-gray-900">
-                Daftar Mekanik
-                {isSearching && search && (
-                  <span className="text-sm font-normal text-gray-500 ml-2">
-                    (hasil pencarian: "{search}")
-                  </span>
-                )}
-              </h3>
-              <div className="text-sm text-gray-500">
-                Total: {totalData} data
-              </div>
-            </div>
-
             {isLoading ? (
               <div className="text-center py-8">
-                <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                <p className="mt-2 text-gray-600">Memuat data...</p>
-              </div>
-            ) : mekanikList.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">
-                {isSearching ? 'Tidak ada data yang sesuai dengan pencarian' : 'Belum ada data mekanik'}
+                <div className="loading-spinner mx-auto mb-4"></div>
+                <p className="text-gray-600">Memuat data...</p>
               </div>
             ) : (
               <>
-                {/* Desktop Table View */}
+                {/* Desktop view */}
                 <div className="hidden lg:block overflow-x-auto">
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          No
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Nama Mekanik
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Kontak
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Spesialisasi
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Status
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Dibuat
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Aksi
-                        </th>
+                        <th className="table-header">No</th>
+                        <th className="table-header">Nama Mekanik</th>
+                        <th className="table-header">Kontak</th>
+                        <th className="table-header">Spesialisasi</th>
+                        <th className="table-header">Status</th>
+                        <th className="table-header">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {mekanikList.map((mekanik, index) => (
-                        <tr key={mekanik.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {(currentPage - 1) * 20 + index + 1}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="flex items-center">
-                              <UserCircleIcon className="h-8 w-8 text-gray-400 mr-3" />
-                              <div>
-                                <div className="text-sm font-medium text-gray-900">
-                                  {mekanik.nama_mekanik}
-                                </div>
-                                {mekanik.alamat && (
-                                  <div className="text-sm text-gray-500 truncate max-w-xs">
-                                    {mekanik.alamat}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            <div>
-                              {mekanik.no_telepon && (
-                                <div>{mekanik.no_telepon}</div>
-                              )}
-                              {mekanik.email && (
-                                <div className="text-gray-500 truncate max-w-xs">{mekanik.email}</div>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                            {mekanik.spesialisasi || '-'}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                              mekanik.status_aktif === 'aktif'
-                                ? 'bg-green-100 text-green-800'
-                                : 'bg-red-100 text-red-800'
-                            }`}>
-                              {mekanik.status_aktif === 'aktif' ? 'Aktif' : 'Non-aktif'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {formatDate(mekanik.created_at)}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <div className="flex space-x-2">
-                              <button
-                                onClick={() => handleEdit(mekanik)}
-                                className="text-blue-600 hover:text-blue-900 p-1"
-                                disabled={isLoading}
-                                title="Edit"
-                              >
-                                <PencilIcon className="h-4 w-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(mekanik)}
-                                className="text-red-600 hover:text-red-900 p-1"
-                                disabled={isLoading}
-                                title="Hapus"
-                              >
-                                <TrashIcon className="h-4 w-4" />
-                              </button>
-                            </div>
+                      {mekanikList.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                            {searchTerm ? 'Tidak ada data mekanik yang ditemukan' : 'Belum ada data mekanik'}
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        mekanikList.map((item, idx) => (
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="table-cell text-gray-500">
+                              {(pagination.currentPage - 1) * pagination.perPage + idx + 1}
+                            </td>
+                            <td className="table-cell">
+                              <div className="flex items-center">
+                                <UserCircleIcon className="h-8 w-8 text-gray-400 mr-3" />
+                                <div>
+                                  <div className="text-sm font-medium text-gray-900">
+                                    {item.nama}
+                                  </div>
+                                  <div className="text-xs text-gray-500">
+                                    {item.kodeMekanik}
+                                  </div>
+                                  {item.alamat && (
+                                    <div className="text-sm text-gray-500 truncate max-w-xs mt-0.5">
+                                      {item.alamat}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="table-cell">
+                              <div>{item.noHp}</div>
+                              <div className="text-gray-500">{item.email}</div>
+                            </td>
+                            <td className="table-cell">{item.spesialisasi || '-'}</td>
+                            <td className="table-cell">
+                              <span
+                                className={`px-2 py-1 rounded-full text-xs font-medium ${item.status === '1'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-gray-100 text-gray-600'
+                                  }`}
+                              >
+                                {item.status === '1' ? 'Aktif' : 'Non-aktif'}
+                              </span>
+                            </td>
+                            <td className="table-cell">
+                              <div className="flex space-x-2">
+                                <button
+                                  onClick={() => handleEdit(item)}
+                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                  title="Edit"
+                                >
+                                  <PencilIcon className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => setDeleteConfirmId(item.id)}
+                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                  title="Hapus"
+                                >
+                                  <TrashIcon className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
 
-                {/* Mobile Card View */}
+                {/* Mobile view */}
                 <div className="lg:hidden space-y-4">
-                  {mekanikList.map((mekanik, index) => (
-                    <div key={mekanik.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center">
-                          <UserCircleIcon className="h-10 w-10 text-gray-400 mr-3" />
-                          <div>
-                            <h4 className="text-sm font-medium text-gray-900">
-                              {mekanik.nama_mekanik}
-                            </h4>
-                            <p className="text-xs text-gray-500">
-                              #{(currentPage - 1) * 20 + index + 1}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex space-x-2">
-                          <button
-                            onClick={() => handleEdit(mekanik)}
-                            className="text-blue-600 hover:text-blue-900 p-2"
-                            disabled={isLoading}
-                            title="Edit"
-                          >
-                            <PencilIcon className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(mekanik)}
-                            className="text-red-600 hover:text-red-900 p-2"
-                            disabled={isLoading}
-                            title="Hapus"
-                          >
-                            <TrashIcon className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                      
-                      <div className="space-y-2">
-                        {mekanik.no_telepon && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Telepon:</span>
-                            <span className="text-xs text-gray-900">{mekanik.no_telepon}</span>
-                          </div>
-                        )}
-                        {mekanik.email && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Email:</span>
-                            <span className="text-xs text-gray-900 truncate ml-2">{mekanik.email}</span>
-                          </div>
-                        )}
-                        {mekanik.spesialisasi && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Spesialisasi:</span>
-                            <span className="text-xs text-gray-900">{mekanik.spesialisasi}</span>
-                          </div>
-                        )}
-                        {mekanik.alamat && (
-                          <div className="flex justify-between">
-                            <span className="text-xs text-gray-500">Alamat:</span>
-                            <span className="text-xs text-gray-900 text-right ml-2">{mekanik.alamat}</span>
-                          </div>
-                        )}
-                        <div className="flex justify-between items-center pt-2">
-                          <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                            mekanik.status_aktif === 'aktif'
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-red-100 text-red-800'
-                          }`}>
-                            {mekanik.status_aktif === 'aktif' ? 'Aktif' : 'Non-aktif'}
-                          </span>
-                          <span className="text-xs text-gray-500">
-                            {formatDate(mekanik.created_at)}
-                          </span>
-                        </div>
-                      </div>
+                  {mekanikList.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
+                      {searchTerm ? 'Tidak ada data mekanik yang ditemukan' : 'Belum ada data mekanik'}
                     </div>
-                  ))}
+                  ) : (
+                    mekanikList.map((item, idx) => (
+                      <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="flex items-center">
+                            <UserCircleIcon className="h-10 w-10 text-gray-400 mr-3" />
+                            <div>
+                              <h4 className="text-sm font-medium text-gray-900">
+                                {item.nama}
+                              </h4>
+                              <p className="text-xs text-gray-500">
+                                {item.kodeMekanik}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex space-x-2">
+                            <button
+                              onClick={() => handleEdit(item)}
+                              className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
+                            >
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => setDeleteConfirmId(item.id)}
+                              className="text-red-600 hover:bg-red-50 focus:bg-red-50 rounded-lg p-2 transition-colors"
+                            >
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 mt-2 pt-2 border-t border-gray-50">
+                          {item.noHp && (
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Telepon:</span>
+                              <span className="text-xs text-gray-900 font-medium">{item.noHp}</span>
+                            </div>
+                          )}
+                          {item.email && (
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Email:</span>
+                              <span className="text-xs text-gray-900 truncate ml-2">{item.email}</span>
+                            </div>
+                          )}
+                          {item.spesialisasi && (
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Spesialisasi:</span>
+                              <span className="text-xs text-gray-900">{item.spesialisasi}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center pt-2">
+                            <span
+                              className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === '1'
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-100 text-gray-600'
+                                }`}
+                            >
+                              {item.status === '1' ? 'Aktif' : 'Non-aktif'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
 
                 {/* Pagination */}
-                {totalPages > 1 && (
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mt-6 gap-4">
-                    <div className="text-sm text-gray-700 text-center sm:text-left">
-                      Halaman {currentPage} dari {totalPages}
-                    </div>
-                    <div className="flex justify-center space-x-2">
+                {pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                    <p className="text-sm text-gray-600">
+                      Halaman {pagination.currentPage} dari {pagination.totalPages}
+                      {' '}({pagination.totalItems} item)
+                    </p>
+                    <div className="flex space-x-2">
                       <button
-                        onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                        disabled={currentPage === 1 || isLoading}
-                        className="px-3 py-2 border border-gray-300 rounded-md text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 min-w-[80px]"
+                        onClick={() => loadMekanik(pagination.currentPage - 1)}
+                        disabled={!pagination.hasPrevious}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                       >
-                        <span className="hidden sm:inline">Sebelumnya</span>
-                        <span className="sm:hidden">Prev</span>
+                        ← Prev
                       </button>
                       <button
-                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                        disabled={currentPage === totalPages || isLoading}
-                        className="px-3 py-2 border border-gray-300 rounded-md text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 min-w-[80px]"
+                        onClick={() => loadMekanik(pagination.currentPage + 1)}
+                        disabled={!pagination.hasNext}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
                       >
-                        <span className="hidden sm:inline">Selanjutnya</span>
-                        <span className="sm:hidden">Next</span>
+                        Next →
                       </button>
                     </div>
                   </div>
@@ -534,190 +468,207 @@ export default function MekanikPage() {
           </div>
         </div>
 
-        {/* Modal Form */}
+        {/* ── Modal Tambah / Edit ── */}
         {showModal && (
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[95vh] overflow-y-auto mx-4 transform transition-all">
-              {/* Modal Header */}
-              <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4 rounded-t-xl">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-bold text-white flex items-center">
-                    <UserCircleIcon className="h-6 w-6 mr-2" />
-                    {editingMekanik ? 'Edit Mekanik' : 'Tambah Mekanik Baru'}
-                  </h3>
+          <div className="modal-overlay" onClick={resetForm}>
+            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+
+              {/* Sticky Header */}
+              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold text-gray-900">
+                    {editingMekanik ? 'Edit Mekanik' : 'Tambah Mekanik'}
+                  </h2>
                   <button
-                    onClick={() => setShowModal(false)}
-                    className="text-white hover:text-gray-200 transition-colors"
-                    disabled={isLoading}
+                    type="button"
+                    onClick={resetForm}
+                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
                   >
-                    <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
                 </div>
+
+                {/* Error Alert dalam Header */}
+                {error && (
+                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
+                    <div className="flex">
+                      <div className="flex-shrink-0">
+                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                        </svg>
+                      </div>
+                      <div className="ml-3 flex-1">
+                        <p className="text-sm text-red-700">{error}</p>
+                      </div>
+                      <button onClick={() => setError('')} className="ml-3 text-red-400 hover:text-red-600">
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Modal Body */}
-              <div className="p-6">
-                <form onSubmit={handleSubmit} className="space-y-5">
+              <div className="px-1">
+                <form onSubmit={handleSubmit} className="space-y-4">
                   {/* Nama Mekanik */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Nama Mekanik *
+                    <label htmlFor="nama" className="block text-sm font-medium text-gray-700 mb-1">
+                      Nama Mekanik <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
-                      value={formData.nama_mekanik}
-                      onChange={(e) => setFormData(prev => ({ ...prev, nama_mekanik: e.target.value }))}
-                      className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all ${
-                        formErrors.nama_mekanik ? 'border-red-500 bg-red-50' : 'border-gray-300'
-                      }`}
-                      placeholder="Masukkan nama lengkap mekanik"
-                    />
-                    {formErrors.nama_mekanik && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <svg className="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                        </svg>
-                        {formErrors.nama_mekanik}
-                      </p>
-                    )}
-                  </div>
-                  
-                  {/* No. Telepon */}
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      No. Telepon
-                      <span className="text-xs text-gray-500 font-normal ml-1">(minimal 10 digit)</span>
-                    </label>
-                    <input
-                      type="tel"
-                      value={formData.no_telepon}
-                      onChange={(e) => setFormData(prev => ({ ...prev, no_telepon: e.target.value }))}
-                      className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all ${
-                        formErrors.no_telepon ? 'border-red-500 bg-red-50' : 'border-gray-300'
-                      }`}
-                      placeholder="Contoh: 08123456789"
-                    />
-                    {formErrors.no_telepon && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <svg className="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                        </svg>
-                        {formErrors.no_telepon}
-                      </p>
-                    )}
-                  </div>
-                  
-                  {/* Email */}
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                      className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all ${
-                        formErrors.email ? 'border-red-500 bg-red-50' : 'border-gray-300'
-                      }`}
-                      placeholder="contoh@email.com"
-                    />
-                    {formErrors.email && (
-                      <p className="mt-1 text-sm text-red-600 flex items-center">
-                        <svg className="h-4 w-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-                        </svg>
-                        {formErrors.email}
-                      </p>
-                    )}
-                  </div>
-                  
-                  {/* Alamat */}
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Alamat
-                    </label>
-                    <textarea
-                      value={formData.alamat}
-                      onChange={(e) => setFormData(prev => ({ ...prev, alamat: e.target.value }))}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
-                      rows={3}
-                      placeholder="Masukkan alamat lengkap"
+                      id="nama"
+                      name="nama"
+                      required
+                      className="input-field"
+                      placeholder="Contoh: M. Ashraf"
+                      value={formData.nama}
+                      onChange={handleChange}
                     />
                   </div>
-                  
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Telepon */}
+                    <div>
+                      <label htmlFor="noHp" className="block text-sm font-medium text-gray-700 mb-1">
+                        No. Telepon
+                      </label>
+                      <input
+                        type="tel"
+                        id="noHp"
+                        name="noHp"
+                        className="input-field"
+                        placeholder="0812xxxxxx"
+                        value={formData.noHp}
+                        onChange={handleChange}
+                      />
+                    </div>
+
+                    {/* Email */}
+                    <div>
+                      <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                        Email
+                      </label>
+                      <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        className="input-field"
+                        placeholder="mekanik@email.com"
+                        value={formData.email}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
                   {/* Spesialisasi */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    <label htmlFor="spesialisasi" className="block text-sm font-medium text-gray-700 mb-1">
                       Spesialisasi
                     </label>
                     <input
                       type="text"
+                      id="spesialisasi"
+                      name="spesialisasi"
+                      className="input-field"
+                      placeholder="Contoh: Kaki kaki, motor bebek"
                       value={formData.spesialisasi}
-                      onChange={(e) => setFormData(prev => ({ ...prev, spesialisasi: e.target.value }))}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                      placeholder="Contoh: Mesin, Body, Electrical, AC"
+                      onChange={handleChange}
                     />
                   </div>
-                  
+
+                  {/* Pengalaman */}
+                  <div>
+                    <label htmlFor="pengalaman" className="block text-sm font-medium text-gray-700 mb-1">
+                      Pengalaman
+                    </label>
+                    <textarea
+                      id="pengalaman"
+                      name="pengalaman"
+                      rows={2}
+                      className="input-field resize-none"
+                      placeholder="Contoh: 5 tahun di Astra Honda"
+                      value={formData.pengalaman}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  {/* Alamat */}
+                  <div>
+                    <label htmlFor="alamat" className="block text-sm font-medium text-gray-700 mb-1">
+                      Alamat
+                    </label>
+                    <textarea
+                      id="alamat"
+                      name="alamat"
+                      rows={2}
+                      className="input-field resize-none"
+                      placeholder="Contoh: Jl. Diponegoro No 10"
+                      value={formData.alamat}
+                      onChange={handleChange}
+                    />
+                  </div>
+
                   {/* Status */}
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Status *
+                    <label htmlFor="status" className="block text-sm font-medium text-gray-700 mb-1">
+                      Status
                     </label>
                     <select
-                      value={formData.status_aktif}
-                      onChange={(e) => setFormData(prev => ({ ...prev, status_aktif: e.target.value }))}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                      required
+                      id="status"
+                      name="status"
+                      className="input-field"
+                      value={formData.status}
+                      onChange={handleChange}
                     >
-                      <option value="aktif">Aktif</option>
-                      <option value="nonaktif">Non-aktif</option>
+                      <option value="1">Aktif</option>
+                      <option value="0">Non-aktif</option>
                     </select>
                   </div>
-                  
-                  {/* Form Actions */}
-                  <div className="flex flex-col sm:flex-row sm:justify-end space-y-3 sm:space-y-0 sm:space-x-3 pt-6 border-t border-gray-200">
-                    <button
-                      type="button"
-                      onClick={() => setShowModal(false)}
-                      className="w-full sm:w-auto px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 focus:ring-2 focus:ring-gray-500 focus:border-transparent transition-all font-medium"
-                      disabled={isLoading}
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all font-medium shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
-                      disabled={isLoading}
-                    >
-                      {isLoading ? (
-                        <>
-                          <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Menyimpan...
-                        </>
-                      ) : (
-                        <>
-                          {editingMekanik ? (
-                            <>
-                              <PencilIcon className="h-4 w-4 mr-2" />
-                              Update Mekanik
-                            </>
-                          ) : (
-                            <>
-                              <PlusIcon className="h-4 w-4 mr-2" />
-                              Simpan Mekanik
-                            </>
-                          )}
-                        </>
-                      )}
-                    </button>
+
+                  <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
+                    <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
+                      <button type="button" onClick={resetForm} className="btn-secondary w-full sm:w-auto" disabled={isSubmitting}>
+                        Batal
+                      </button>
+                      <button type="submit" className="btn-primary w-full sm:w-auto" disabled={isSubmitting}>
+                        {isSubmitting ? 'Menyimpan...' : editingMekanik ? 'Perbarui' : 'Simpan'}
+                      </button>
+                    </div>
                   </div>
                 </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Konfirmasi Hapus ── */}
+        {deleteConfirmId !== null && (
+          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+              <p className="text-gray-600 mb-6">
+                Apakah Anda yakin ingin menghapus mekanik ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="btn-secondary"
+                  disabled={isDeleting}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Menghapus...' : 'Hapus'}
+                </button>
               </div>
             </div>
           </div>
