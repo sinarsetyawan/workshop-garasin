@@ -4,17 +4,23 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-interface TopNavProps {
-  isOpen?: boolean;
-  onClose?: () => void;
+interface SidebarProps {
+  isOpen: boolean;
+  onClose: () => void;
+  isMinimized: boolean;
+  onToggleMinimize: () => void;
 }
 
-const TopNav = ({ isOpen: propIsOpen, onClose }: TopNavProps) => {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
 
   const toggleSubmenu = (title: string) => {
+    if (isMinimized) {
+      onToggleMinimize(); // expand when clicking submenu while minimized
+      setOpenSubmenus([title]);
+      return;
+    }
     setOpenSubmenus(prev => 
       prev.includes(title) 
         ? prev.filter(item => item !== title)
@@ -150,185 +156,125 @@ const TopNav = ({ isOpen: propIsOpen, onClose }: TopNavProps) => {
 
   return (
     <>
-      {/* Top Navigation Bar */}
-      <nav className="bg-gray-900 text-white shadow-lg sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            {/* Logo */}
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-lg">B</span>
-              </div>
-              <span className="text-xl font-bold hidden sm:block">Bengkel App</span>
-            </div>
+      {/* Mobile Backdrop */}
+      {isOpen && (
+        <div 
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={onClose}
+        ></div>
+      )}
 
-            {/* Desktop Menu */}
-            <div className="hidden md:flex items-center space-x-1">
-              {menuItems.map((item) => {
-                const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href));
-                
-                if (item.hasSubmenu) {
-                  return (
-                    <div key={item.title} className="relative group">
-                      <button
-                        className={`flex items-center space-x-2 px-3 py-2 rounded-lg transition-colors ${
-                          isActive
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-300 hover:bg-gray-800 hover:text-white'
-                        }`}
-                      >
-                        <span className="flex-shrink-0">{item.icon}</span>
-                        <span className="font-medium text-sm">{item.title}</span>
-                        <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
-                      </button>
-                      
-                      {/* Dropdown Menu */}
-                      <div className="absolute left-0 mt-1 w-48 bg-gray-800 rounded-lg shadow-lg opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
-                        <div className="py-2">
-                          {item.submenu?.map((subItem) => {
-                            const isSubActive = pathname === subItem.href;
-                            return (
-                              <Link
-                                key={subItem.href}
-                                href={subItem.href}
-                                className={`block px-4 py-2 text-sm transition-colors ${
-                                  isSubActive
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-gray-300 hover:bg-gray-700 hover:text-white'
-                                }`}
-                              >
-                                {subItem.title}
-                              </Link>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }
-                
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center space-x-2 px-3 py-2 rounded-lg transition-colors ${
-                      isActive
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-300 hover:bg-gray-800 hover:text-white'
-                    }`}
-                  >
-                    <span className="flex-shrink-0">{item.icon}</span>
-                    <span className="font-medium text-sm">{item.title}</span>
-                  </Link>
-                );
-              })}
+      {/* Sidebar Content */}
+      <aside 
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-white text-slate-600 transition-all duration-300 ease-in-out border-r border-slate-200 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        } lg:static lg:translate-x-0 ${
+          isMinimized ? 'w-20' : 'w-64'
+        }`}
+      >
+        {/* Logo Area */}
+        <div className="flex h-16 items-center justify-between px-6 bg-white shrink-0">
+          <Link href="/" className="flex items-center space-x-3 overflow-hidden overflow-ellipsis whitespace-nowrap">
+            <div className="flex w-8 h-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white font-bold shadow-md">
+              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg>
             </div>
-
-            {/* Mobile Menu Button */}
-            <div className="md:hidden">
-              <button
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="text-gray-300 hover:text-white p-2"
-              >
-                {isMobileMenuOpen ? (
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                ) : (
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </div>
+            {!isMinimized && <span className="text-xl font-bold truncate text-slate-800 tracking-tight">Bengkel App</span>}
+          </Link>
+          
+          {/* Close button mobile */}
+          <button className="lg:hidden text-slate-400 hover:text-slate-600" onClick={onClose}>
+            <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
         </div>
 
-        {/* Mobile Menu */}
-        {isMobileMenuOpen && (
-          <div className="md:hidden bg-gray-800 border-t border-gray-700">
-            <div className="px-2 pt-2 pb-3 space-y-1">
-              {menuItems.map((item) => {
-                const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href));
-                const isSubmenuOpen = openSubmenus.includes(item.title);
-                
-                if (item.hasSubmenu) {
-                  return (
-                    <div key={item.title}>
-                      <button
-                        onClick={() => toggleSubmenu(item.title)}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors ${
-                          isActive
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-300 hover:bg-gray-700 hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center space-x-3">
-                          <span className="flex-shrink-0">{item.icon}</span>
-                          <span className="font-medium">{item.title}</span>
-                        </div>
-                        <svg 
-                          className={`w-4 h-4 transition-transform ${
-                            isSubmenuOpen ? 'rotate-180' : ''
-                          }`} 
-                          fill="none" 
-                          stroke="currentColor" 
-                          viewBox="0 0 24 24"
-                        >
+        {/* Scrollable Nav Area */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
+          <nav className="space-y-1 px-4">
+            {!isMinimized && (
+               <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
+            )}
+            
+            {menuItems.map((item, index) => {
+              const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href));
+              const isSubmenuOpen = openSubmenus.includes(item.title);
+              
+              if (item.hasSubmenu) {
+                return (
+                  <div key={item.title} className="flex flex-col mb-1">
+                    <button
+                      onClick={() => toggleSubmenu(item.title)}
+                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 transition-all duration-200 ${
+                        isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
+                      }`}
+                      title={isMinimized ? item.title : ''}
+                    >
+                      <div className="flex items-center">
+                        <span className={`shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`}>{item.icon}</span>
+                        {!isMinimized && <span className="ml-3 font-medium truncate">{item.title}</span>}
+                      </div>
+                      {!isMinimized && (
+                        <svg className={`h-4 w-4 shrink-0 transition-transform ${isSubmenuOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                         </svg>
-                      </button>
-                      
-                      {/* Submenu Items */}
-                      {isSubmenuOpen && (
-                        <div className="ml-6 mt-1 space-y-1">
-                          {item.submenu?.map((subItem) => {
-                            const isSubActive = pathname === subItem.href;
-                            return (
-                              <Link
-                                key={subItem.href}
-                                href={subItem.href}
-                                className={`block px-3 py-2 rounded-lg text-sm transition-colors ${
-                                  isSubActive
-                                    ? 'bg-blue-600 text-white'
-                                    : 'text-gray-400 hover:bg-gray-700 hover:text-white'
-                                }`}
-                                onClick={() => setIsMobileMenuOpen(false)}
-                              >
-                                {subItem.title}
-                              </Link>
-                            );
-                          })}
-                        </div>
                       )}
-                    </div>
-                  );
-                }
-                
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors ${
-                      isActive
-                        ? 'bg-blue-600 text-white'
-                        : 'text-gray-300 hover:bg-gray-700 hover:text-white'
-                    }`}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    <span className="flex-shrink-0">{item.icon}</span>
-                    <span className="font-medium">{item.title}</span>
-                  </Link>
+                    </button>
+                    {!isMinimized && isSubmenuOpen && (
+                      <div className="mt-1 space-y-1 pl-10 pr-2">
+                        {item.submenu?.map(subItem => {
+                          const isSubActive = pathname === subItem.href;
+                          return (
+                            <Link
+                              key={subItem.href}
+                              href={subItem.href}
+                              onClick={() => { if (window.innerWidth < 1024) onClose(); }}
+                              className={`block rounded-lg py-2 pl-3 text-sm transition-colors ${
+                                isSubActive ? 'text-blue-600 font-semibold' : 'text-slate-500 hover:text-blue-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {subItem.title}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
-              })}
-            </div>
-          </div>
-        )}
-      </nav>
+              }
+              
+              return (
+                <Link
+                  key={item.title}
+                  href={item.href}
+                  onClick={() => { if (window.innerWidth < 1024) onClose(); }}
+                  title={isMinimized ? item.title : ''}
+                  className={`group flex items-center rounded-xl px-3 py-2.5 mb-1 transition-all duration-200 ${
+                    isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
+                  }`}
+                >
+                  <span className={`shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`}>{item.icon}</span>
+                  {!isMinimized && <span className="ml-3 font-medium truncate">{item.title}</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Minimize Toggle (Desktop only) */}
+        <div className="hidden lg:flex items-center justify-center border-t border-slate-100 p-4 bg-white">
+          <button
+            onClick={onToggleMinimize}
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-50 hover:text-blue-600 transition-colors border border-slate-200"
+          >
+            {isMinimized ? (
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+            ) : (
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+            )}
+          </button>
+        </div>
+      </aside>
     </>
   );
 };
 
-export default TopNav;
+export default Sidebar;
