@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { pelangganApi, masterDataApi } from '@/lib/api';
+import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
 import {
   PlusIcon,
   PencilIcon,
@@ -18,13 +18,33 @@ import {
 interface Pelanggan {
   id: string;
   nama_pelanggan: string;
-  no_telepon: string;
+  no_hp: string;
   alamat: string;
   email: string;
   jenis_kendaraan: string;
   no_polisi: string;
   created_at: string;
   updated_at: string;
+  riwayat_transaksi?: any[];
+}
+
+interface DaftarKendaraan {
+  id: number;
+  merk: string;
+  tipe: string;
+}
+
+interface Kendaraan {
+  id: number;
+  tahun: number;
+  warna: string;
+  nomor_polisi: string;
+  nomor_rangka: string;
+  nomor_mesin: string;
+  kilometer_terakhir: number;
+  daftar_kendaraan_id: number;
+  merk?: string;
+  tipe?: string;
 }
 
 interface MasterData {
@@ -66,10 +86,9 @@ interface RiwayatTransaksi {
 
 export default function PelangganPage() {
   const [pelanggan, setPelanggan] = useState<Pelanggan[]>([]);
-  const [jenisKendaraan, setJenisKendaraan] = useState<MasterData[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [searchType, setSearchType] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
   const [searchInfo, setSearchInfo] = useState<SearchInfo | null>(null);
@@ -78,12 +97,19 @@ export default function PelangganPage() {
   // const [showAlert, setShowAlert] = useState(false);
   const [formData, setFormData] = useState({
     nama_pelanggan: '',
-    no_telepon: '',
+    no_hp: '',
     alamat: '',
     email: '',
-    jenis_kendaraan: '',
-    no_polisi: '',
+    // Vehicle fields
+    tahun: 2024,
+    warna: '',
+    daftar_kendaraan_id: '',
+    nomor_polisi: '',
+    nomor_rangka: '',
+    nomor_mesin: '',
+    kilometer_terakhir: 0,
   });
+  const [daftarKendaraan, setDaftarKendaraan] = useState<DaftarKendaraan[]>([]);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [showRiwayatModal, setShowRiwayatModal] = useState(false);
@@ -91,69 +117,93 @@ export default function PelangganPage() {
   const [riwayatTransaksi, setRiwayatTransaksi] = useState<RiwayatTransaksi[]>([]);
   const [isLoadingRiwayat, setIsLoadingRiwayat] = useState(false);
 
+  // State untuk Kelola Kendaraan Modal
+  const [showKendaraanModal, setShowKendaraanModal] = useState(false);
+  const [selectedPelangganKendaraan, setSelectedPelangganKendaraan] = useState<Pelanggan | null>(null);
+  const [kendaraanList, setKendaraanList] = useState<Kendaraan[]>([]);
+  const [showKendaraanForm, setShowKendaraanForm] = useState(false);
+  const [editingKendaraan, setEditingKendaraan] = useState<Kendaraan | null>(null);
+  const [isLoadingKendaraan, setIsLoadingKendaraan] = useState(false);
+  const [kendaraanError, setKendaraanError] = useState('');
+  const [kendaraanSuccess, setKendaraanSuccess] = useState('');
+  const [kendaraanFormData, setKendaraanFormData] = useState({
+    tahun: new Date().getFullYear(),
+    warna: '',
+    daftar_kendaraan_id: '',
+    nomor_polisi: '',
+    nomor_rangka: '',
+    nomor_mesin: '',
+    kilometer_terakhir: 0,
+  });
+
 
 
   useEffect(() => {
     loadPelanggan();
-    loadJenisKendaraan();
+    fetchDaftarKendaraan();
   }, []);
 
-   const handleShowAlert = () => {
-    
+  const fetchDaftarKendaraan = async () => {
+    try {
+      const response = await daftarKendaraanApi.getAll();
+      if (response.status && response.data) {
+        setDaftarKendaraan(response.data as DaftarKendaraan[]);
+      }
+    } catch (err) {
+      console.error('Gagal memuat daftar kendaraan:', err);
+    }
+  };
+
+  const handleShowAlert = () => {
+
     setTimeout(() => {
       setSuccess('');
       setError('');
     }, 3000); // 3 detik hilang otomatis
   };
 
+  const previousSearchTerm = useRef(searchTerm);
+
   // Handle search dengan debounce
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      if (searchTerm !== (searchInfo?.search_term || '')) {
+      if (searchTerm !== previousSearchTerm.current) {
+        previousSearchTerm.current = searchTerm;
         handleSearch();
       }
     }, 500);
 
     return () => clearTimeout(timeoutId);
-  }, [searchTerm, searchType]);
+  }, [searchTerm]);
 
   const handleSearch = () => {
     setCurrentPage(1);
-    loadPelanggan(1, searchTerm, searchType, true);
+    loadPelanggan(1, searchTerm, true);
   };
 
   const handleLoadMore = () => {
     if (pagination && pagination.has_more && !isLoading) {
       const nextPage = currentPage + 1;
-      loadPelanggan(nextPage, searchTerm, searchType, false);
+      loadPelanggan(nextPage, searchTerm, false);
     }
   };
 
-  const handleSearchTypeChange = (newSearchType: string) => {
-    setSearchType(newSearchType);
-    setCurrentPage(1);
-    loadPelanggan(1, searchTerm, newSearchType, true);
-  };
-
-
-
-  const loadPelanggan = async (page = 1, search = '', searchTypeParam = 'all', resetData = true) => {
+  const loadPelanggan = async (page = 1, search = '', resetData = true) => {
     try {
       setIsLoading(true);
-      
+
       // Build query parameters
       const params: any = {
         page: page.toString(),
         limit: '20', // Default 20 untuk optimasi performa
       };
-      
+
       if (search.trim()) {
         params.search = search.trim();
-        params.search_type = searchTypeParam;
       }
-      
+
       const response = await pelangganApi.getAll(params);
-      
+
       if (response.status) {
         if (resetData || page === 1) {
           setPelanggan(response.data.data);
@@ -186,23 +236,6 @@ export default function PelangganPage() {
     }
   };
 
-  const loadJenisKendaraan = async () => {
-    try {
-      const response = await masterDataApi.getByKey('jenis_kendaraan');
-      if (response.status) {
-        // Filter hanya jenis kendaraan yang aktif
-        const activeJenisKendaraan = response.data.filter((item: MasterData) => item.is_active === 1);
-        setJenisKendaraan(activeJenisKendaraan);
-      } else {
-        console.error('Gagal memuat jenis kendaraan:', response.message);
-      }
-    } catch (error) {
-      console.error('Error loading jenis kendaraan:', error);
-    }
-  };
-
-  // Filtering sudah dilakukan di backend, tidak perlu filter di frontend lagi
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -210,39 +243,49 @@ export default function PelangganPage() {
 
     try {
       if (editingPelanggan) {
-        console.log('editingPelanggan', editingPelanggan)
         // Update existing pelanggan
-        const updateData = { id: editingPelanggan.id, ...formData };
-        const response = await pelangganApi.update(updateData);
+        const updateData = {
+          nama_pelanggan: formData.nama_pelanggan,
+          no_hp: formData.no_hp,
+          alamat: formData.alamat,
+          email: formData.email,
+        };
+        const response = await pelangganApi.update(editingPelanggan.id, updateData);
         if (response.status) {
           setSuccess('Data pelanggan berhasil diperbarui');
           loadPelanggan(); // Reload data
-          
           resetForm();
         } else {
-          // Handle specific validation errors
-          if (response.errors && response.errors.no_polisi) {
-            setError(`Plat nomor "${formData.no_polisi}" sudah terdaftar di bengkel ini. Silakan gunakan plat nomor yang berbeda.`);
-          } else {
-            setError(response.message || 'Gagal memperbarui data pelanggan');
-          }
-          return; // Don't close modal on error
+          setError(response.message || 'Gagal memperbarui data pelanggan');
+          return;
         }
       } else {
-        // Create new pelanggan
-        const response = await pelangganApi.create(formData);
+        // Create new pelanggan with vehicle nested
+        const createData = {
+          nama_pelanggan: formData.nama_pelanggan,
+          no_hp: formData.no_hp,
+          alamat: formData.alamat,
+          email: formData.email,
+          kendaraan: [
+            {
+              tahun: Number(formData.tahun),
+              warna: formData.warna,
+              daftar_kendaraan_id: Number(formData.daftar_kendaraan_id),
+              nomor_polisi: formData.nomor_polisi,
+              nomor_rangka: formData.nomor_rangka,
+              nomor_mesin: formData.nomor_mesin,
+              kilometer_terakhir: Number(formData.kilometer_terakhir),
+            }
+          ]
+        };
+        const response = await pelangganApi.create(createData);
         if (response.status) {
           setSuccess('Pelanggan berhasil ditambahkan');
           loadPelanggan(); // Reload data
           resetForm();
         } else {
-          // Handle specific validation errors
-          if (response.errors && response.errors.no_polisi) {
-            setError(`Plat nomor "${formData.no_polisi}" sudah terdaftar di bengkel ini. Silakan gunakan plat nomor yang berbeda.`);
-          } else {
-            setError(response.message || 'Gagal menambahkan pelanggan');
-          }
-          return; // Don't close modal on error
+          setError(response.message || 'Gagal menambahkan pelanggan');
+          return;
         }
       }
     } catch (error: any) {
@@ -254,16 +297,22 @@ export default function PelangganPage() {
     setEditingPelanggan(pelanggan);
     setFormData({
       nama_pelanggan: pelanggan.nama_pelanggan || '',
-      no_telepon: pelanggan.no_telepon || '',
+      no_hp: pelanggan.no_hp || '',
       alamat: pelanggan.alamat || '',
       email: pelanggan.email || '',
-      jenis_kendaraan: pelanggan.jenis_kendaraan || '',
-      no_polisi: pelanggan.no_polisi || '',
+      // Note: Vehicles are usually separate, but for the form we reset or pick first
+      tahun: 2024,
+      warna: '',
+      daftar_kendaraan_id: '',
+      nomor_polisi: '',
+      nomor_rangka: '',
+      nomor_mesin: '',
+      kilometer_terakhir: 0,
     });
     setShowModal(true);
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string | number) => {
     if (confirm('Apakah Anda yakin ingin menghapus pelanggan ini?')) {
       try {
         const response = await pelangganApi.delete(id);
@@ -282,23 +331,26 @@ export default function PelangganPage() {
   const resetForm = () => {
     setFormData({
       nama_pelanggan: '',
-      no_telepon: '',
+      no_hp: '',
       alamat: '',
       email: '',
-      jenis_kendaraan: '',
-      no_polisi: '',
+      tahun: 2024,
+      warna: '',
+      daftar_kendaraan_id: '',
+      nomor_polisi: '',
+      nomor_rangka: '',
+      nomor_mesin: '',
+      kilometer_terakhir: 0,
     });
     setEditingPelanggan(null);
     setShowModal(false);
     handleShowAlert();
-    // setError('');
-    // setSuccess('');
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
 
-    
+
     setFormData(prev => ({
       ...prev,
       [name]: value
@@ -306,34 +358,157 @@ export default function PelangganPage() {
 
   };
 
-  const handleShowRiwayat = async (pelanggan: Pelanggan) => {
+  // ===== HANDLERS KENDARAAN =====
+  const handleShowKendaraan = (pelanggan: Pelanggan) => {
+    setSelectedPelangganKendaraan(pelanggan);
+    setShowKendaraanModal(true);
+    setKendaraanError('');
+    setKendaraanSuccess('');
+    setShowKendaraanForm(false);
+    setEditingKendaraan(null);
+
+    // Ambil kendaraan dari data pelanggan (dari riwayat_transaksi atau field terpisah)
+    // Jika API mengembalikan list kendaraan dalam pelanggan response, gunakan itu
+    const kendaraanFromPelanggan = (pelanggan as any).kendaraan as Kendaraan[] | undefined;
+    setKendaraanList(kendaraanFromPelanggan || []);
+  };
+
+  const resetKendaraanForm = () => {
+    setKendaraanFormData({
+      tahun: new Date().getFullYear(),
+      warna: '',
+      daftar_kendaraan_id: '',
+      nomor_polisi: '',
+      nomor_rangka: '',
+      nomor_mesin: '',
+      kilometer_terakhir: 0,
+    });
+    setEditingKendaraan(null);
+    setShowKendaraanForm(false);
+    setKendaraanError('');
+  };
+
+  const handleEditKendaraan = (kendaraan: Kendaraan) => {
+    setEditingKendaraan(kendaraan);
+    setKendaraanFormData({
+      tahun: kendaraan.tahun,
+      warna: kendaraan.warna || '',
+      daftar_kendaraan_id: String(kendaraan.daftar_kendaraan_id || ''),
+      nomor_polisi: kendaraan.nomor_polisi || '',
+      nomor_rangka: kendaraan.nomor_rangka || '',
+      nomor_mesin: kendaraan.nomor_mesin || '',
+      kilometer_terakhir: kendaraan.kilometer_terakhir || 0,
+    });
+    setShowKendaraanForm(true);
+    setKendaraanError('');
+  };
+
+  const handleSubmitKendaraan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPelangganKendaraan) return;
+    setIsLoadingKendaraan(true);
+    setKendaraanError('');
+    setKendaraanSuccess('');
+
+    const payload = {
+      tahun: Number(kendaraanFormData.tahun),
+      warna: kendaraanFormData.warna,
+      daftar_kendaraan_id: Number(kendaraanFormData.daftar_kendaraan_id),
+      nomor_polisi: kendaraanFormData.nomor_polisi,
+      nomor_rangka: kendaraanFormData.nomor_rangka,
+      nomor_mesin: kendaraanFormData.nomor_mesin,
+      kilometer_terakhir: Number(kendaraanFormData.kilometer_terakhir),
+    };
+
+    try {
+      if (editingKendaraan) {
+        const response = await kendaraanApi.update(selectedPelangganKendaraan.id, editingKendaraan.id, payload);
+        if (response.status) {
+          setKendaraanSuccess('Kendaraan berhasil diperbarui');
+          setKendaraanList(prev =>
+            prev.map(k => k.id === editingKendaraan.id
+              ? { ...k, ...payload, id: editingKendaraan.id }
+              : k
+            )
+          );
+          resetKendaraanForm();
+          loadPelanggan();
+        } else {
+          setKendaraanError((response as any).message || 'Gagal memperbarui kendaraan');
+        }
+      } else {
+        const response = await kendaraanApi.add(selectedPelangganKendaraan.id, payload);
+        if (response.status) {
+          setKendaraanSuccess('Kendaraan berhasil ditambahkan');
+          const newKendaraan: Kendaraan = {
+            id: (response.data as any)?.id || Date.now(),
+            ...payload,
+          };
+          setKendaraanList(prev => [...prev, newKendaraan]);
+          resetKendaraanForm();
+          loadPelanggan();
+        } else {
+          setKendaraanError((response as any).message || 'Gagal menambahkan kendaraan');
+        }
+      }
+    } catch (err: any) {
+      setKendaraanError(err.message || 'Terjadi kesalahan');
+    } finally {
+      setIsLoadingKendaraan(false);
+    }
+  };
+
+  const handleDeleteKendaraan = async (kendaraan: Kendaraan) => {
+    if (!selectedPelangganKendaraan) return;
+    if (!confirm(`Hapus kendaraan ${kendaraan.nomor_polisi}? Tindakan ini tidak dapat dibatalkan.`)) return;
+
+    setIsLoadingKendaraan(true);
+    setKendaraanError('');
+    try {
+      const response = await kendaraanApi.delete(selectedPelangganKendaraan.id, kendaraan.id);
+      if (response.status) {
+        setKendaraanSuccess('Kendaraan berhasil dihapus');
+        setKendaraanList(prev => prev.filter(k => k.id !== kendaraan.id));
+        loadPelanggan();
+      } else {
+        setKendaraanError((response as any).message || 'Gagal menghapus kendaraan');
+      }
+    } catch (err: any) {
+      setKendaraanError(err.message || 'Gagal menghapus kendaraan');
+    } finally {
+      setIsLoadingKendaraan(false);
+    }
+  };
+
+  const closeKendaraanModal = () => {
+    setShowKendaraanModal(false);
+    setSelectedPelangganKendaraan(null);
+    setKendaraanList([]);
+    setShowKendaraanForm(false);
+    setEditingKendaraan(null);
+    setKendaraanError('');
+    setKendaraanSuccess('');
+  };
+
+  // ===== HANDLERS RIWAYAT =====
+  const handleShowRiwayat = (pelanggan: Pelanggan) => {
     setSelectedPelangganRiwayat(pelanggan);
     setShowRiwayatModal(true);
-    setIsLoadingRiwayat(true);
-    
-    try {
-      // Menggunakan endpoint khusus untuk riwayat service berdasarkan nomor telepon
-      const response = await fetch(`http://localhost:8080/api/transaksi/riwayat-service?no_telepon=${pelanggan.no_telepon}`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('access_token')}`,
-          'Content-Type': 'application/json'
-        }
-      });
-      
-      const data = await response.json();
-      
-      if (data.status) {
-        setRiwayatTransaksi(data.data || []);
-      } else {
-        setError('Gagal memuat riwayat transaksi');
-        setRiwayatTransaksi([]);
-      }
-    } catch (error) {
-      console.error('Error loading riwayat:', error);
-      setError('Gagal memuat riwayat transaksi');
+
+    if (pelanggan.riwayat_transaksi && pelanggan.riwayat_transaksi.length > 0) {
+      // Map data ke format yang diharapkan oleh UI
+      const mappedRiwayat = pelanggan.riwayat_transaksi.map((rt: any) => ({
+        id: rt.id.toString(),
+        kode_transaksi: rt.kodeTransaksi || '-',
+        tanggal_servis: rt.tanggalTransaksi || new Date().toISOString(),
+        jenis_kendaraan: pelanggan.jenis_kendaraan || rt.jenisTransaksi || '-',
+        no_polisi: pelanggan.no_polisi || '-',
+        total_bayar: rt.totalBiaya || 0,
+        status: rt.statusTransaksi || 'proses'
+      }));
+      setRiwayatTransaksi(mappedRiwayat);
+    } else {
       setRiwayatTransaksi([]);
-    } finally {
-      setIsLoadingRiwayat(false);
     }
   };
 
@@ -362,11 +537,10 @@ export default function PelangganPage() {
       'done': 'bg-green-100 text-green-800',
       'paid': 'bg-emerald-100 text-emerald-800'
     };
-    
+
     return (
-      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-        statusClasses[status as keyof typeof statusClasses] || 'bg-gray-100 text-gray-800'
-      }`}>
+      <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClasses[status as keyof typeof statusClasses] || 'bg-gray-100 text-gray-800'
+        }`}>
         {status}
       </span>
     );
@@ -416,26 +590,12 @@ export default function PelangganPage() {
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
               </div>
-              <div className="sm:w-48">
-                <select
-                  className="input-field"
-                  value={searchType}
-                  onChange={(e) => handleSearchTypeChange(e.target.value)}
-                >
-                  <option value="all">Semua Field</option>
-                  <option value="nama">Nama Pelanggan</option>
-                  <option value="telepon">No. Telepon</option>
-                  <option value="plat_nomor">Plat Nomor</option>
-                  <option value="email">Email</option>
-                  <option value="jenis_kendaraan">Jenis Kendaraan</option>
-                </select>
-              </div>
             </div>
-            
+
             {/* Search Info */}
             {searchInfo?.is_search && (
               <div className="mt-3 text-sm text-gray-600">
-                Menampilkan hasil pencarian untuk "{searchInfo.search_term}" 
+                Menampilkan hasil pencarian untuk "{searchInfo.search_term}"
                 {searchInfo.search_type !== 'all' && (
                   <span> di kolom {searchInfo.search_type.replace('_', ' ')}</span>
                 )}
@@ -468,7 +628,7 @@ export default function PelangganPage() {
                         </div>
                         <div>
                           <h3 className="font-semibold text-gray-900">{item.nama_pelanggan}</h3>
-                          <p className="text-sm text-gray-600">{item.no_telepon}</p>
+                          <p className="text-sm text-gray-600">{item.no_hp}</p>
                         </div>
                       </div>
                       <div className="flex space-x-1">
@@ -495,16 +655,8 @@ export default function PelangganPage() {
                         </button>
                       </div>
                     </div>
-                    
+
                     <div className="space-y-2 text-sm">
-                      <div>
-                        <span className="font-medium text-gray-700">Kendaraan:</span>
-                        <p className="text-gray-600">{item.jenis_kendaraan}</p>
-                      </div>
-                      <div>
-                        <span className="font-medium text-gray-700">Plat Nomor:</span>
-                        <p className="text-gray-600 font-mono">{item.no_polisi}</p>
-                      </div>
                       {item.email && (
                         <div>
                           <span className="font-medium text-gray-700">Email:</span>
@@ -515,6 +667,49 @@ export default function PelangganPage() {
                         <span className="font-medium text-gray-700">Alamat:</span>
                         <p className="text-gray-600 text-xs">{item.alamat}</p>
                       </div>
+
+                      {/* Kendaraan Summary */}
+                      {(() => {
+                        const kList = (item as any).kendaraan as Kendaraan[] | undefined;
+                        return kList && kList.length > 0 ? (
+                          <div className="mt-3 pt-3 border-t border-gray-100">
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="font-medium text-gray-700 flex items-center gap-1">
+                                <svg className="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                                </svg>
+                                Kendaraan ({kList.length})
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              {kList.slice(0, 2).map((k) => (
+                                <div key={k.id} className="flex items-center gap-2 bg-blue-50 rounded px-2 py-1">
+                                  <span className="font-mono text-xs font-semibold text-blue-700">{k.nomor_polisi}</span>
+                                  <span className="text-xs text-gray-500">{k.merk} {k.tipe} {k.tahun}</span>
+                                </div>
+                              ))}
+                              {kList.length > 2 && (
+                                <p className="text-xs text-gray-400 italic">+{kList.length - 2} lainnya...</p>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-3 pt-3 border-t border-gray-100">
+                            <p className="text-xs text-gray-400 italic">Belum ada kendaraan terdaftar</p>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Tombol Kelola Kendaraan */}
+                      <button
+                        onClick={() => handleShowKendaraan(item)}
+                        className="mt-2 w-full flex items-center justify-center gap-2 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-medium transition-colors border border-indigo-200"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                        </svg>
+                        Kelola Kendaraan
+                      </button>
                     </div>
                   </div>
                 ))
@@ -565,7 +760,7 @@ export default function PelangganPage() {
                 <h2 className="text-xl font-bold text-gray-900">
                   {editingPelanggan ? 'Edit Pelanggan' : 'Tambah Pelanggan'}
                 </h2>
-                
+
                 {/* Error Alert dalam Modal */}
                 {error && (
                   <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
@@ -597,114 +792,239 @@ export default function PelangganPage() {
                   </div>
                 )}
               </div>
-              
+
               <div className="px-1">
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="nama_pelanggan" className="block text-sm font-medium text-gray-700 mb-1">
+                        Nama Pelanggan *
+                      </label>
+                      <input
+                        type="text"
+                        id="nama_pelanggan"
+                        name="nama_pelanggan"
+                        required
+                        className="input-field"
+                        placeholder="Agus Prasetyo"
+                        value={formData.nama_pelanggan || ''}
+                        onChange={handleChange}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="no_hp" className="block text-sm font-medium text-gray-700 mb-1">
+                        No. Handphone *
+                      </label>
+                      <input
+                        type="tel"
+                        id="no_hp "
+                        name="no_hp"
+                        required
+                        className="input-field"
+                        placeholder="081234567890"
+                        value={formData.no_hp || ''}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label htmlFor="nama_pelanggan" className="block text-sm font-medium text-gray-700 mb-1">
-                      nama_pelanggan Lengkap *
+                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                      Email
                     </label>
                     <input
-                      type="text"
-                      id="nama_pelanggan"
-                      name="nama_pelanggan"
-                      required
+                      type="email"
+                      id="email"
+                      name="email"
                       className="input-field"
-                      placeholder="Agus Prasetyo"
-                      value={formData.nama_pelanggan || ''}
+                      placeholder="agus@email.com"
+                      value={formData.email || ''}
                       onChange={handleChange}
                     />
                   </div>
-                  
+
                   <div>
-                    <label htmlFor="no_telepon" className="block text-sm font-medium text-gray-700 mb-1">
-                      No. Telepon *
+                    <label htmlFor="alamat" className="block text-sm font-medium text-gray-700 mb-1">
+                      Alamat *
                     </label>
-                    <input
-                      type="tel"
-                      id="no_telepon"
-                      name="no_telepon"
+                    <textarea
+                      id="alamat"
+                      name="alamat"
+                      rows={3}
                       required
-                      className="input-field"
-                      placeholder="081234567890"
-                      value={formData.no_telepon || ''}
+                      className="input-field resize-none"
+                      placeholder="Jl. Merdeka No. 123, Jakarta"
+                      value={formData.alamat || ''}
                       onChange={handleChange}
                     />
                   </div>
-                </div>
-                
-                <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-                    Email
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    className="input-field"
-                    placeholder="agus@email.com"
-                    value={formData.email || ''}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="alamat" className="block text-sm font-medium text-gray-700 mb-1">
-                    Alamat *
-                  </label>
-                  <textarea
-                    id="alamat"
-                    name="alamat"
-                    rows={3}
-                    required
-                    className="input-field resize-none"
-                    placeholder="Jl. Merdeka No. 123, Jakarta"
-                    value={formData.alamat || ''}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="jenis_kendaraan" className="block text-sm font-medium text-gray-700 mb-1">
-                      Jenis Kendaraan *
-                    </label>
-                    <select
-                      id="jenis_kendaraan"
-                      name="jenis_kendaraan"
-                      required
-                      className="input-field"
-                      value={formData.jenis_kendaraan || ''}
-                      onChange={handleChange}
-                    >
-                      <option value="">Pilih Jenis Kendaraan</option>
-                      {jenisKendaraan.map((jenis) => (
-                        <option key={jenis.id} value={jenis.value}>
-                          {jenis.value}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  
-                  <div>
-                    <label htmlFor="no_polisi" className="block text-sm font-medium text-gray-700 mb-1">
-                      Plat Nomor *
-                    </label>
-                    <input
-                      type="text"
-                      id="no_polisi"
-                      name="no_polisi"
-                      required
-                      className="input-field font-mono"
-                      placeholder="B 1234 ABC"
-                      value={formData.no_polisi || ''}
-                      onChange={handleChange}
-                      style={{ textTransform: 'uppercase' }}
-                    />
-                  </div>
-                </div>
-                
+
+                  {!editingPelanggan && (
+                    <div className="mt-8 border-t border-gray-200 pt-6">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                        <svg className="w-5 h-5 mr-2 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                        </svg>
+                        Detail Kendaraan
+                      </h3>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="md:col-span-2">
+                          <label htmlFor="daftar_kendaraan_id" className="block text-sm font-medium text-gray-700 mb-1">
+                            Merk & Tipe Kendaraan *
+                          </label>
+                          <select
+                            id="daftar_kendaraan_id"
+                            name="daftar_kendaraan_id"
+                            required
+                            className="input-field"
+                            value={formData.daftar_kendaraan_id}
+                            onChange={handleChange}
+                          >
+                            <option value="">Pilih Kendaraan</option>
+                            {daftarKendaraan.map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.merk} - {v.tipe}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label htmlFor="nomor_polisi" className="block text-sm font-medium text-gray-700 mb-1">
+                            Nomor Polisi (Plat) *
+                          </label>
+                          <input
+                            type="text"
+                            id="nomor_polisi"
+                            name="nomor_polisi"
+                            required
+                            className="input-field font-mono uppercase"
+                            placeholder="B 1234 ABC"
+                            value={formData.nomor_polisi}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="warna" className="block text-sm font-medium text-gray-700 mb-1">
+                            Warna
+                          </label>
+                          <input
+                            type="text"
+                            id="warna"
+                            name="warna"
+                            className="input-field"
+                            placeholder="Hitam"
+                            value={formData.warna}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="tahun" className="block text-sm font-medium text-gray-700 mb-1">
+                            Tahun
+                          </label>
+                          <input
+                            type="number"
+                            id="tahun"
+                            name="tahun"
+                            className="input-field"
+                            placeholder="2022"
+                            value={formData.tahun}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="kilometer_terakhir" className="block text-sm font-medium text-gray-700 mb-1">
+                            Kilometer Terakhir
+                          </label>
+                          <input
+                            type="number"
+                            id="kilometer_terakhir"
+                            name="kilometer_terakhir"
+                            className="input-field"
+                            placeholder="15000"
+                            value={formData.kilometer_terakhir}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="nomor_rangka" className="block text-sm font-medium text-gray-700 mb-1">
+                            Nomor Rangka
+                          </label>
+                          <input
+                            type="text"
+                            id="nomor_rangka"
+                            name="nomor_rangka"
+                            className="input-field"
+                            placeholder="MH1..."
+                            value={formData.nomor_rangka}
+                            onChange={handleChange}
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="nomor_mesin" className="block text-sm font-medium text-gray-700 mb-1">
+                            Nomor Mesin
+                          </label>
+                          <input
+                            type="text"
+                            id="nomor_mesin"
+                            name="nomor_mesin"
+                            className="input-field"
+                            placeholder="JFB1..."
+                            value={formData.nomor_mesin}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="jenis_kendaraan" className="block text-sm font-medium text-gray-700 mb-1">
+                        Jenis Kendaraan *
+                      </label>
+                      <select
+                        id="jenis_kendaraan"
+                        name="jenis_kendaraan"
+                        required
+                        className="input-field"
+                        value={formData.jenis_kendaraan || ''}
+                        onChange={handleChange}
+                      >
+                        <option value="">Pilih Jenis Kendaraan</option>
+                        {jenisKendaraan.map((jenis) => (
+                          <option key={jenis.id} value={jenis.value}>
+                            {jenis.description}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="no_polisi" className="block text-sm font-medium text-gray-700 mb-1">
+                        Plat Nomor *
+                      </label>
+                      <input
+                        type="text"
+                        id="no_polisi"
+                        name="no_polisi"
+                        required
+                        className="input-field font-mono"
+                        placeholder="B 1234 ABC"
+                        value={formData.no_polisi || ''}
+                        onChange={handleChange}
+                        style={{ textTransform: 'uppercase' }}
+                      />
+                    </div>
+                  </div> */}
+
                   <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
                     <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
                       <button
@@ -728,6 +1048,258 @@ export default function PelangganPage() {
           </div>
         )}
 
+        {/* Modal Kelola Kendaraan */}
+        {showKendaraanModal && selectedPelangganKendaraan && (
+          <div className="modal-overlay" onClick={closeKendaraanModal}>
+            <div className="modal-content max-w-3xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+
+              {/* Header Modal */}
+              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4 z-10">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-900">Kelola Kendaraan</h2>
+                    <p className="text-sm text-gray-500 mt-0.5">
+                      {selectedPelangganKendaraan.nama_pelanggan} &bull; {selectedPelangganKendaraan.no_hp}
+                    </p>
+                  </div>
+                  <button
+                    onClick={closeKendaraanModal}
+                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                  >
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Alert sukses/error dalam modal */}
+                {kendaraanSuccess && (
+                  <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg text-sm text-green-700 flex items-center gap-2">
+                    <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                    </svg>
+                    {kendaraanSuccess}
+                  </div>
+                )}
+                {kendaraanError && (
+                  <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                      </svg>
+                      {kendaraanError}
+                    </div>
+                    <button onClick={() => setKendaraanError('')} className="text-red-400 hover:text-red-600">
+                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-1 space-y-4">
+
+                {/* Daftar Kendaraan */}
+                {kendaraanList.length === 0 && !showKendaraanForm ? (
+                  <div className="text-center py-10 text-gray-400">
+                    <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                    </svg>
+                    <p className="text-sm">Belum ada kendaraan terdaftar</p>
+                    <p className="text-xs mt-1">Tambahkan kendaraan pertama pelanggan ini</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {kendaraanList.map((kendaraan) => (
+                      <div key={kendaraan.id} className="border border-gray-200 rounded-xl p-4 bg-gray-50 hover:bg-gray-100 transition-colors">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-3 mb-2">
+                              <span className="inline-block bg-blue-600 text-white font-mono text-sm font-bold px-3 py-1 rounded-lg tracking-wide">
+                                {kendaraan.nomor_polisi || '-'}
+                              </span>
+                              <span className="text-gray-700 font-semibold">
+                                {kendaraan.merk || ''} {kendaraan.tipe || ''} {kendaraan.tahun}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-xs text-gray-600">
+                              {kendaraan.warna && (
+                                <div><span className="text-gray-400">Warna:</span> {kendaraan.warna}</div>
+                              )}
+                              <div><span className="text-gray-400">KM:</span> {kendaraan.kilometer_terakhir?.toLocaleString('id-ID') || '0'} km</div>
+                              {kendaraan.nomor_rangka && (
+                                <div className="md:col-span-2"><span className="text-gray-400">No. Rangka:</span> <span className="font-mono">{kendaraan.nomor_rangka}</span></div>
+                              )}
+                              {kendaraan.nomor_mesin && (
+                                <div className="md:col-span-2"><span className="text-gray-400">No. Mesin:</span> <span className="font-mono">{kendaraan.nomor_mesin}</span></div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex gap-1 ml-3">
+                            <button
+                              onClick={() => handleEditKendaraan(kendaraan)}
+                              className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+                              title="Edit Kendaraan"
+                            >
+                              <PencilIcon className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteKendaraan(kendaraan)}
+                              disabled={isLoadingKendaraan}
+                              className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+                              title="Hapus Kendaraan"
+                            >
+                              <TrashIcon className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Form Tambah / Edit Kendaraan */}
+                {showKendaraanForm && (
+                  <div className="border border-indigo-200 rounded-xl p-5 bg-indigo-50">
+                    <h3 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+                      <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                      </svg>
+                      {editingKendaraan ? 'Edit Kendaraan' : 'Tambah Kendaraan Baru'}
+                    </h3>
+
+                    <form onSubmit={handleSubmitKendaraan} className="space-y-4">
+                      <div className="md:col-span-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Merk &amp; Tipe Kendaraan *</label>
+                        <select
+                          required
+                          className="input-field w-full"
+                          value={kendaraanFormData.daftar_kendaraan_id}
+                          onChange={(e) => setKendaraanFormData(p => ({ ...p, daftar_kendaraan_id: e.target.value }))}
+                        >
+                          <option value="">Pilih Kendaraan</option>
+                          {daftarKendaraan.map((v) => (
+                            <option key={v.id} value={v.id}>{v.merk} - {v.tipe}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Polisi (Plat) *</label>
+                          <input
+                            type="text"
+                            required
+                            className="input-field font-mono uppercase"
+                            placeholder="B 1234 ABC"
+                            value={kendaraanFormData.nomor_polisi}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, nomor_polisi: e.target.value.toUpperCase() }))}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Warna</label>
+                          <input
+                            type="text"
+                            className="input-field"
+                            placeholder="Hitam"
+                            value={kendaraanFormData.warna}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, warna: e.target.value }))}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Tahun</label>
+                          <input
+                            type="number"
+                            className="input-field"
+                            placeholder="2022"
+                            min={1990}
+                            max={new Date().getFullYear() + 1}
+                            value={kendaraanFormData.tahun}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, tahun: Number(e.target.value) }))}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Kilometer Terakhir</label>
+                          <input
+                            type="number"
+                            className="input-field"
+                            placeholder="15000"
+                            min={0}
+                            value={kendaraanFormData.kilometer_terakhir}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, kilometer_terakhir: Number(e.target.value) }))}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Rangka</label>
+                          <input
+                            type="text"
+                            className="input-field font-mono"
+                            placeholder="MH1..."
+                            value={kendaraanFormData.nomor_rangka}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, nomor_rangka: e.target.value }))}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Nomor Mesin</label>
+                          <input
+                            type="text"
+                            className="input-field font-mono"
+                            placeholder="JFB1..."
+                            value={kendaraanFormData.nomor_mesin}
+                            onChange={(e) => setKendaraanFormData(p => ({ ...p, nomor_mesin: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={resetKendaraanForm}
+                          className="btn-secondary flex-1"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isLoadingKendaraan}
+                          className="btn-primary flex-1 disabled:opacity-50"
+                        >
+                          {isLoadingKendaraan ? 'Menyimpan...' : editingKendaraan ? 'Perbarui' : 'Simpan Kendaraan'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* Tombol Tambah Kendaraan */}
+                {!showKendaraanForm && (
+                  <button
+                    onClick={() => { setShowKendaraanForm(true); setEditingKendaraan(null); resetKendaraanForm(); setShowKendaraanForm(true); }}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 rounded-xl text-sm font-medium transition-colors"
+                  >
+                    <PlusIcon className="w-4 h-4" />
+                    Tambah Kendaraan Baru
+                  </button>
+                )}
+              </div>
+
+              <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
+                <div className="flex justify-end">
+                  <button onClick={closeKendaraanModal} className="btn-secondary">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Modal Riwayat Service */}
         {showRiwayatModal && selectedPelangganRiwayat && (
           <div className="modal-overlay" onClick={closeRiwayatModal}>
@@ -739,7 +1311,7 @@ export default function PelangganPage() {
                       Riwayat Service - {selectedPelangganRiwayat.nama_pelanggan}
                     </h2>
                     <p className="text-sm text-gray-600">
-                      {selectedPelangganRiwayat.no_telepon} • {selectedPelangganRiwayat.no_polisi}
+                      {selectedPelangganRiwayat.no_hp} • {selectedPelangganRiwayat.no_polisi}
                     </p>
                   </div>
                   <button
@@ -752,7 +1324,7 @@ export default function PelangganPage() {
                   </button>
                 </div>
               </div>
-              
+
               <div className="px-1">
                 {isLoadingRiwayat ? (
                   <div className="text-center py-8">
@@ -785,7 +1357,7 @@ export default function PelangganPage() {
                             {transaksi.status_transaksi && getStatusBadge(transaksi.status_transaksi)}
                           </div>
                         </div>
-                        
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                           <div>
                             <span className="font-medium text-gray-700">Kendaraan:</span>
@@ -822,7 +1394,7 @@ export default function PelangganPage() {
                   </div>
                 )}
               </div>
-              
+
               <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
                 <div className="flex justify-end">
                   <button
