@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { layananApi } from '@/lib/api';
@@ -11,155 +11,216 @@ import {
   MagnifyingGlassIcon,
 } from '@/components/Icons';
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+
 interface Layanan {
   id: number;
-  id_merchant: number;
-  nama_layanan: string;
-  deskripsi?: string;
-  harga: number;
-  estimasi_waktu?: string;
-  status: 'aktif' | 'nonaktif';
-  created_at: string;
-  updated_at: string;
+  namaLayanan: string;
+  hargaLayanan: number;
+  statusLayanan: string; // "0" = non-aktif, "1" = aktif
+  createdAt: string;
+  updatedAt: string | null;
 }
 
+interface PaginationInfo {
+  currentPage: number;
+  perPage: number;
+  totalPages: number;
+  totalItems: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+  }).format(amount);
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
 export default function LayananPage() {
-  const [layanan, setLayanan] = useState<Layanan[]>([]);
+  const [layananList, setLayananList] = useState<Layanan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'aktif' | 'nonaktif' | ''>('aktif');
+  const [statusFilter, setStatusFilter] = useState<'' | '0' | '1'>('');
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    currentPage: 1,
+    perPage: 10,
+    totalPages: 1,
+    totalItems: 0,
+    hasNext: false,
+    hasPrevious: false,
+  });
+
   const [showModal, setShowModal] = useState(false);
   const [editingLayanan, setEditingLayanan] = useState<Layanan | null>(null);
   const [formData, setFormData] = useState({
-    nama_layanan: '',
-    deskripsi: '',
-    harga: '',
-    estimasi_waktu: '',
-    status: 'aktif' as 'aktif' | 'nonaktif',
+    namaLayanan: '',
+    hargaLayanan: '',
+    statusLayanan: '1',
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  useEffect(() => {
-    loadLayanan();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, searchTerm]);
+  // ─── Load Data ─────────────────────────────────────────────────────────────
 
-  const loadLayanan = async () => {
+  const loadLayanan = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
       setError('');
-      const res = await layananApi.getAll({ status: statusFilter || undefined, search: searchTerm || undefined });
-      const data = (res.data || []) as Layanan[];
-      setLayanan(data);
-    } catch (error: any) {
-      console.error('Error loading layanan:', error);
-      setError(error.message || 'Gagal memuat data layanan');
+      const res = await layananApi.getAll({
+        page,
+        perPage: pagination.perPage,
+        search: searchTerm,
+        status: statusFilter,
+      });
+      const resData = (res as any)?.data;
+      const items: Layanan[] = resData?.data ?? [];
+      setLayananList(items);
+      setPagination({
+        currentPage: resData?.currentPage ?? page,
+        perPage: resData?.perPage ?? 10,
+        totalPages: resData?.totalPages ?? 1,
+        totalItems: resData?.totalItems ?? items.length,
+        hasNext: resData?.hasNext ?? false,
+        hasPrevious: resData?.hasPrevious ?? false,
+      });
+    } catch (err: any) {
+      console.error('Error loading layanan:', err);
+      setError(err.message || 'Gagal memuat data layanan');
     } finally {
       setIsLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, statusFilter, pagination.perPage]);
+
+  useEffect(() => {
+    loadLayanan(1);
+  }, [loadLayanan]);
+
+  // Debounce search — tunggu 500ms setelah berhenti mengetik baru hit API
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchTerm(inputSearch);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [inputSearch]);
+
+  // Auto-hide success
+  useEffect(() => {
+    if (!success) return;
+    const t = setTimeout(() => setSuccess(''), 3000);
+    return () => clearTimeout(t);
+  }, [success]);
+
+  // ─── Form ───────────────────────────────────────────────────────────────────
+
+  const resetForm = () => {
+    setFormData({ namaLayanan: '', hargaLayanan: '', statusLayanan: '1' });
+    setEditingLayanan(null);
+    setShowModal(false);
+    setError('');
   };
 
-  const filteredLayanan = layanan; // sudah filter dari server berdasar status & search
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-    }).format(amount);
+  const handleEdit = (item: Layanan) => {
+    setEditingLayanan(item);
+    setFormData({
+      namaLayanan: item.namaLayanan,
+      hargaLayanan: item.hargaLayanan.toString(),
+      statusLayanan: item.statusLayanan,
+    });
+    setShowModal(true);
+    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.namaLayanan.trim()) {
+      setError('Nama layanan wajib diisi');
+      return;
+    }
+    const harga = parseFloat(formData.hargaLayanan);
+    if (isNaN(harga) || harga < 0) {
+      setError('Harga tidak valid');
+      return;
+    }
+
+    setIsSubmitting(true);
     setError('');
     setSuccess('');
 
     try {
-      const payload = {
-        nama_layanan: formData.nama_layanan,
-        deskripsi: formData.deskripsi || undefined,
-        harga: parseInt(formData.harga, 10),
-        estimasi_waktu: formData.estimasi_waktu || undefined,
-        status: formData.status,
-      };
-
       if (editingLayanan) {
-        // Update existing layanan
-        await layananApi.update(editingLayanan.id, payload);
+        await layananApi.update({
+          id: editingLayanan.id,
+          namaLayanan: formData.namaLayanan.trim(),
+          hargaLayanan: harga,
+          statusLayanan: formData.statusLayanan,
+        });
         setSuccess('Layanan berhasil diperbarui');
       } else {
-        // Create new layanan
-        await layananApi.create(payload);
+        await layananApi.create({
+          namaLayanan: formData.namaLayanan.trim(),
+          hargaLayanan: harga,
+          statusLayanan: formData.statusLayanan,
+        });
         setSuccess('Layanan berhasil ditambahkan');
       }
-
       resetForm();
-      await loadLayanan();
-    } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan');
+      await loadLayanan(editingLayanan ? pagination.currentPage : 1);
+    } catch (err: any) {
+      setError(err.message || 'Terjadi kesalahan');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleEdit = (layanan: Layanan) => {
-    setEditingLayanan(layanan);
-    setFormData({
-      nama_layanan: layanan.nama_layanan,
-      deskripsi: layanan.deskripsi || '',
-      harga: layanan.harga.toString(),
-      estimasi_waktu: layanan.estimasi_waktu || '',
-      status: layanan.status,
-    });
-    setShowModal(true);
-  };
+  // ─── Delete ─────────────────────────────────────────────────────────────────
 
-  const handleDelete = async (id: number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus layanan ini?')) {
-      try {
-        await layananApi.delete(id);
-        setSuccess('Layanan berhasil dihapus');
-        await loadLayanan();
-      } catch (error: any) {
-        setError(error.message || 'Gagal menghapus layanan');
-      }
-    }
-  };
-
-  const handleToggleStatus = async (item: Layanan) => {
+  const handleDeleteConfirm = async () => {
+    if (deleteConfirmId === null) return;
+    setIsDeleting(true);
+    setError('');
     try {
-      // optional: gunakan endpoint khusus toggle jika tersedia
-      await layananApi.toggleStatus(item.id);
-      setSuccess('Status layanan berhasil diubah');
-      await loadLayanan();
-    } catch (error: any) {
-      setError(error.message || 'Gagal mengubah status layanan');
+      await layananApi.delete(deleteConfirmId);
+      setSuccess('Layanan berhasil dihapus');
+      setDeleteConfirmId(null);
+      // Jika halaman terakhir hanya satu item, mundur 1 hal
+      const newPage =
+        layananList.length === 1 && pagination.currentPage > 1
+          ? pagination.currentPage - 1
+          : pagination.currentPage;
+      await loadLayanan(newPage);
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus layanan');
+      setDeleteConfirmId(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const resetForm = () => {
-    setFormData({
-      nama_layanan: '',
-      deskripsi: '',
-      harga: '',
-      estimasi_waktu: '',
-      status: 'aktif',
-    });
-    setEditingLayanan(null);
-    setShowModal(false);
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
+  // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <ProtectedRoute>
       <Layout>
         <div className="space-y-6">
+
           {/* Header */}
           <div className="flex justify-between items-center">
             <div>
@@ -176,18 +237,10 @@ export default function LayananPage() {
           </div>
 
           {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
+          {error && <div className="alert-error">{error}</div>}
+          {success && <div className="alert-success">{success}</div>}
 
-          {/* Filter dan Search */}
+          {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="relative md:col-span-2">
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
@@ -195,24 +248,24 @@ export default function LayananPage() {
                 type="text"
                 placeholder="Cari layanan..."
                 className="input-field pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                value={inputSearch}
+                onChange={e => setInputSearch(e.target.value)}
               />
             </div>
             <div>
               <select
                 className="input-field"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
               >
                 <option value="">Semua Status</option>
-                <option value="aktif">Aktif</option>
-                <option value="nonaktif">Nonaktif</option>
+                <option value="1">Aktif</option>
+                <option value="0">Non-aktif</option>
               </select>
             </div>
           </div>
 
-          {/* Layanan Table */}
+          {/* Table */}
           <div className="card">
             {isLoading ? (
               <div className="text-center py-8">
@@ -220,182 +273,238 @@ export default function LayananPage() {
                 <p className="text-gray-600">Memuat data layanan...</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead>
-                    <tr>
-                      <th className="table-header">Nama Layanan</th>
-                      <th className="table-header">Deskripsi</th>
-                      <th className="table-header">Harga</th>
-                      <th className="table-header">Estimasi Waktu</th>
-                      <th className="table-header">Status</th>
-                      <th className="table-header">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {filteredLayanan.length === 0 ? (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead>
                       <tr>
-                        <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
-                          {searchTerm ? 'Tidak ada layanan yang ditemukan' : 'Belum ada layanan'}
-                        </td>
+                        <th className="table-header">No</th>
+                        <th className="table-header">Nama Layanan</th>
+                        <th className="table-header">Harga</th>
+                        <th className="table-header">Status</th>
+                        <th className="table-header">Aksi</th>
                       </tr>
-                    ) : (
-                      filteredLayanan.map((item) => (
-                        <tr key={item.id} className="hover:bg-gray-50">
-                          <td className="table-cell font-medium">{item.nama_layanan}</td>
-                          <td className="table-cell">
-                            <div className="max-w-xs truncate" title={item.deskripsi}>
-                              {item.deskripsi}
-                            </div>
-                          </td>
-                          <td className="table-cell font-semibold text-green-600">
-                            {formatCurrency(item.harga)}
-                          </td>
-                          <td className="table-cell">{item.estimasi_waktu}</td>
-                          <td className="table-cell">
-                            <span className={`px-2 py-1 rounded text-xs font-medium ${item.status === 'aktif' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
-                              {item.status}
-                            </span>
-                          </td>
-                          <td className="table-cell">
-                            <div className="flex space-x-2">
-                              <button
-                                onClick={() => handleEdit(item)}
-                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                title="Edit"
-                              >
-                                <PencilIcon className="h-4 w-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDelete(item.id)}
-                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                title="Hapus"
-                              >
-                                <TrashIcon className="h-4 w-4" />
-                              </button>
-                              <button
-                                onClick={() => handleToggleStatus(item)}
-                                className="p-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors"
-                                title="Ubah Status"
-                              >
-                                {item.status === 'aktif' ? 'Nonaktifkan' : 'Aktifkan'}
-                              </button>
-                            </div>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {layananList.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="table-cell text-center py-8 text-gray-500">
+                            {searchTerm ? 'Tidak ada layanan yang ditemukan' : 'Belum ada layanan'}
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      ) : (
+                        layananList.map((item, idx) => (
+                          <tr key={item.id} className="hover:bg-gray-50">
+                            <td className="table-cell text-gray-500">
+                              {(pagination.currentPage - 1) * pagination.perPage + idx + 1}
+                            </td>
+                            <td className="table-cell font-medium">{item.namaLayanan}</td>
+                            <td className="table-cell font-semibold text-green-600">
+                              {formatCurrency(item.hargaLayanan)}
+                            </td>
+                            <td className="table-cell">
+                              <span
+                                className={`px-2 py-1 rounded-full text-xs font-medium ${item.statusLayanan === '1'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-gray-100 text-gray-600'
+                                  }`}
+                              >
+                                {item.statusLayanan === '1' ? 'Aktif' : 'Non-aktif'}
+                              </span>
+                            </td>
+                            <td className="table-cell">
+                              <div className="flex space-x-2">
+                                <button
+                                  onClick={() => handleEdit(item)}
+                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                  title="Edit"
+                                >
+                                  <PencilIcon className="h-4 w-4" />
+                                </button>
+                                <button
+                                  onClick={() => setDeleteConfirmId(item.id)}
+                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                  title="Hapus"
+                                >
+                                  <TrashIcon className="h-4 w-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Pagination */}
+                {pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                    <p className="text-sm text-gray-600">
+                      Halaman {pagination.currentPage} dari {pagination.totalPages}
+                      {' '}({pagination.totalItems} item)
+                    </p>
+                    <div className="flex space-x-2">
+                      <button
+                        onClick={() => loadLayanan(pagination.currentPage - 1)}
+                        disabled={!pagination.hasPrevious}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        ← Prev
+                      </button>
+                      <button
+                        onClick={() => loadLayanan(pagination.currentPage + 1)}
+                        disabled={!pagination.hasNext}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        Next →
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
 
-        {/* Modal */}
+        {/* ── Modal Tambah / Edit ── */}
         {showModal && (
           <div className="modal-overlay" onClick={resetForm}>
-            <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
-                {editingLayanan ? 'Edit Layanan' : 'Tambah Layanan'}
-              </h2>
-              
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label htmlFor="nama_layanan" className="block text-sm font-medium text-gray-700 mb-1">
-                    Nama Layanan *
-                  </label>
-                  <input
-                    type="text"
-                    id="nama_layanan"
-                    name="nama_layanan"
-                    required
-                    className="input-field"
-                    placeholder="Contoh: Servis Ringan"
-                    value={formData.nama_layanan}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="deskripsi" className="block text-sm font-medium text-gray-700 mb-1">
-                    Deskripsi
-                  </label>
-                  <textarea
-                    id="deskripsi"
-                    name="deskripsi"
-                    rows={3}
-                    className="input-field resize-none"
-                    placeholder="Deskripsi layanan..."
-                    value={formData.deskripsi}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="harga" className="block text-sm font-medium text-gray-700 mb-1">
-                    Harga (Rp) *
-                  </label>
-                  <input
-                    type="number"
-                    id="harga"
-                    name="harga"
-                    required
-                    min="0"
-                    className="input-field"
-                    placeholder="50000"
-                    value={formData.harga}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="estimasi_waktu" className="block text-sm font-medium text-gray-700 mb-1">
-                    Estimasi Waktu
-                  </label>
-                  <input
-                    type="text"
-                    id="estimasi_waktu"
-                    name="estimasi_waktu"
-                    className="input-field"
-                    placeholder="Contoh: 30 menit"
-                    value={formData.estimasi_waktu}
-                    onChange={handleChange}
-                  />
-                </div>
+            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
 
-                <div>
-                  <label htmlFor="status" className="block text-sm font-medium text-gray-700 mb-1">
-                    Status
-                  </label>
-                  <select
-                    id="status"
-                    name="status"
-                    className="input-field"
-                    value={formData.status}
-                    onChange={handleChange}
-                  >
-                    <option value="aktif">Aktif</option>
-                    <option value="nonaktif">Nonaktif</option>
-                  </select>
-                </div>
-                
-                <div className="flex justify-end space-x-3 pt-4">
+              {/* Sticky Header */}
+              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold text-gray-900">
+                    {editingLayanan ? 'Edit Layanan' : 'Tambah Layanan'}
+                  </h2>
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="btn-secondary"
+                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
                   >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                  >
-                    {editingLayanan ? 'Perbarui' : 'Simpan'}
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
                   </button>
                 </div>
-              </form>
+
+                {/* Error Alert dalam Header */}
+                {error && (
+                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
+                    <div className="flex">
+                      <div className="flex-shrink-0">
+                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                        </svg>
+                      </div>
+                      <div className="ml-3 flex-1">
+                        <p className="text-sm text-red-700">{error}</p>
+                      </div>
+                      <button onClick={() => setError('')} className="ml-3 text-red-400 hover:text-red-600">
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-1">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {/* Nama Layanan */}
+                  <div>
+                    <label htmlFor="namaLayanan" className="block text-sm font-medium text-gray-700 mb-1">
+                      Nama Layanan <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      id="namaLayanan"
+                      name="namaLayanan"
+                      required
+                      className="input-field"
+                      placeholder="Contoh: Servis Ringan"
+                      value={formData.namaLayanan}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  {/* Harga */}
+                  <div>
+                    <label htmlFor="hargaLayanan" className="block text-sm font-medium text-gray-700 mb-1">
+                      Harga (Rp) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      id="hargaLayanan"
+                      name="hargaLayanan"
+                      required
+                      min="0"
+                      className="input-field"
+                      placeholder="50000"
+                      value={formData.hargaLayanan}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  {/* Status */}
+                  <div>
+                    <label htmlFor="statusLayanan" className="block text-sm font-medium text-gray-700 mb-1">
+                      Status
+                    </label>
+                    <select
+                      id="statusLayanan"
+                      name="statusLayanan"
+                      className="input-field"
+                      value={formData.statusLayanan}
+                      onChange={handleChange}
+                    >
+                      <option value="1">Aktif</option>
+                      <option value="0">Non-aktif</option>
+                    </select>
+                  </div>
+
+                  <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
+                    <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
+                      <button type="button" onClick={resetForm} className="btn-secondary w-full sm:w-auto" disabled={isSubmitting}>
+                        Batal
+                      </button>
+                      <button type="submit" className="btn-primary w-full sm:w-auto" disabled={isSubmitting}>
+                        {isSubmitting ? 'Menyimpan...' : editingLayanan ? 'Perbarui' : 'Simpan'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Konfirmasi Hapus ── */}
+        {deleteConfirmId !== null && (
+          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+              <p className="text-gray-600 mb-6">
+                Apakah Anda yakin ingin menghapus layanan ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="btn-secondary"
+                  disabled={isDeleting}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Menghapus...' : 'Hapus'}
+                </button>
+              </div>
             </div>
           </div>
         )}
