@@ -21,8 +21,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       setOpenSubmenus([title]);
       return;
     }
-    setOpenSubmenus(prev => 
-      prev.includes(title) 
+    setOpenSubmenus(prev =>
+      prev.includes(title)
         ? prev.filter(item => item !== title)
         : [...prev, title]
     );
@@ -113,8 +113,12 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
           href: '/transaksi'
         },
         {
-          title: 'Barang',
-          href: '/transaksi-barang'
+          title: 'Penjualan',
+          href: '/transaksi/penjualan'
+        },
+        {
+          title: 'Pembelian',
+          href: '/transaksi/pembelian'
         }
       ],
       icon: (
@@ -158,19 +162,17 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     <>
       {/* Mobile Backdrop */}
       {isOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={onClose}
         ></div>
       )}
 
       {/* Sidebar Content */}
-      <aside 
-        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-white text-slate-600 transition-all duration-300 ease-in-out border-r border-slate-200 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:static lg:translate-x-0 ${
-          isMinimized ? 'w-20' : 'w-64'
-        }`}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-white text-slate-600 transition-all duration-300 ease-in-out border-r border-slate-200 ${isOpen ? 'translate-x-0' : '-translate-x-full'
+          } lg:static lg:translate-x-0 ${isMinimized ? 'w-20' : 'w-64'
+          }`}
       >
         {/* Logo Area */}
         <div className="flex h-16 items-center justify-between px-6 bg-white shrink-0">
@@ -180,7 +182,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
             </div>
             {!isMinimized && <span className="text-xl font-bold truncate text-slate-800 tracking-tight">Bengkel App</span>}
           </Link>
-          
+
           {/* Close button mobile */}
           <button className="lg:hidden text-slate-400 hover:text-slate-600" onClick={onClose}>
             <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -191,21 +193,20 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         <div className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
           <nav className="space-y-1 px-4">
             {!isMinimized && (
-               <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
+              <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
             )}
-            
+
             {menuItems.map((item, index) => {
               const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href));
               const isSubmenuOpen = openSubmenus.includes(item.title);
-              
+
               if (item.hasSubmenu) {
                 return (
                   <div key={item.title} className="flex flex-col mb-1">
                     <button
                       onClick={() => toggleSubmenu(item.title)}
-                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 transition-all duration-200 ${
-                        isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
-                      }`}
+                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
+                        }`}
                       title={isMinimized ? item.title : ''}
                     >
                       <div className="flex items-center">
@@ -227,9 +228,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                               key={subItem.href}
                               href={subItem.href}
                               onClick={() => { if (window.innerWidth < 1024) onClose(); }}
-                              className={`block rounded-lg py-2 pl-3 text-sm transition-colors ${
-                                isSubActive ? 'text-blue-600 font-semibold' : 'text-slate-500 hover:text-blue-600 hover:bg-slate-50'
-                              }`}
+                              className={`block rounded-lg py-2 pl-3 text-sm transition-colors ${isSubActive ? 'text-blue-600 font-semibold' : 'text-slate-500 hover:text-blue-600 hover:bg-slate-50'
+                                }`}
                             >
                               {subItem.title}
                             </Link>
@@ -240,16 +240,15 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                   </div>
                 );
               }
-              
+
               return (
                 <Link
                   key={item.title}
                   href={item.href}
                   onClick={() => { if (window.innerWidth < 1024) onClose(); }}
                   title={isMinimized ? item.title : ''}
-                  className={`group flex items-center rounded-xl px-3 py-2.5 mb-1 transition-all duration-200 ${
-                    isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
-                  }`}
+                  className={`group flex items-center rounded-xl px-3 py-2.5 mb-1 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
+                    }`}
                 >
                   <span className={`shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`}>{item.icon}</span>
                   {!isMinimized && <span className="ml-3 font-medium truncate">{item.title}</span>}

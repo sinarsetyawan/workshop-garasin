@@ -49,7 +49,7 @@
   }
 
   .card {
-    @apply bg-white rounded-lg shadow-md p-6;
+    @apply bg-white text-gray-900 rounded-lg shadow-md p-6;
   }
 
   .sidebar-link {
@@ -77,7 +77,7 @@
   }
 
   .modal-content {
-    @apply bg-white rounded-lg p-6 w-full mx-auto my-4 shadow-xl;
+    @apply bg-white text-gray-900 rounded-lg p-6 w-full mx-auto my-4 shadow-xl;
   }
 
   .loading-spinner {
@@ -94,5 +94,21 @@
 
   .alert-info {
     @apply bg-blue-100 border border-blue-400 text-blue-700 px-4 py-3 rounded;
+  }
+
+  @keyframes toast-in {
+    from {
+      transform: translateX(100%);
+      opacity: 0;
+    }
+
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+
+  .animate-toast-in {
+    animation: toast-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 }

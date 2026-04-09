@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { barangApi } from '@/lib/api';
+import { barangApi, masterDataApi, kategoriBarangApi, supplierApi } from '@/lib/api';
 import {
   PlusIcon,
   PencilIcon,
@@ -12,78 +12,176 @@ import {
   CubeIcon,
 } from '@/components/Icons';
 
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+interface Satuan {
+  id: number;
+  kodeSatuan: string;
+  namaSatuan: string;
+}
+
+interface Kategori {
+  id: number;
+  nama: string;
+}
+
+interface Supplier {
+  id: number;
+  namaSupplier: string;
+}
+
 interface Barang {
   id: number;
-  nama_barang: string;
-  kode_barang: string;
-  satuan: string;
-  harga_beli: number;
-  harga_jual: number;
+  namaBarang: string;
+  kodeBarang: string;
+  kategoriId: number | null;
+  kategoriNama: string | null;
+  satuanId: number;
+  satuanNama: string;
   stok: number;
-  stok_minimum: number;
-  created_at: string;
-  updated_at: string;
+  stokMinimum: number;
+  hargaBeli: number;
+  hargaJual: number;
+  supplierId: number | null;
+  supplierNama: string | null;
+  deskripsi: string;
+  lokasiRak?: string;
+  status: string; // "1" / "aktif"
+  createdAt: string;
+  updatedAt: string | null;
 }
 
-interface StokMasuk {
-  id_barang: number;
-  jumlah: number;
-  tanggal: string;
-  keterangan?: string;
+interface PaginationInfo {
+  currentPage: number;
+  perPage: number;
+  totalPages: number;
+  totalItems: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
 }
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function BarangPage() {
-  const [barang, setBarang] = useState<Barang[]>([]);
+  const [barangList, setBarangList] = useState<Barang[]>([]);
+  const [satuanList, setSatuanList] = useState<Satuan[]>([]);
+  const [kategoriList, setKategoriList] = useState<Kategori[]>([]);
+  const [supplierList, setSupplierList] = useState<Supplier[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
+  const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | '1' | '0'>('');
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    currentPage: 1,
+    perPage: 10,
+    totalPages: 1,
+    totalItems: 0,
+    hasNext: false,
+    hasPrevious: false,
+  });
+
   const [showModal, setShowModal] = useState(false);
-  const [showStokModal, setShowStokModal] = useState(false);
   const [editingBarang, setEditingBarang] = useState<Barang | null>(null);
-  const [selectedBarang, setSelectedBarang] = useState<Barang | null>(null);
   const [formData, setFormData] = useState({
-    nama_barang: '',
-    satuan: '',
-    harga_beli: '',
-    harga_jual: '',
+    namaBarang: '',
+    kategoriId: '',
+    satuanId: '',
     stok: '',
-    stok_minimum: '',
+    stokMinimum: '',
+    hargaBeli: '',
+    hargaJual: '',
+    supplierId: '',
+    deskripsi: '',
+    lokasiRak: '',
+    status: 'aktif',
   });
-  const [stokData, setStokData] = useState({
-    jumlah: '',
-    harga_beli: '',
-    supplier: '',
-    tanggal_masuk: new Date().toISOString().split('T')[0], // Default ke hari ini
-    keterangan: '',
-  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  useEffect(() => {
-    loadBarang();
-  }, []);
+  // ─── Load Data ─────────────────────────────────────────────────────────────
 
-  const loadBarang = async () => {
+  const loadBarang = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      const response = await barangApi.getAll();
-      if (response.status) {
-        setBarang(response.data);
-      } else {
-        setError(response.message || 'Gagal memuat data barang');
-      }
-    } catch (error) {
-      console.error('Error loading barang:', error);
-      setError('Gagal memuat data barang');
+      setError('');
+      const res = await barangApi.getAll({
+        page,
+        perPage: pagination.perPage,
+        search: searchTerm,
+        status: statusFilter,
+      });
+      const resData = (res as any)?.data;
+      const items: Barang[] = resData?.data ?? [];
+      setBarangList(items);
+      setPagination({
+        currentPage: resData?.currentPage ?? page,
+        perPage: resData?.perPage ?? 10,
+        totalPages: resData?.totalPages ?? 1,
+        totalItems: resData?.totalItems ?? items.length,
+        hasNext: resData?.hasNext ?? false,
+        hasPrevious: resData?.hasPrevious ?? false,
+      });
+    } catch (err: any) {
+      console.error('Error loading barang:', err);
+      setError(err.message || 'Gagal memuat data barang');
     } finally {
       setIsLoading(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, statusFilter, pagination.perPage]);
 
-  const filteredBarang = barang.filter(item =>
-    item.nama_barang.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.kode_barang.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    item.satuan.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Load Master Data once
+  useEffect(() => {
+    const loadMasterData = async () => {
+      try {
+        const [resSatuan, resKategori, resSupplier] = await Promise.all([
+          masterDataApi.getSatuan().catch(() => null),
+          kategoriBarangApi.getAll({ perPage: 100 }).catch(() => null),
+          supplierApi.getAll({ perPage: 100 }).catch(() => null),
+        ]);
+
+        if (resSatuan && (resSatuan as any).status) {
+          setSatuanList((resSatuan as any).data || []);
+        }
+        if (resKategori && (resKategori as any).status) {
+          setKategoriList((resKategori as any).data?.data || []);
+        }
+        if (resSupplier && (resSupplier as any).status) {
+          setSupplierList((resSupplier as any).data?.data || []);
+        }
+      } catch (err) {
+        console.error('Data master load failed', err);
+      }
+    };
+    loadMasterData();
+  }, []);
+
+  useEffect(() => {
+    loadBarang(1);
+  }, [loadBarang]);
+
+  // Debounce search
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchTerm(inputSearch);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [inputSearch]);
+
+  // Auto-hide success
+  useEffect(() => {
+    if (!success) return;
+    const t = setTimeout(() => setSuccess(''), 3000);
+    return () => clearTimeout(t);
+  }, [success]);
+
+  // ─── Helper ─────────────────────────────────────────────────────────────────
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -94,173 +192,162 @@ export default function BarangPage() {
   };
 
   const getStokStatus = (stok: number, stokMinimum: number) => {
-    if (stok === 0) {
-      return { text: 'Habis', color: 'text-red-600 bg-red-50' };
-    } else if (stok <= stokMinimum) {
-      return { text: 'Menipis', color: 'text-yellow-600 bg-yellow-50' };
-    } else {
-      return { text: 'Aman', color: 'text-green-600 bg-green-50' };
+    if (stok === 0) return { text: 'Habis', color: 'bg-red-100 text-red-700' };
+    if (stok <= stokMinimum) return { text: 'Menipis', color: 'bg-yellow-100 text-yellow-700' };
+    return { text: 'Aman', color: 'bg-green-100 text-green-700' };
+  };
+
+  const decodeKategori = (id: number | null, nama: string | null) => {
+    if (nama) return nama;
+    if (id) {
+      const match = kategoriList.find(k => k.id === id);
+      return match ? match.nama : 'Kategori Tidak Diketahui';
     }
+    return '-';
+  };
+
+  const decodeSupplier = (id: number | null, nama: string | null) => {
+    if (nama) return nama;
+    if (id) {
+      const match = supplierList.find(s => s.id === id);
+      return match ? match.namaSupplier : 'Supplier Tidak Diketahui';
+    }
+    return '-';
+  };
+
+  // ─── Form ───────────────────────────────────────────────────────────────────
+
+  const resetForm = () => {
+    setFormData({
+      namaBarang: '',
+      kategoriId: '',
+      satuanId: satuanList[0]?.id?.toString() || '',
+      stok: '',
+      stokMinimum: '',
+      hargaBeli: '',
+      hargaJual: '',
+      supplierId: '',
+      deskripsi: '',
+      lokasiRak: '',
+      status: 'aktif',
+    });
+    setEditingBarang(null);
+    setShowModal(false);
+    setError('');
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleEdit = (item: Barang) => {
+    setEditingBarang(item);
+    setFormData({
+      namaBarang: item.namaBarang || '',
+      kategoriId: item.kategoriId?.toString() || '',
+      satuanId: item.satuanId?.toString() || '',
+      stok: (item.stok ?? 0).toString(),
+      stokMinimum: (item.stokMinimum ?? 0).toString(),
+      hargaBeli: (item.hargaBeli ?? 0).toString(),
+      hargaJual: (item.hargaJual ?? 0).toString(),
+      supplierId: item.supplierId?.toString() || '',
+      deskripsi: item.deskripsi || '',
+      lokasiRak: item.lokasiRak || '',
+      status: item.status === '0' ? 'nonaktif' : 'aktif',
+    });
+    setShowModal(true);
+    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.namaBarang.trim()) {
+      setError('Nama barang wajib diisi');
+      return;
+    }
+
+    if (!formData.satuanId) {
+      setError('Satuan wajib dipilih');
+      return;
+    }
+
+    setIsSubmitting(true);
     setError('');
     setSuccess('');
 
     try {
-      const data = {
-        ...formData,
-        harga_beli: parseInt(formData.harga_beli),
-        harga_jual: parseInt(formData.harga_jual),
-        stok: parseInt(formData.stok),
-        stok_minimum: parseInt(formData.stok_minimum),
+      const payload: any = {
+        namaBarang: formData.namaBarang.trim(),
+        satuanId: parseInt(formData.satuanId),
+        stok: parseInt(formData.stok) || 0,
+        stokMinimum: parseInt(formData.stokMinimum) || 0,
+        hargaBeli: parseInt(formData.hargaBeli) || 0,
+        hargaJual: parseInt(formData.hargaJual) || 0,
+        deskripsi: formData.deskripsi.trim(),
+        lokasiRak: formData.lokasiRak.trim(),
+        status: formData.status,
       };
 
+      if (formData.kategoriId) payload.kategoriId = parseInt(formData.kategoriId);
+      if (formData.supplierId) payload.supplierId = parseInt(formData.supplierId);
+
       if (editingBarang) {
-        // Update existing barang
-        const updateData = { id: editingBarang.id, ...data };
-        const response = await barangApi.update(updateData);
-        if (response.status) {
-          setSuccess('Barang berhasil diperbarui');
-          loadBarang(); // Reload data
-        } else {
-          setError(response.message || 'Gagal memperbarui barang');
-        }
+        await barangApi.update({ id: editingBarang.id, ...payload });
+        setSuccess('Barang berhasil diperbarui');
       } else {
-        // Create new barang
-        const response = await barangApi.create(data);
-        if (response.status) {
-          setSuccess('Barang berhasil ditambahkan');
-          loadBarang(); // Reload data
-        } else {
-          setError(response.message || 'Gagal menambahkan barang');
-        }
+        await barangApi.create(payload);
+        setSuccess('Barang berhasil ditambahkan');
       }
-
       resetForm();
-    } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan');
+      await loadBarang(editingBarang ? pagination.currentPage : 1);
+    } catch (err: any) {
+      setError(err.message || 'Terjadi kesalahan');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleStokSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedBarang) return;
+  // ─── Delete ─────────────────────────────────────────────────────────────────
 
+  const handleDeleteConfirm = async () => {
+    if (deleteConfirmId === null) return;
+    setIsDeleting(true);
     setError('');
-    setSuccess('');
-
     try {
-      const jumlah = parseInt(stokData.jumlah);
-      
-      // Call backend to add stock
-      const response = await barangApi.addStock(selectedBarang.id, {
-        jumlah,
-        harga_beli: parseInt(stokData.harga_beli),
-        supplier: stokData.supplier,
-        tanggal_masuk: stokData.tanggal_masuk,
-        keterangan: stokData.keterangan
-      });
-      if (response.status) {
-        setSuccess(`Stok ${selectedBarang.nama_barang} berhasil ditambah ${jumlah} ${selectedBarang.satuan}`);
-        await loadBarang();
-        resetStokForm();
-      } else {
-        setError(response.message || 'Gagal menambah stok');
-      }
-    } catch (error: any) {
-      setError(error.message || 'Gagal menambah stok');
+      await barangApi.delete(deleteConfirmId);
+      setSuccess('Barang berhasil dihapus');
+      setDeleteConfirmId(null);
+      const newPage = barangList.length === 1 && pagination.currentPage > 1
+        ? pagination.currentPage - 1
+        : pagination.currentPage;
+      await loadBarang(newPage);
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus barang');
+      setDeleteConfirmId(null);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  const handleEdit = (barang: Barang) => {
-    setEditingBarang(barang);
-    setFormData({
-      nama_barang: barang.nama_barang,
-      satuan: barang.satuan,
-      harga_beli: barang.harga_beli.toString(),
-      harga_jual: barang.harga_jual.toString(),
-      stok: barang.stok.toString(),
-      stok_minimum: barang.stok_minimum.toString(),
-    });
-    setShowModal(true);
-  };
-
-  const handleAddStok = (barang: Barang) => {
-    setSelectedBarang(barang);
-    setShowStokModal(true);
-  };
-
-  const handleDelete = async (id: number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus barang ini?')) {
-      try {
-        const response = await barangApi.delete(id);
-        if (response.status) {
-          setSuccess('Barang berhasil dihapus');
-          loadBarang(); // Reload data
-        } else {
-          setError(response.message || 'Gagal menghapus barang');
-        }
-      } catch (error: any) {
-        setError(error.message || 'Gagal menghapus barang');
-      }
-    }
-  };
-
-  const resetForm = () => {
-    setFormData({
-      nama_barang: '',
-      satuan: '',
-      harga_beli: '',
-      harga_jual: '',
-      stok: '',
-      stok_minimum: '',
-    });
-    setEditingBarang(null);
-    setShowModal(false);
-  };
-
-  const resetStokForm = () => {
-    setStokData({
-      jumlah: '',
-      harga_beli: '',
-      supplier: '',
-      tanggal_masuk: new Date().toISOString().split('T')[0],
-      keterangan: '',
-    });
-    setSelectedBarang(null);
-    setShowStokModal(false);
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
-
-  const handleStokChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setStokData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
+  // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
     <ProtectedRoute>
       <Layout>
         <div className="space-y-6">
+
           {/* Header */}
           <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Barang</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Master Data Barang</h1>
               <p className="text-gray-600">Kelola stok barang dan spare part</p>
             </div>
             <button
-              onClick={() => setShowModal(true)}
+              onClick={() => {
+                resetForm();
+                setShowModal(true);
+              }}
               className="btn-primary flex items-center"
             >
               <PlusIcon className="h-5 w-5 mr-2" />
@@ -269,32 +356,35 @@ export default function BarangPage() {
           </div>
 
           {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
+          {error && <div className="alert-error">{error}</div>}
+          {success && <div className="alert-success">{success}</div>}
 
-          {/* Search */}
-          <div className="card">
-            <div className="relative">
+          {/* Filter & Search */}
+          <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="relative md:col-span-2">
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Cari barang..."
+                placeholder="Cari barang atau kode barang..."
                 className="input-field pl-10"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                value={inputSearch}
+                onChange={e => setInputSearch(e.target.value)}
               />
+            </div>
+            <div>
+              <select
+                className="input-field"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
+              >
+                <option value="">Semua Status</option>
+                <option value="1">Aktif</option>
+                <option value="0">Non-aktif</option>
+              </select>
             </div>
           </div>
 
-          {/* Barang Table */}
+          {/* Table */}
           <div className="card">
             {isLoading ? (
               <div className="text-center py-8">
@@ -302,353 +392,472 @@ export default function BarangPage() {
                 <p className="text-gray-600">Memuat data barang...</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead>
-                    <tr>
-                      <th className="table-header">Nama Barang</th>
-                      <th className="table-header">Kode Barang</th>
-                      <th className="table-header">Satuan</th>
-                      <th className="table-header">Harga Beli</th>
-                      <th className="table-header">Harga Jual</th>
-                      <th className="table-header">Stok</th>
-                      <th className="table-header">Status</th>
-                      <th className="table-header">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {filteredBarang.length === 0 ? (
+              <>
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
                       <tr>
-                        <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
-                          {searchTerm ? 'Tidak ada barang yang ditemukan' : 'Belum ada barang'}
-                        </td>
+                        <th className="table-header">Barang</th>
+                        <th className="table-header">Kategori</th>
+                        <th className="table-header">Harga / Stok</th>
+                        <th className="table-header">Supplier</th>
+                        <th className="table-header">Status</th>
+                        <th className="table-header">Aksi</th>
                       </tr>
-                    ) : (
-                      filteredBarang.map((item) => {
-                        const status = getStokStatus(item.stok, item.stok_minimum);
-                        return (
-                          <tr key={item.id} className="hover:bg-gray-50">
-                            <td className="table-cell font-medium">{item.nama_barang}</td>
-                            <td className="table-cell">
-                              <span className="font-mono text-sm bg-gray-100 px-2 py-1 rounded">
-                                {item.kode_barang}
-                              </span>
-                            </td>
-                            <td className="table-cell">{item.satuan}</td>
-                            <td className="table-cell">{formatCurrency(item.harga_beli)}</td>
-                            <td className="table-cell font-semibold text-green-600">
-                              {formatCurrency(item.harga_jual)}
-                            </td>
-                            <td className="table-cell">
-                              <span className="font-semibold">{item.stok}</span>
-                              <span className="text-gray-500 text-sm ml-1">{item.satuan}</span>
-                            </td>
-                            <td className="table-cell">
-                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${status.color}`}>
-                                {status.text}
-                              </span>
-                            </td>
-                            <td className="table-cell">
-                              <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleAddStok(item)}
-                                  className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                  title="Tambah Stok"
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {barangList.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                            {searchTerm ? 'Tidak ada barang yang ditemukan' : 'Belum ada data barang'}
+                          </td>
+                        </tr>
+                      ) : (
+                        barangList.map((item) => {
+                          const stockStatus = getStokStatus(item.stok, item.stokMinimum);
+                          return (
+                            <tr key={item.id} className="hover:bg-gray-50">
+                              <td className="table-cell">
+                                <div className="flex items-center">
+                                  <CubeIcon className="h-8 w-8 text-gray-400 mr-3" />
+                                  <div>
+                                    <div className="text-sm font-medium text-gray-900">
+                                      {item.namaBarang}
+                                    </div>
+                                    <div className="text-xs text-gray-500 font-mono">
+                                      {item.kodeBarang}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="table-cell">
+                                <span className="inline-flex px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg">
+                                  {decodeKategori(item.kategoriId, item.kategoriNama)}
+                                </span>
+                              </td>
+                              <td className="table-cell">
+                                <div className="text-sm font-semibold text-green-600">
+                                  J: {formatCurrency(item.hargaJual)}
+                                </div>
+                                <div className="text-xs text-gray-500">
+                                  B: {formatCurrency(item.hargaBeli)}
+                                </div>
+                                <div className="mt-1">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider ${stockStatus.color}`}>
+                                    Stok: {item.stok} {item.satuanNama}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="table-cell">
+                                <div className="text-sm truncate max-w-[150px]">
+                                  {decodeSupplier(item.supplierId, item.supplierNama)}
+                                </div>
+                                {item.lokasiRak && (
+                                  <div className="text-xs text-gray-500">
+                                    Rak: {item.lokasiRak}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="table-cell">
+                                <span
+                                  className={`px-2 py-1 rounded-full text-xs font-medium ${item.status === '1' || item.status === 'aktif'
+                                    ? 'bg-green-100 text-green-700'
+                                    : 'bg-gray-100 text-gray-600'
+                                    }`}
                                 >
-                                  <CubeIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => handleDelete(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                  {item.status === '1' || item.status === 'aktif' ? 'Aktif' : 'Non-aktif'}
+                                </span>
+                              </td>
+                              <td className="table-cell">
+                                <div className="flex space-x-2">
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Hapus"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile View */}
+                <div className="lg:hidden space-y-4">
+                  {barangList.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
+                      {searchTerm ? 'Tidak ada barang yang ditemukan' : 'Belum ada data barang'}
+                    </div>
+                  ) : (
+                    barangList.map((item) => {
+                      const stockStatus = getStokStatus(item.stok, item.stokMinimum);
+                      return (
+                        <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex items-center">
+                              <CubeIcon className="h-10 w-10 text-gray-400 mr-3" />
+                              <div>
+                                <h4 className="text-sm font-medium text-gray-900">
+                                  {item.namaBarang}
+                                </h4>
+                                <p className="text-xs font-mono text-gray-500">
+                                  {item.kodeBarang}
+                                </p>
                               </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                            </div>
+                            <div className="flex space-x-2">
+                              <button
+                                onClick={() => handleEdit(item)}
+                                className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => setDeleteConfirmId(item.id)}
+                                className="text-red-600 hover:bg-red-50 focus:bg-red-50 rounded-lg p-2 transition-colors"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 text-sm mt-3 pt-3 border-t border-gray-50">
+                            <div>
+                              <p className="text-gray-500 text-xs">Jual (Rp)</p>
+                              <p className="font-semibold text-green-600">{formatCurrency(item.hargaJual)}</p>
+                            </div>
+                            <div>
+                              <p className="text-gray-500 text-xs">Beli (Rp)</p>
+                              <p className="font-medium text-gray-700">{formatCurrency(item.hargaBeli)}</p>
+                            </div>
+                            <div className="col-span-2">
+                              <p className="text-gray-500 text-xs">Kategori & Supplier</p>
+                              <p className="text-gray-700">
+                                {decodeKategori(item.kategoriId, item.kategoriNama)} / {decodeSupplier(item.supplierId, item.supplierNama)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex justify-between items-center mt-3 pt-3 border-t border-gray-50">
+                            <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${stockStatus.color}`}>
+                              Stok: {item.stok} {item.satuanNama}
+                            </span>
+                            <span
+                              className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === '1' || item.status === 'aktif'
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-100 text-gray-600'
+                                }`}
+                            >
+                              {item.status === '1' || item.status === 'aktif' ? 'Aktif' : 'Non-aktif'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Pagination */}
+                {pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                    <p className="text-sm text-gray-600">
+                      Halaman {pagination.currentPage} dari {pagination.totalPages}
+                    </p>
+                    <div className="flex space-x-2">
+                      <button
+                        onClick={() => loadBarang(pagination.currentPage - 1)}
+                        disabled={!pagination.hasPrevious}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        ← Prev
+                      </button>
+                      <button
+                        onClick={() => loadBarang(pagination.currentPage + 1)}
+                        disabled={!pagination.hasNext}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        Next →
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>
 
-        {/* Modal Tambah/Edit Barang */}
+        {/* ── Modal Tambah / Edit ── */}
         {showModal && (
           <div className="modal-overlay" onClick={resetForm}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
-                {editingBarang ? 'Edit Barang' : 'Tambah Barang'}
-              </h2>
-              
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                  <label htmlFor="nama_barang" className="block text-sm font-medium text-gray-700 mb-1">
-                    Nama Barang *
-                  </label>
-                  <input
-                    type="text"
-                    id="nama_barang"
-                    name="nama_barang"
-                    required
-                    className="input-field"
-                    placeholder="Contoh: Oli Mesin SAE 10W-40"
-                    value={formData.nama_barang}
-                    onChange={handleChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="satuan" className="block text-sm font-medium text-gray-700 mb-1">
-                    Satuan *
-                  </label>
-                  <select
-                    id="satuan"
-                    name="satuan"
-                    required
-                    className="input-field"
-                    value={formData.satuan}
-                    onChange={handleChange}
-                  >
-                    <option value="">Pilih Satuan</option>
-                    <option value="Pcs">Pcs</option>
-                    <option value="Set">Set</option>
-                    <option value="Liter">Liter</option>
-                    <option value="Kg">Kg</option>
-                    <option value="Meter">Meter</option>
-                    <option value="Roll">Roll</option>
-                    <option value="Botol">Botol</option>
-                  </select>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="harga_beli" className="block text-sm font-medium text-gray-700 mb-1">
-                      Harga Beli (Rp) *
-                    </label>
-                    <input
-                      type="number"
-                      id="harga_beli"
-                      name="harga_beli"
-                      required
-                      min="0"
-                      className="input-field"
-                      placeholder="35000"
-                      value={formData.harga_beli}
-                      onChange={handleChange}
-                    />
-                  </div>
-                  
-                  <div>
-                    <label htmlFor="harga_jual" className="block text-sm font-medium text-gray-700 mb-1">
-                      Harga Jual (Rp) *
-                    </label>
-                    <input
-                      type="number"
-                      id="harga_jual"
-                      name="harga_jual"
-                      required
-                      min="0"
-                      className="input-field"
-                      placeholder="45000"
-                      value={formData.harga_jual}
-                      onChange={handleChange}
-                    />
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-4">
-                  {/* <div>
-                    <label htmlFor="stok" className="block text-sm font-medium text-gray-700 mb-1">
-                      Stok Awal *
-                    </label>
-                    <input
-                      type="number"
-                      id="stok"
-                      name="stok"
-                      required
-                      min="0"
-                      className="input-field"
-                      placeholder="10"
-                      value={formData.stok}
-                      onChange={handleChange}
-                    />
-                  </div> */}
-                  
-                  <div>
-                    <label htmlFor="stok_minimum" className="block text-sm font-medium text-gray-700 mb-1">
-                      Stok Minimum *
-                    </label>
-                    <input
-                      type="number"
-                      id="stok_minimum"
-                      name="stok_minimum"
-                      required
-                      min="0"
-                      className="input-field"
-                      placeholder="5"
-                      value={formData.stok_minimum}
-                      onChange={handleChange}
-                    />
-                  </div>
-                </div>
-                
-                <div className="flex justify-end space-x-3 pt-4">
+            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+
+              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4 z-10">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-xl font-bold text-gray-900">
+                    {editingBarang ? 'Edit Barang' : 'Tambah Barang'}
+                  </h2>
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="btn-secondary"
+                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
                   >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                  >
-                    {editingBarang ? 'Perbarui' : 'Simpan'}
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
                   </button>
                 </div>
-              </form>
+
+                {error && (
+                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
+                    <div className="flex">
+                      <div className="flex-shrink-0">
+                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                        </svg>
+                      </div>
+                      <div className="ml-3 flex-1">
+                        <p className="text-sm text-red-700">{error}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-1">
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Nama Barang <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      name="namaBarang"
+                      required
+                      className="input-field"
+                      placeholder="Contoh: Oli Mesin SAE 10W-40"
+                      value={formData.namaBarang}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Kategori <span className="text-red-500">*</span>
+                        {/* <span className="text-gray-500 font-normal">(Opsional)</span> */}
+                      </label>
+                      <select
+                        name="kategoriId"
+                        className="input-field"
+                        required
+                        value={formData.kategoriId}
+                        onChange={handleChange}
+                      >
+                        <option value="">Pilih Kategori</option>
+                        {kategoriList.map((kat) => (
+                          <option key={kat.id} value={kat.id}>{kat.nama}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Satuan <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        name="satuanId"
+                        required
+                        className="input-field"
+                        value={formData.satuanId}
+                        onChange={handleChange}
+                      >
+                        <option value="">Pilih Satuan</option>
+                        {satuanList.map((s) => (
+                          <option key={s.id} value={s.id}>{s.namaSatuan} ({s.kodeSatuan})</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Harga Beli (Rp) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        name="hargaBeli"
+                        required
+                        min="0"
+                        className="input-field"
+                        placeholder="35000"
+                        value={formData.hargaBeli}
+                        onChange={handleChange}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Harga Jual (Rp) <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        name="hargaJual"
+                        required
+                        min="0"
+                        className="input-field"
+                        placeholder="45000"
+                        value={formData.hargaJual}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Stok <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        name="stok"
+                        required
+                        min="0"
+                        className="input-field"
+                        placeholder="10"
+                        value={formData.stok}
+                        onChange={handleChange}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Stok Minimum <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        name="stokMinimum"
+                        required
+                        min="0"
+                        className="input-field"
+                        placeholder="5"
+                        value={formData.stokMinimum}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Supplier <span className="text-gray-500 font-normal">(Opsional)</span>
+                      </label>
+                      <select
+                        name="supplierId"
+                        className="input-field"
+                        value={formData.supplierId}
+                        onChange={handleChange}
+                      >
+                        <option value="">Pilih Supplier</option>
+                        {supplierList.map((sup) => (
+                          <option key={sup.id} value={sup.id}>{sup.namaSupplier}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Lokasi Rak
+                      </label>
+                      <input
+                        type="text"
+                        name="lokasiRak"
+                        className="input-field"
+                        placeholder="Contoh: A1-B2"
+                        value={formData.lokasiRak}
+                        onChange={handleChange}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Deskripsi
+                    </label>
+                    <textarea
+                      name="deskripsi"
+                      rows={2}
+                      className="input-field resize-none"
+                      placeholder="Penjelasan detail mengenai barang ini..."
+                      value={formData.deskripsi}
+                      onChange={handleChange}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Status
+                    </label>
+                    <select
+                      name="status"
+                      className="input-field"
+                      value={formData.status}
+                      onChange={handleChange}
+                    >
+                      <option value="1">Aktif</option>
+                      <option value="0">Non-aktif</option>
+                    </select>
+                  </div>
+
+                  <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
+                    <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
+                      <button type="button" onClick={resetForm} className="btn-secondary w-full sm:w-auto" disabled={isSubmitting}>
+                        Batal
+                      </button>
+                      <button type="submit" className="btn-primary w-full sm:w-auto" disabled={isSubmitting}>
+                        {isSubmitting ? 'Menyimpan...' : editingBarang ? 'Perbarui' : 'Simpan'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Modal Tambah Stok */}
-        {showStokModal && selectedBarang && (
-          <div className="modal-overlay" onClick={resetStokForm}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
-                Tambah Stok - {selectedBarang.nama_barang}
-              </h2>
-              
-              <div className="mb-4 p-4 bg-gray-50 rounded-lg">
-                <p className="text-sm text-gray-600">
-                  Stok saat ini: <span className="font-semibold">{selectedBarang.stok} {selectedBarang.satuan}</span>
-                </p>
+        {/* ── Modal Konfirmasi Hapus ── */}
+        {deleteConfirmId !== null && (
+          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+              <p className="text-gray-600 mb-6">
+                Apakah Anda yakin ingin menghapus barang ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="btn-secondary"
+                  disabled={isDeleting}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Menghapus...' : 'Hapus'}
+                </button>
               </div>
-              
-              <form onSubmit={handleStokSubmit} className="space-y-4">
-                <div>
-                  <label htmlFor="jumlah" className="block text-sm font-medium text-gray-700 mb-1">
-                    Jumlah Tambah Stok *
-                  </label>
-                  <input
-                    type="number"
-                    id="jumlah"
-                    name="jumlah"
-                    required
-                    min="1"
-                    className="input-field"
-                    placeholder="10"
-                    value={stokData.jumlah}
-                    onChange={handleStokChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="harga_beli" className="block text-sm font-medium text-gray-700 mb-1">
-                    Harga Beli per Unit (Rp) *
-                  </label>
-                  <input
-                    type="number"
-                    id="harga_beli"
-                    name="harga_beli"
-                    required
-                    min="0"
-                    className="input-field"
-                    placeholder="25000"
-                    value={stokData.harga_beli}
-                    onChange={handleStokChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="supplier" className="block text-sm font-medium text-gray-700 mb-1">
-                    Supplier *
-                  </label>
-                  <input
-                    type="text"
-                    id="supplier"
-                    name="supplier"
-                    required
-                    className="input-field"
-                    placeholder="Nama supplier atau toko"
-                    value={stokData.supplier}
-                    onChange={handleStokChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="tanggal_masuk" className="block text-sm font-medium text-gray-700 mb-1">
-                    Tanggal Masuk *
-                  </label>
-                  <input
-                    type="date"
-                    id="tanggal_masuk"
-                    name="tanggal_masuk"
-                    required
-                    className="input-field"
-                    value={stokData.tanggal_masuk}
-                    onChange={handleStokChange}
-                  />
-                </div>
-                
-                <div>
-                  <label htmlFor="keterangan" className="block text-sm font-medium text-gray-700 mb-1">
-                    Keterangan
-                  </label>
-                  <input
-                    type="text"
-                    id="keterangan"
-                    name="keterangan"
-                    className="input-field"
-                    placeholder="Pembelian dari supplier..."
-                    value={stokData.keterangan}
-                    onChange={handleStokChange}
-                  />
-                </div>
-                
-                {/* Total Harga Preview */}
-                {stokData.jumlah && stokData.harga_beli && (
-                  <div className="p-4 bg-blue-50 rounded-lg">
-                    <p className="text-sm text-blue-800">
-                      <span className="font-medium">Total Harga: </span>
-                      {new Intl.NumberFormat('id-ID', {
-                        style: 'currency',
-                        currency: 'IDR',
-                        minimumFractionDigits: 0,
-                      }).format(parseInt(stokData.jumlah) * parseInt(stokData.harga_beli))}
-                    </p>
-                  </div>
-                )}
-                
-                <div className="flex justify-end space-x-3 pt-4">
-                  <button
-                    type="button"
-                    onClick={resetStokForm}
-                    className="btn-secondary"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                  >
-                    Tambah Stok
-                  </button>
-                </div>
-              </form>
             </div>
           </div>
         )}
