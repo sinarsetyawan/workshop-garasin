@@ -1,5 +1,5 @@
-// Thermal Printer Utility for 80mm thermal printers via Bluetooth/Serial
-// Uses Web Serial API for USB and Web Bluetooth API for Bluetooth communication
+// Thermal Printer Utility for 58mm thermal printers via Bluetooth LE
+// ESC/POS compatible - 32 chars per line for 58mm paper
 
 export interface PrintItem {
   nama_barang: string;
@@ -14,11 +14,11 @@ export interface PrintData {
   pelanggan: {
     nama: string;
     no_hp?: string;
+    alamat?: string;
   };
   items: PrintItem[];
   total_harga: number;
   status_transaksi: string;
-  // Payment details
   subtotal_barang?: number;
   diskon?: number;
   diskon_persen?: number;
@@ -27,687 +27,589 @@ export interface PrintData {
   total_sebelum_bulat?: number;
   selisih_pembulatan?: number;
   metode_bayar?: string;
+  nominal_diterima?: number;
+  kembalian?: number;
 }
 
-class ThermalPrinter {
-  private port: SerialPort | null = null;
-  private writer: WritableStreamDefaultWriter | null = null;
-  private reader: ReadableStreamDefaultReader | null = null;
-  
-  // Bluetooth properties
-  private bluetoothDevice: BluetoothDevice | null = null;
-  private bluetoothCharacteristic: BluetoothRemoteGATTCharacteristic | null = null;
-  private connectionType: 'serial' | 'bluetooth' | null = null;
+// ─── ESC/POS byte helpers ─────────────────────────────────────────────────────
 
-  // ESC/POS Commands for thermal printer
-  private readonly ESC = '\x1B';
-  private readonly GS = '\x1D';
-  
-  // Command constants
-  private readonly COMMANDS = {
-    INIT: this.ESC + '@',           // Initialize printer
-    ALIGN_LEFT: this.ESC + 'a0',    // Left align
-    ALIGN_CENTER: this.ESC + 'a1',  // Center align
-    ALIGN_RIGHT: this.ESC + 'a2',   // Right align
-    BOLD_ON: this.ESC + 'E1',       // Bold on
-    BOLD_OFF: this.ESC + 'E0',      // Bold off
-    UNDERLINE_ON: this.ESC + '-1',  // Underline on
-    UNDERLINE_OFF: this.ESC + '-0', // Underline off
-    SIZE_NORMAL: this.GS + '!0',    // Normal size
-    SIZE_DOUBLE: this.GS + '!17',   // Double size
-    CUT_PAPER: this.GS + 'V1',      // Cut paper
-    FEED_LINE: '\n',                // Line feed
-    FEED_LINES: '\n\n\n',          // Multiple line feeds
-  };
+const ESC = 0x1b;
+const GS = 0x1d;
 
-  // Check if Web Serial API is supported
-  isSerialSupported(): boolean {
-    const hasSerial = 'serial' in navigator;
-    const hasRequestPort = hasSerial && typeof (navigator as any).serial?.requestPort === 'function';
-    console.log('Web Serial API support check:', { hasSerial, hasRequestPort });
-    return hasSerial && hasRequestPort;
-  }
-  
-  // Check if Web Bluetooth API is supported
-  isBluetoothSupported(): boolean {
-    const hasBluetooth = 'bluetooth' in navigator;
-    const hasRequestDevice = hasBluetooth && typeof (navigator as any).bluetooth?.requestDevice === 'function';
-    console.log('Web Bluetooth API support check:', { hasBluetooth, hasRequestDevice });
-    return hasBluetooth && hasRequestDevice;
-  }
-  
-  // Check if either connection method is supported
-  isSupported(): boolean {
-    return this.isSerialSupported() || this.isBluetoothSupported();
+function bytes(...args: number[]): Uint8Array {
+  return new Uint8Array(args);
+}
+
+function textBytes(text: string): Uint8Array {
+  // Latin-1 per-byte encoding for thermal printer compatibility
+  const arr = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) arr[i] = text.charCodeAt(i) & 0xff;
+  return arr;
+}
+
+function concat(...arrays: Uint8Array[]): Uint8Array {
+  const total = arrays.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const a of arrays) { out.set(a, off); off += a.length; }
+  return out;
+}
+
+/**
+ * ESC/POS character size via GS ! n
+ *   Bits 0-2: width  multiplier (0=1x, 1=2x ... 7=8x)
+ *   Bits 4-6: height multiplier (0=1x, 1=2x ... 7=8x)
+ *
+ *   SIZE_NORMAL    0x00 = 1x1  → 32 chars/line  (58mm Font A)
+ *   SIZE_DOUBLE_H  0x10 = 1x2  → 32 chars/line  (taller rows)
+ *   SIZE_DOUBLE_W  0x01 = 2x1  → 16 chars/line  (wider chars)
+ *   SIZE_DOUBLE    0x11 = 2x2  → 16 chars/line  (large, prominent)
+ */
+const CMD = {
+  INIT: () => bytes(ESC, 0x40),
+  ALIGN_LEFT: () => bytes(ESC, 0x61, 0x00),
+  ALIGN_CENTER: () => bytes(ESC, 0x61, 0x01),
+  ALIGN_RIGHT: () => bytes(ESC, 0x61, 0x02),
+  BOLD_ON: () => bytes(ESC, 0x45, 0x01),
+  BOLD_OFF: () => bytes(ESC, 0x45, 0x00),
+  SIZE_NORMAL: () => bytes(GS, 0x21, 0x00),   // 1x1
+  SIZE_DOUBLE_H: () => bytes(GS, 0x21, 0x10),   // 2x height, same width
+  SIZE_DOUBLE_W: () => bytes(GS, 0x21, 0x01),   // 2x width  (16 chars/line)
+  SIZE_DOUBLE: () => bytes(GS, 0x21, 0x11),   // 2x both   (16 chars/line)
+  LINE_FEED: (n = 1) => new Uint8Array(n).fill(0x0a),
+  CUT: () => bytes(GS, 0x56, 0x42, 0x00), // partial cut
+};
+
+// ─── Formatting helpers ───────────────────────────────────────────────────────
+
+const WIDTH = 32;      // chars per line at SIZE_NORMAL (58mm, Font A)
+const WIDTH_WIDE = 16; // chars per line at SIZE_DOUBLE or SIZE_DOUBLE_W
+
+function formatCurrency(amount: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency', currency: 'IDR', minimumFractionDigits: 0,
+  }).format(amount || 0).replace('Rp\u00a0', 'Rp');
+}
+
+function formatDate(dateString: string): string {
+  try {
+    return new Date(dateString).toLocaleString('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    });
+  } catch { return dateString; }
+}
+
+function padLine(left: string, right: string, width = WIDTH): string {
+  const total = left.length + right.length;
+  if (total >= width) return left.substring(0, width - right.length) + right;
+  return left + ' '.repeat(width - total) + right;
+}
+
+function separator(char = '-', width = WIDTH): string {
+  return char.repeat(width);
+}
+
+function wrapText(text: string, width = WIDTH): string[] {
+  if (text.length <= width) return [text];
+  const lines: string[] = [];
+  for (let i = 0; i < text.length; i += width) lines.push(text.substring(i, i + width));
+  return lines;
+}
+
+// ─── Build receipt as raw ESC/POS bytes ──────────────────────────────────────
+//
+// Typography hierarchy used:
+//   Store name    → BOLD_ON + SIZE_DOUBLE_H  (tall, readable, 32 chars)
+//   Section heads → BOLD_ON + SIZE_NORMAL    (bold, normal size)
+//   Item names    → BOLD_ON + SIZE_NORMAL    (bold)
+//   Pelanggan     → BOLD_ON + SIZE_NORMAL    (bold)
+//   TOTAL row     → BOLD_ON + SIZE_DOUBLE_H  (largest, most prominent)
+//   Metode/Kembalian → BOLD_ON + SIZE_NORMAL
+//   Everything else → BOLD_OFF + SIZE_NORMAL (normal)
+
+export function buildReceiptBytes(data: PrintData): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const add = (...c: Uint8Array[]) => { for (const x of c) parts.push(x); };
+  const text = (s: string) => add(textBytes(s + '\n'));
+  const line = () => text(separator('-'));
+  const dline = () => text(separator('='));
+
+  add(CMD.INIT());
+
+  // ── Header ─────────────────────────────────────────────────────────────────
+  add(CMD.ALIGN_CENTER(), CMD.BOLD_ON(), CMD.SIZE_DOUBLE_H());
+  text('BENGKEL MOTOR');
+  add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
+  text('Jl. Contoh No. 123');
+  text('Telp: (021) 1234567');
+  add(CMD.ALIGN_LEFT());
+  dline();
+
+  // ── Transaction info ────────────────────────────────────────────────────────
+  add(CMD.BOLD_ON());
+  text('STRUK PENJUALAN');
+  add(CMD.BOLD_OFF());
+  line();
+  text(padLine('Kode Trx:', data.kode_transaksi.substring(0, 20)));
+  text(padLine('Tanggal :', formatDate(data.tanggal_transaksi).substring(0, 26)));
+  add(CMD.BOLD_ON());
+  text(padLine('Pelanggan:', data.pelanggan.nama.substring(0, 20)));
+  add(CMD.BOLD_OFF());
+  if (data.pelanggan.no_hp) text(padLine('HP:', data.pelanggan.no_hp));
+  line();
+
+  // ── Items ───────────────────────────────────────────────────────────────────
+  add(CMD.BOLD_ON());
+  text('BARANG');
+  add(CMD.BOLD_OFF());
+  line();
+
+  for (const item of data.items) {
+    add(CMD.BOLD_ON());
+    for (const l of wrapText(item.nama_barang.toUpperCase())) text(l);
+    add(CMD.BOLD_OFF());
+    const qtyText = `  ${item.jumlah} x ${formatCurrency(item.harga_satuan)}`;
+    text(padLine(qtyText, formatCurrency(item.subtotal)));
   }
 
-  // Check if printer is connected
-  isConnected(): boolean {
-    if (this.connectionType === 'serial') {
-      return this.port !== null && this.writer !== null;
-    } else if (this.connectionType === 'bluetooth') {
-      return this.bluetoothDevice !== null && this.bluetoothCharacteristic !== null;
+  line();
+
+  // ── Payment breakdown ───────────────────────────────────────────────────────
+  if (data.subtotal_barang != null && data.subtotal_barang > 0)
+    text(padLine('Subtotal:', formatCurrency(data.subtotal_barang)));
+
+  if (data.diskon != null && data.diskon > 0) {
+    const lb = data.diskon_persen ? `Diskon(${data.diskon_persen}%):` : 'Diskon:';
+    text(padLine(lb, `-${formatCurrency(data.diskon)}`));
+  }
+
+  if (data.nilai_pajak != null && data.nilai_pajak > 0)
+    text(padLine('Pajak:', formatCurrency(data.nilai_pajak)));
+
+  if (data.nilai_tarif_layanan != null && data.nilai_tarif_layanan > 0)
+    text(padLine('Fee:', formatCurrency(data.nilai_tarif_layanan)));
+
+  if (data.selisih_pembulatan != null && data.selisih_pembulatan !== 0)
+    text(padLine('Pembulatan:', formatCurrency(data.selisih_pembulatan)));
+
+  dline();
+
+  // ── Grand Total: bold + double-height ───────────────────────────────────────
+  add(CMD.BOLD_ON(), CMD.SIZE_DOUBLE_H());
+  text(padLine('TOTAL:', formatCurrency(data.total_harga)));
+  add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
+
+  dline();
+
+  // ── Payment info ────────────────────────────────────────────────────────────
+  if (data.metode_bayar) {
+    add(CMD.BOLD_ON());
+    text(padLine('Metode:', data.metode_bayar.toUpperCase()));
+    add(CMD.BOLD_OFF());
+  }
+  if (data.nominal_diterima != null && data.nominal_diterima > 0)
+    text(padLine('Diterima:', formatCurrency(data.nominal_diterima)));
+
+  if (data.kembalian != null && data.kembalian >= 0) {
+    add(CMD.BOLD_ON());
+    text(padLine('Kembalian:', formatCurrency(data.kembalian)));
+    add(CMD.BOLD_OFF());
+  }
+  text(padLine('Status:', data.status_transaksi.replace('_', ' ').toUpperCase()));
+  dline();
+
+  // ── Footer ──────────────────────────────────────────────────────────────────
+  add(CMD.ALIGN_CENTER());
+  text('Terima kasih atas kepercayaan Anda');
+  text('Barang yang sudah dibeli');
+  text('tidak dapat dikembalikan');
+
+  add(CMD.LINE_FEED(4));
+  add(CMD.CUT());
+
+  return concat(...parts);
+}
+
+// ─── Send raw bytes via BLE in chunks ─────────────────────────────────────────
+
+async function sendBytesViaBle(
+  characteristic: BluetoothRemoteGATTCharacteristic,
+  data: Uint8Array,
+  chunkSize = 100,
+): Promise<void> {
+  const useWithoutResponse = characteristic.properties.writeWithoutResponse;
+  for (let i = 0; i < data.length; i += chunkSize) {
+    const chunk = data.slice(i, i + chunkSize);
+    if (useWithoutResponse) {
+      await characteristic.writeValueWithoutResponse(chunk);
+    } else {
+      await characteristic.writeValueWithResponse(chunk);
     }
-    return false;
+    await new Promise(r => setTimeout(r, 30));
+  }
+}
+
+/**
+ * Returns a list of Bluetooth devices that the user has already granted permission to.
+ * Supported in Chrome 105+.
+ */
+export async function getAuthorizedBluetoothDevices(): Promise<BluetoothDevice[]> {
+  if (!('bluetooth' in navigator) || !((navigator as any).bluetooth.getDevices)) return [];
+  try {
+    return await (navigator as any).bluetooth.getDevices();
+  } catch (e) {
+    console.warn('Gagal mengambil daftar perangkat Bluetooth:', e);
+    return [];
+  }
+}
+
+/**
+ * Returns a list of Serial ports that the user has already granted permission to.
+ */
+export async function getAuthorizedSerialPorts(): Promise<SerialPort[]> {
+  if (!('serial' in navigator) || !(navigator.serial.getPorts)) return [];
+  try {
+    return await navigator.serial.getPorts();
+  } catch (e) {
+    console.warn('Gagal mengambil daftar port Serial:', e);
+    return [];
+  }
+}
+
+// ─── connectAndPrint: Can take an existing device or trigger a picker ────────
+export async function connectAndPrint(data: PrintData, device?: BluetoothDevice): Promise<void> {
+  if (!('bluetooth' in navigator)) {
+    throw new Error(
+      'Web Bluetooth tidak didukung. Gunakan Chrome/Edge terbaru dan pastikan HTTPS atau localhost.'
+    );
   }
 
-  // Connect to printer via Bluetooth
-  async connectBluetooth(): Promise<boolean> {
-    try {
-      console.log('ThermalPrinter.connectBluetooth() called');
-      if (!this.isBluetoothSupported()) {
-        throw new Error('Web Bluetooth API tidak didukung di browser ini');
-      }
-      
-      console.log('Checking Bluetooth availability...');
-      const bluetooth = (navigator as any).bluetooth;
-      if (!bluetooth) {
-        throw new Error('Bluetooth tidak tersedia di browser ini');
-      }
-      
-      console.log('Requesting Bluetooth device...');
-      console.log('Browser Bluetooth API available:', !!bluetooth.requestDevice);
-      
-      // Try with specific filters first, then fallback to acceptAllDevices
-      try {
-        // Request Bluetooth device with printer service
-        this.bluetoothDevice = await (navigator as any).bluetooth.requestDevice({
-          filters: [
-            { services: ['000018f0-0000-1000-8000-00805f9b34fb'] }, // Serial Port Profile
-            { services: ['0000110e-0000-1000-8000-00805f9b34fb'] }, // A/V Remote Control Profile
-            { services: ['00001101-0000-1000-8000-00805f9b34fb'] }, // Serial Port Profile (SPP)
-            { namePrefix: 'Printer' },
-            { namePrefix: 'Thermal' },
-            { namePrefix: 'POS' },
-            { namePrefix: 'Receipt' },
-            { namePrefix: 'S6' }, // Specific for S6 printer
-            { namePrefix: 'BT' },
-            { namePrefix: 'Bluetooth' }
-          ],
-          optionalServices: [
-            '000018f0-0000-1000-8000-00805f9b34fb', // Serial Port Profile
-            '0000110e-0000-1000-8000-00805f9b34fb', // A/V Remote Control Profile
-            '00001101-0000-1000-8000-00805f9b34fb', // Serial Port Profile (SPP)
-            '0000180f-0000-1000-8000-00805f9b34fb'  // Battery Service
-          ]
-        });
-      } catch (filterError) {
-        console.log('Filtered request failed, trying acceptAllDevices...', filterError);
-        // Fallback: show all devices if filters don't work
-        this.bluetoothDevice = await (navigator as any).bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: [
-            '000018f0-0000-1000-8000-00805f9b34fb', // Serial Port Profile
-            '0000110e-0000-1000-8000-00805f9b34fb', // A/V Remote Control Profile
-            '00001101-0000-1000-8000-00805f9b34fb', // Serial Port Profile (SPP)
-            '0000180f-0000-1000-8000-00805f9b34fb'  // Battery Service
-          ]
-        });
-      }
-      
-      console.log('Bluetooth device selected:', this.bluetoothDevice);
-      
-      // Connect to GATT server
-      const server = await this.bluetoothDevice.gatt?.connect();
-      if (!server) {
-        throw new Error('Gagal terhubung ke GATT server');
-      }
-      
-      // Try to find a suitable service and characteristic for printing
-      let service;
-      let characteristic;
-      
-      // List of possible services to try
-      const possibleServices = [
-        '000018f0-0000-1000-8000-00805f9b34fb', // Serial Port Profile
-        '0000110e-0000-1000-8000-00805f9b34fb', // A/V Remote Control Profile
-        '00001101-0000-1000-8000-00805f9b34fb'  // Serial Port Profile (SPP)
-      ];
-      
-      // List of possible characteristics to try
-      const possibleCharacteristics = [
-        '00002a00-0000-1000-8000-00805f9b34fb', // Device Name
-        '0000ffe1-0000-1000-8000-00805f9b34fb', // Common SPP characteristic
-        '6e400002-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART TX
-        '6e400003-b5a3-f393-e0a9-e50e24dcca9e'  // Nordic UART RX
-      ];
-      
-      // Try each service until we find one that works
-      for (const serviceUuid of possibleServices) {
-        try {
-          console.log(`Trying service: ${serviceUuid}`);
-          service = await server.getPrimaryService(serviceUuid);
-          
-          // Try each characteristic for this service
-          for (const charUuid of possibleCharacteristics) {
-            try {
-              console.log(`Trying characteristic: ${charUuid}`);
-              characteristic = await service.getCharacteristic(charUuid);
-              console.log(`Found working service/characteristic: ${serviceUuid}/${charUuid}`);
-              break;
-            } catch (charError) {
-              console.log(`Characteristic ${charUuid} not found:`, charError);
-            }
-          }
-          
-          if (characteristic) break;
-        } catch (serviceError) {
-          console.log(`Service ${serviceUuid} not found:`, serviceError);
-        }
-      }
-      
-      if (!service || !characteristic) {
-        throw new Error('Tidak dapat menemukan service atau characteristic yang sesuai untuk printer ini');
-      }
-      
-      this.bluetoothCharacteristic = characteristic;
-      
-      this.connectionType = 'bluetooth';
-      console.log('Bluetooth printer connected successfully');
-      return true;
-      
-    } catch (error: any) {
-      console.error('Bluetooth connection error:', error);
-      console.error('Error name:', error.name);
-      console.error('Error message:', error.message);
-      
-      this.bluetoothDevice = null;
-      this.bluetoothCharacteristic = null;
-      this.connectionType = null;
-      
-      // Provide more specific error messages
-      if (error.name === 'NotFoundError') {
-        throw new Error('Dialog Bluetooth dibatalkan atau tidak ada perangkat yang dipilih. Pastikan printer dalam mode pairing dan coba lagi.');
-      } else if (error.name === 'SecurityError') {
-        throw new Error('Akses Bluetooth ditolak. Pastikan menggunakan HTTPS atau localhost.');
-      } else if (error.name === 'NetworkError') {
-        throw new Error('Gagal terhubung ke perangkat Bluetooth. Periksa jarak dan status pairing printer.');
-      } else if (error.message.includes('User cancelled')) {
-        throw new Error('Koneksi Bluetooth dibatalkan oleh pengguna.');
-      }
-      
-      throw error;
-    }
-  }
-  
-  // Connect to printer via serial port
-  async connectSerial(): Promise<boolean> {
-    try {
-      console.log('ThermalPrinter.connectSerial() called');
-      if (!this.isSerialSupported()) {
-        throw new Error('Web Serial API tidak didukung di browser ini');
-      }
-      
-      // Ensure we have user activation (required for requestPort)
-      if (!navigator.userActivation?.isActive) {
-        console.warn('No user activation detected, but proceeding with requestPort');
-      }
+  let targetDevice = device;
 
-      console.log('Requesting serial port...');
-      console.log('navigator.serial:', (navigator as any).serial);
-      console.log('isSecureContext:', window.isSecureContext);
-      console.log('location.protocol:', window.location.protocol);
-      console.log('location.hostname:', window.location.hostname);
-      
-      // Check if we're in a secure context
-      if (!window.isSecureContext) {
-        throw new Error('Web Serial API memerlukan HTTPS atau localhost');
-      }
-      
-      // Check if requestPort method is available
-      if (typeof (navigator as any).serial.requestPort !== 'function') {
-        throw new Error('requestPort method tidak tersedia di Web Serial API');
-      }
-      
-      // Request serial port with filters for common thermal printers
-      const filters = [
-        // Common USB-to-Serial chips used in thermal printers
-        { usbVendorId: 0x0403, usbProductId: 0x6001 }, // FTDI FT232
-        { usbVendorId: 0x067B, usbProductId: 0x2303 }, // Prolific PL2303
-        { usbVendorId: 0x10C4, usbProductId: 0xEA60 }, // Silicon Labs CP210x
-        { usbVendorId: 0x1A86, usbProductId: 0x7523 }, // CH340
-      ];
-      
-      console.log('Filters to be used:', filters);
-      
-      console.log('Showing serial port selection dialog with filters...');
-      try {
-        // First try with filters for thermal printers
-        this.port = await (navigator as any).serial.requestPort({ filters });
-        console.log('Serial port selected with filter:', this.port);
-      } catch (filterError) {
-        console.log('Filter error:', filterError);
-        console.log('No devices found with filters, showing all serial devices...');
-        try {
-          // If no filtered devices found, show all serial devices
-          this.port = await (navigator as any).serial.requestPort();
-          console.log('Serial port selected (all devices):', this.port);
-        } catch (allDevicesError) {
-          console.log('All devices error:', allDevicesError);
-          if (allDevicesError.name === 'NotFoundError') {
-            throw new Error('Tidak ada perangkat serial yang tersedia atau tidak ada yang dipilih. Pastikan printer thermal terhubung via USB.');
-          }
-          throw allDevicesError;
-        }
-      }
+  if (!targetDevice) {
+    // STEP 1 – requestDevice (triggers picker)
+    const optionalServices = [
+      '000018f0-0000-1000-8000-00805f9b34fb',
+      '00001101-0000-1000-8000-00805f9b34fb',
+      '0000ff00-0000-1000-8000-00805f9b34fb',
+      '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+      '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+    ];
 
-      // Open the port with common thermal printer settings
-      await this.port.open({ 
-        baudRate: 9600,
-        dataBits: 8,
-        stopBits: 1,
-        parity: 'none',
-        flowControl: 'none'
-      });
-
-      // Get writer and reader
-      this.writer = this.port.writable?.getWriter() || null;
-      this.reader = this.port.readable?.getReader() || null;
-
-      if (!this.writer) {
-        throw new Error('Gagal mendapatkan writer untuk printer');
-      }
-
-      // Initialize printer
-      await this.sendCommand(this.COMMANDS.INIT);
-      
-      this.connectionType = 'serial';
-      return true;
-    } catch (error) {
-      console.error('Error connecting to printer:', error);
-      // Clean up on error
-      await this.disconnect();
-      throw error;
-    }
-  }
-  
-  // Connect to printer (auto-detect or choose connection type)
-  async connect(preferredType?: 'serial' | 'bluetooth'): Promise<boolean> {
-    try {
-      console.log('ThermalPrinter.connect() called with preferred type:', preferredType);
-      
-      // If preferred type is specified, try that first
-      if (preferredType === 'bluetooth' && this.isBluetoothSupported()) {
-        return await this.connectBluetooth();
-      } else if (preferredType === 'serial' && this.isSerialSupported()) {
-        return await this.connectSerial();
-      }
-      
-      // Auto-detect: try Serial first (more reliable), then Bluetooth
-      if (this.isSerialSupported()) {
-        try {
-          return await this.connectSerial();
-        } catch (error) {
-          console.log('Serial connection failed, trying Bluetooth...', error);
-        }
-      }
-      
-      if (this.isBluetoothSupported()) {
-        return await this.connectBluetooth();
-      }
-      
-      throw new Error('Tidak ada metode koneksi yang didukung di browser ini');
-      
-    } catch (error) {
-      console.error('Error connecting to printer:', error);
-      throw error;
-    }
-  }
-
-  // Disconnect from printer
-  async disconnect(): Promise<void> {
-    try {
-      if (this.connectionType === 'serial') {
-        // Disconnect Serial connection
-        if (this.writer) {
-          await this.writer.close();
-          this.writer = null;
-        }
-        if (this.reader) {
-          await this.reader.cancel();
-          this.reader = null;
-        }
-        if (this.port) {
-          await this.port.close();
-          this.port = null;
-        }
-      } else if (this.connectionType === 'bluetooth') {
-        // Disconnect Bluetooth connection
-        if (this.bluetoothDevice?.gatt?.connected) {
-          await this.bluetoothDevice.gatt.disconnect();
-        }
-        this.bluetoothDevice = null;
-        this.bluetoothCharacteristic = null;
-      }
-      
-      this.connectionType = null;
-      console.log('Printer disconnected successfully');
-      
-    } catch (error) {
-      console.error('Error disconnecting from printer:', error);
-    }
-  }
-
-  // Send command to printer
-  private async sendCommand(command: string): Promise<void> {
-    if (!this.isConnected()) {
-      throw new Error('Printer tidak terhubung');
-    }
-
-    const encoder = new TextEncoder();
-    const data = encoder.encode(command);
-    
-    if (this.connectionType === 'serial') {
-      if (!this.writer) {
-        throw new Error('Serial writer tidak tersedia');
-      }
-      await this.writer.write(data);
-    } else if (this.connectionType === 'bluetooth') {
-      if (!this.bluetoothCharacteristic) {
-        throw new Error('Bluetooth characteristic tidak tersedia');
-      }
-      // Split data into chunks if needed (Bluetooth has MTU limits)
-      const chunkSize = 20; // Common MTU size for Bluetooth LE
-      for (let i = 0; i < data.length; i += chunkSize) {
-        const chunk = data.slice(i, i + chunkSize);
-        await this.bluetoothCharacteristic.writeValue(chunk);
-        // Small delay between chunks to prevent buffer overflow
-        if (i + chunkSize < data.length) {
-          await new Promise(resolve => setTimeout(resolve, 10));
-        }
-      }
-    }
-  }
-
-  // Send text to printer
-  private async sendText(text: string): Promise<void> {
-    await this.sendCommand(text);
-  }
-
-  // Format currency for printing
-  private formatCurrency(amount: number): string {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0,
-    }).format(amount);
-  }
-
-  // Format date for printing
-  private formatDate(dateString: string): string {
-    return new Date(dateString).toLocaleDateString('id-ID', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
+    targetDevice = await (navigator as any).bluetooth.requestDevice({
+      filters: [
+        { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
+        { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'Receipt' },
+        { namePrefix: 'BT' }, { namePrefix: 'ZJ' }, { namePrefix: 'MP' },
+        { namePrefix: 'PT' }, { namePrefix: 'ESC' }, { namePrefix: 'SPP' },
+        { namePrefix: 'Goojprt' }, { namePrefix: 'ITPP' }, { namePrefix: 'InnerPrint' },
+        { namePrefix: 'iDPRT' }, { namePrefix: 'DP' }, { namePrefix: 'Star' },
+        { namePrefix: 'TSP' }, { namePrefix: 'SM' },
+      ],
+      optionalServices,
     });
   }
 
-  // Create separator line
-  private createSeparator(char: string = '-', length: number = 32): string {
-    return char.repeat(length) + this.COMMANDS.FEED_LINE;
-  }
+  if (!targetDevice) throw new Error('Perangkat tidak ditemukan');
 
-  // Pad text to fit printer width (32 characters for 80mm)
-  private padText(left: string, right: string, width: number = 32): string {
-    const totalLength = left.length + right.length;
-    if (totalLength >= width) {
-      return left.substring(0, width - right.length) + right;
+  // STEP 2 – Connect to GATT server
+  if (!targetDevice.gatt) throw new Error('Perangkat tidak mendukung GATT');
+  const server = await targetDevice.gatt.connect();
+
+  // STEP 3 – Find any writable characteristic
+  let writeChar: BluetoothRemoteGATTCharacteristic | null = null;
+  try {
+    const services = await server.getPrimaryServices();
+    for (const svc of services) {
+      try {
+        const chars = await svc.getCharacteristics();
+        for (const ch of chars) {
+          if (ch.properties.write || ch.properties.writeWithoutResponse) {
+            writeChar = ch;
+            break;
+          }
+        }
+      } catch (_) { /* service may not have readable chars */ }
+      if (writeChar) break;
     }
-    const spaces = ' '.repeat(width - totalLength);
-    return left + spaces + right;
+  } catch (e) {
+    targetDevice.gatt.disconnect();
+    throw new Error(`Gagal membaca layanan GATT: ${(e as Error).message}`);
   }
 
-  // Print transaction receipt
-  async printReceipt(data: PrintData): Promise<void> {
-    try {
-      if (!this.writer) {
-        throw new Error('Printer tidak terhubung');
-      }
-
-      // Header
-      await this.sendCommand(this.COMMANDS.ALIGN_CENTER);
-      await this.sendCommand(this.COMMANDS.SIZE_DOUBLE);
-      await this.sendCommand(this.COMMANDS.BOLD_ON);
-      await this.sendText('BENGKEL MOTOR');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      
-      await this.sendCommand(this.COMMANDS.SIZE_NORMAL);
-      await this.sendText('Jl. Contoh No. 123');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendText('Telp: (021) 1234567');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendCommand(this.COMMANDS.BOLD_OFF);
-      
-      await this.sendCommand(this.COMMANDS.ALIGN_LEFT);
-      await this.sendText(this.createSeparator('='));
-
-      // Transaction info
-      await this.sendCommand(this.COMMANDS.BOLD_ON);
-      await this.sendText('STRUK PENJUALAN BARANG');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendCommand(this.COMMANDS.BOLD_OFF);
-      
-      await this.sendText(this.createSeparator('-'));
-      
-      await this.sendText(this.padText('No. Transaksi:', data.kode_transaksi));
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      
-      await this.sendText(this.padText('Tanggal:', this.formatDate(data.tanggal_transaksi)));
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      
-      await this.sendText(this.padText('Pelanggan:', data.pelanggan.nama));
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      
-      if (data.pelanggan.no_hp) {
-        await this.sendText(this.padText('No. HP:', data.pelanggan.no_hp));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      await this.sendText(this.createSeparator('-'));
-
-      // Items header
-      await this.sendCommand(this.COMMANDS.BOLD_ON);
-      await this.sendText('BARANG');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendCommand(this.COMMANDS.BOLD_OFF);
-      
-      await this.sendText(this.createSeparator('-'));
-
-      // Items
-      for (const item of data.items) {
-        // Item name
-        await this.sendText(item.nama_barang);
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-        
-        // Quantity and price
-        const qtyPrice = `${item.jumlah} x ${this.formatCurrency(item.harga_satuan)}`;
-        const subtotal = this.formatCurrency(item.subtotal);
-        await this.sendText(this.padText(qtyPrice, subtotal));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-        
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-
-      await this.sendText(this.createSeparator('-'));
-
-      // Payment details
-      await this.sendCommand(this.COMMANDS.BOLD_ON);
-      await this.sendText('RINCIAN PEMBAYARAN');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendCommand(this.COMMANDS.BOLD_OFF);
-      
-      await this.sendText(this.createSeparator('-'));
-      
-      // Subtotal
-      if (data.subtotal_barang) {
-        await this.sendText(this.padText('Subtotal:', this.formatCurrency(data.subtotal_barang)));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      // Discount
-      if (data.diskon && data.diskon > 0) {
-        const discountText = data.diskon_persen ? `Diskon (${data.diskon_persen}%):` : 'Diskon:';
-        await this.sendText(this.padText(discountText, `-${this.formatCurrency(data.diskon)}`));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      // Service fee
-      if (data.nilai_tarif_layanan && data.nilai_tarif_layanan > 0) {
-        await this.sendText(this.padText('Tarif Layanan:', this.formatCurrency(data.nilai_tarif_layanan)));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      // Tax
-      if (data.nilai_pajak && data.nilai_pajak > 0) {
-        await this.sendText(this.padText('Pajak:', this.formatCurrency(data.nilai_pajak)));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      // Pre-rounded total
-      if (data.total_sebelum_bulat && data.total_sebelum_bulat !== data.total_harga) {
-        await this.sendText(this.padText('Total Sebelum Bulat:', this.formatCurrency(data.total_sebelum_bulat)));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      // Rounding
-      if (data.selisih_pembulatan && data.selisih_pembulatan !== 0) {
-        const roundingText = data.selisih_pembulatan > 0 ? 'Pembulatan:' : 'Pembulatan:';
-        await this.sendText(this.padText(roundingText, this.formatCurrency(data.selisih_pembulatan)));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-      
-      await this.sendText(this.createSeparator('-'));
-
-      // Total
-      await this.sendCommand(this.COMMANDS.BOLD_ON);
-      await this.sendCommand(this.COMMANDS.SIZE_DOUBLE);
-      const totalText = this.padText('TOTAL:', this.formatCurrency(data.total_harga), 16);
-      await this.sendText(totalText);
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendCommand(this.COMMANDS.SIZE_NORMAL);
-      await this.sendCommand(this.COMMANDS.BOLD_OFF);
-      
-      // Payment method
-      if (data.metode_bayar) {
-        await this.sendText(this.padText('Metode Bayar:', data.metode_bayar.toUpperCase()));
-        await this.sendCommand(this.COMMANDS.FEED_LINE);
-      }
-
-      await this.sendText(this.createSeparator('='));
-
-      // Status
-      await this.sendText(this.padText('Status:', data.status_transaksi.toUpperCase()));
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-
-      // Footer
-      await this.sendCommand(this.COMMANDS.ALIGN_CENTER);
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendText('Terima kasih atas kunjungan Anda');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendText('Barang yang sudah dibeli');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      await this.sendText('tidak dapat dikembalikan');
-      await this.sendCommand(this.COMMANDS.FEED_LINE);
-      
-      await this.sendCommand(this.COMMANDS.FEED_LINES);
-      
-      // Cut paper
-      await this.sendCommand(this.COMMANDS.CUT_PAPER);
-      
-    } catch (error) {
-      console.error('Error printing receipt:', error);
-      throw error;
-    }
+  if (!writeChar) {
+    targetDevice.gatt.disconnect();
+    throw new Error(
+      `Printer ditemukan (${targetDevice.name || 'Unknown'}) tapi tidak ada channel write yang tersedia.`
+    );
   }
 
-  // Check if printer is connected
-  isConnected(): boolean {
-    return this.port !== null && this.writer !== null;
+  // STEP 4 – Build and send receipt
+  const receiptBytes = buildReceiptBytes(data);
+  try {
+    await sendBytesViaBle(writeChar, receiptBytes);
+  } finally {
+    targetDevice.gatt.disconnect();
   }
 }
 
-// Export singleton instance
-export const thermalPrinter = new ThermalPrinter();
-
-// Export utility functions
+// ─── Legacy printUtils stub (kept so existing imports don't break) ────────────
 export const printUtils = {
-  // Check if printing is supported
-  isSupported: () => thermalPrinter.isSupported(),
-  
-  // Get available serial ports
-  getAvailablePorts: async (): Promise<SerialPort[]> => {
-    try {
-      if (!thermalPrinter.isSupported()) {
-        return [];
-      }
-      return await (navigator as any).serial.getPorts();
-    } catch (error) {
-      console.error('Error getting available ports:', error);
-      return [];
-    }
-  },
-  
-  // Connect to printer with user-friendly error handling
-  connect: async (connectionType?: 'serial' | 'bluetooth'): Promise<{ success: boolean; message: string }> => {
-    try {
-      await thermalPrinter.connect(connectionType);
-      return { success: true, message: 'Berhasil terhubung ke printer' };
-    } catch (error: any) {
-      let message = 'Gagal terhubung ke printer';
-      
-      if (error.message.includes('tidak didukung')) {
-        if (connectionType === 'bluetooth') {
-          message = 'Browser tidak mendukung Web Bluetooth API. Gunakan Chrome/Edge versi terbaru.';
-        } else {
-          message = 'Browser tidak mendukung Web Serial API. Gunakan Chrome/Edge versi terbaru.';
-        }
-      } else if (error.name === 'NotFoundError') {
-        if (connectionType === 'bluetooth') {
-          message = 'Tidak ada perangkat Bluetooth yang dipilih atau ditemukan. Pastikan printer dalam mode pairing.';
-        } else {
-          message = 'Tidak ada printer serial yang dipilih. Pastikan printer terhubung via USB.';
-        }
-      } else if (error.name === 'SecurityError') {
-        message = 'Akses ditolak. Pastikan menggunakan HTTPS atau localhost.';
-      } else if (error.name === 'NetworkError') {
-        if (connectionType === 'bluetooth') {
-          message = 'Gagal terhubung ke perangkat Bluetooth. Periksa koneksi dan coba lagi.';
-        } else {
-          message = 'Gagal terhubung ke printer serial. Periksa koneksi USB.';
-        }
-      }
-      
-      return { success: false, message };
-    }
-  },
-  
-  // Disconnect from printer
-  disconnect: async (): Promise<void> => {
-    await thermalPrinter.disconnect();
-  },
-  
-  // Print receipt with error handling
-  printReceipt: async (data: PrintData): Promise<{ success: boolean; message: string }> => {
-    try {
-      if (!thermalPrinter.isConnected()) {
-        return { success: false, message: 'Printer tidak terhubung' };
-      }
-      
-      await thermalPrinter.printReceipt(data);
-      return { success: true, message: 'Struk berhasil dicetak' };
-    } catch (error: any) {
-      return { success: false, message: error.message || 'Gagal mencetak struk' };
-    }
-  },
-  
-  // Check connection status
-  isConnected: () => thermalPrinter.isConnected(),
-  
-  // Check if Serial API is supported
-  isSerialSupported: () => thermalPrinter.isSerialSupported(),
-  
-  // Check if Bluetooth API is supported
-  isBluetoothSupported: () => thermalPrinter.isBluetoothSupported(),
+  isSupported: () => 'bluetooth' in navigator,
+  isBluetoothSupported: () =>
+    'bluetooth' in navigator &&
+    typeof (navigator as any).bluetooth?.requestDevice === 'function',
+  isSerialSupported: () => 'serial' in navigator,
+  isConnected: () => false,
+  connect: async () => ({ success: true, message: '' }),
+  disconnect: async () => { },
+  printReceipt: async () => ({ success: false, message: 'Use connectAndPrint()' }),
 };
+
+// ─── Window/PDF Print (browser print dialog) ──────────────────────────────────
+
+export function printReceiptHTML(data: PrintData): void {
+  const fmt = (n: number) =>
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 })
+      .format(n || 0);
+
+  const fmtDate = (s: string) => {
+    try {
+      return new Date(s).toLocaleString('id-ID', {
+        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      });
+    } catch { return s; }
+  };
+
+  const row = (lbl: string, val: string, bold = false) =>
+    `<tr><td style="padding:1px 0">${lbl}</td><td style="text-align:right;${bold ? 'font-weight:700' : ''}">${val}</td></tr>`;
+
+  const itemsHTML = data.items.map(item => `
+    <tr>
+      <td colspan="2" style="font-weight:700;padding-top:6px">${item.nama_barang.toUpperCase()}</td>
+    </tr>
+    <tr>
+      <td style="padding-left:8px;color:#555">${item.jumlah} x ${fmt(item.harga_satuan)}</td>
+      <td style="text-align:right">${fmt(item.subtotal)}</td>
+    </tr>
+  `).join('');
+
+  const breakdownHTML = [
+    data.subtotal_barang && data.subtotal_barang > 0
+      ? row('Subtotal', fmt(data.subtotal_barang)) : '',
+    data.diskon && data.diskon > 0
+      ? row(data.diskon_persen ? `Diskon (${data.diskon_persen}%)` : 'Diskon', `-${fmt(data.diskon)}`) : '',
+    data.nilai_pajak && data.nilai_pajak > 0
+      ? row('Pajak', fmt(data.nilai_pajak)) : '',
+    data.nilai_tarif_layanan && data.nilai_tarif_layanan > 0
+      ? row('Fee', fmt(data.nilai_tarif_layanan)) : '',
+    data.selisih_pembulatan && data.selisih_pembulatan !== 0
+      ? row('Pembulatan', fmt(data.selisih_pembulatan)) : '',
+  ].join('');
+
+  const paymentHTML = [
+    data.metode_bayar ? row('Metode Bayar', data.metode_bayar.toUpperCase(), true) : '',
+    data.nominal_diterima && data.nominal_diterima > 0
+      ? row('Diterima', fmt(data.nominal_diterima)) : '',
+    data.kembalian != null && data.kembalian >= 0
+      ? row('Kembalian', fmt(data.kembalian), true) : '',
+    row('Status', data.status_transaksi.replace('_', ' ').toUpperCase()),
+  ].join('');
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Struk Penjualan ${data.kode_transaksi}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Share Tech Mono', 'Courier New', monospace;
+      font-size: 12px;
+      background: #f0f0f0;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+    .receipt {
+      background: #fff;
+      width: 80mm;
+      padding: 12px 10px;
+      border-radius: 2px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    .header { text-align: center; margin-bottom: 8px; }
+    .store-name { font-size: 18px; font-weight: 900; letter-spacing: 1px; }
+    .divider { border: none; border-top: 1px dashed #333; margin: 6px 0; }
+    .divider-solid { border: none; border-top: 2px solid #333; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { vertical-align: top; font-size: 11.5px; }
+    .section-title { font-weight: 900; font-size: 12px; margin: 6px 0 2px; text-decoration: underline; }
+    .total-row td { font-size: 15px; font-weight: 900; padding: 4px 0; }
+    .footer { text-align: center; margin-top: 10px; font-size: 11px; color: #555; }
+    @media print {
+      body { background: transparent; padding: 0; }
+      .receipt { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="receipt">
+    <div class="header">
+      <div class="store-name">BENGKEL MOTOR</div>
+      <div>Jl. Contoh No. 123</div>
+      <div>Telp: (021) 1234567</div>
+    </div>
+    <hr class="divider-solid">
+    <div class="section-title">STRUK PENJUALAN</div>
+    <hr class="divider">
+    <table>
+      <tr><td>Kode Trx</td><td style="text-align:right">${data.kode_transaksi}</td></tr>
+      <tr><td>Tanggal</td><td style="text-align:right">${fmtDate(data.tanggal_transaksi)}</td></tr>
+      <tr><td>Pelanggan</td><td style="text-align:right;font-weight:700">${data.pelanggan.nama}</td></tr>
+      ${data.pelanggan.no_hp ? `<tr><td>HP</td><td style="text-align:right">${data.pelanggan.no_hp}</td></tr>` : ''}
+    </table>
+    <hr class="divider">
+    <div class="section-title">BARANG</div>
+    <hr class="divider">
+    <table>${itemsHTML}</table>
+    <hr class="divider">
+    <table>${breakdownHTML}</table>
+    <hr class="divider-solid">
+    <table class="total-row">
+      <tr><td>TOTAL</td><td style="text-align:right">${fmt(data.total_harga)}</td></tr>
+    </table>
+    <hr class="divider-solid">
+    <table>${paymentHTML}</table>
+    <hr class="divider">
+    <div class="footer">
+      <p>Terima kasih atas kepercayaan Anda</p>
+      <p>Barang yang sudah dibeli</p>
+      <p>tidak dapat dikembalikan</p>
+    </div>
+  </div>
+  <script>
+    window.onload = () => { window.print(); };
+  </script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=400,height=700');
+  if (!win) {
+    alert('Popup diblokir browser. Izinkan popup untuk halaman ini agar bisa mencetak.');
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+}
+
+// ─── USB / Serial Print ────────────────────────────────────────────────────────
+//
+// IMPORTANT: serial.requestPort() MUST be the very first await from the click
+// handler (same rule as bluetooth.requestDevice). Call requestSerialPort() from
+// the button onClick, then pass the port to printToSerialPort().
+
+/** Step 1 – call this as the FIRST await in the onClick handler */
+export async function requestSerialPort(): Promise<SerialPort> {
+  if (!('serial' in navigator)) {
+    throw new Error('Web Serial API tidak didukung. Gunakan Chrome/Edge terbaru.');
+  }
+  return (navigator as any).serial.requestPort();
+}
+
+/** Step 2 – open & write receipt; pass the port from requestSerialPort() or getPorts() */
+export async function printToSerialPort(port: SerialPort, data: PrintData, baudRate = 115200): Promise<void> {
+  if (!('serial' in navigator)) {
+    throw new Error('Web Serial API tidak didukung. Gunakan Chrome/Edge terbaru.');
+  }
+
+  // If the port is already open from a previous incomplete session, close it first
+  try {
+    // readable/writable being non-null means the port is still open
+    if ((port as any).readable || (port as any).writable) {
+      console.warn('[PrintToSerial] Port masih terbuka dari sesi sebelumnya, menutup dulu...');
+      try { await port.close(); } catch (_) { /* ignore */ }
+      await new Promise(r => setTimeout(r, 500));
+    }
+  } catch (_) { /* ignore state check errors */ }
+
+  // Open the port with retry logic
+  const openPort = async (baud: number) => {
+    try {
+      console.log(`[PrintToSerial] Membuka port dengan baudRate: ${baud}...`);
+      await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
+      return true;
+    } catch (openErr: any) {
+      const msg = openErr.message || '';
+      const isBusy = openErr.name === 'InvalidStateError' || msg.includes('already open');
+      const isFailed = msg.includes('Failed to open serial port');
+
+      if (isBusy || isFailed) {
+        console.warn(`[PrintToSerial] Port sibuk/gagal (${openErr.name}), mencoba tutup dan ulangi...`);
+        try { await port.close(); } catch (_) { /* ignore */ }
+        await new Promise(r => setTimeout(r, 1000));
+
+        // Final attempt
+        await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none' });
+        return true;
+      }
+      throw openErr;
+    }
+  };
+
+  try {
+    await openPort(baudRate);
+  } catch (err: any) {
+    let extra = 'Pastikan Bluetooth printer sudah "Connected" di menu sistem macOS.';
+    if (err.name === 'NetworkError' || err.message?.includes('denied')) {
+      extra = 'Akses ditolak. Jika Anda pernah menginstall DRIVER printer (pkg/dmg) untuk Mac ini, driver tersebut mungkin memblokir akses browser. Gunakan printer hanya via Bluetooth pairing standar.';
+    }
+    throw new Error(`Gagal membuka port: ${err.message || err}. ${extra}`);
+  }
+
+  if (!port.writable) {
+    try { await port.close(); } catch (_) { /* ignore */ }
+    throw new Error('Port berhasil dibuka tapi tidak bisa ditulisi (No writable stream).');
+  }
+
+  // Wait for Bluetooth SPP connection to fully stabilize
+  // macOS cu.* ports need time for the underlying radio to sync
+  await new Promise(r => setTimeout(r, 2000));
+
+  const writer = port.writable.getWriter();
+  try {
+    const receiptBytes = buildReceiptBytes(data);
+    const CHUNK = 64;
+    console.log(`[PrintToSerial] Mengirim ${receiptBytes.length} bytes ke printer (${Math.ceil(receiptBytes.length / CHUNK)} chunks)...`);
+
+    for (let i = 0; i < receiptBytes.length; i += CHUNK) {
+      const chunk = receiptBytes.slice(i, i + CHUNK);
+      try {
+        await writer.write(chunk);
+      } catch (writeErr) {
+        await new Promise(r => setTimeout(r, 150));
+        await writer.write(chunk); // retry once
+      }
+      await new Promise(r => setTimeout(r, 40));
+    }
+
+    // Final flush
+    await new Promise(r => setTimeout(r, 600));
+    console.log('[PrintToSerial] Selesai mengirim data.');
+
+  } catch (err: any) {
+    throw new Error(`Gagal mengirim data ke printer: ${err.message || err}`);
+  } finally {
+    try { writer.releaseLock(); } catch (_) { /* ignore */ }
+    try { await port.close(); } catch (_) { /* ignore close errors */ }
+  }
+}
+
+/** @deprecated Use requestSerialPort() + printToSerialPort() instead */
+export async function connectAndPrintSerial(data: PrintData): Promise<void> {
+  const port = await requestSerialPort();
+  await printToSerialPort(port, data);
+}

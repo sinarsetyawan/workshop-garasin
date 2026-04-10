@@ -74,6 +74,8 @@ interface TransaksiBarangItem {
 interface Pelanggan {
   id: number;
   nama_pelanggan: string;
+  email: string;
+  alamat: string;
   no_hp: string;
   kendaraan?: Kendaraan[];
 }
@@ -1118,6 +1120,8 @@ export default function TransaksiPage() {
                       className="p-3 border border-gray-200 rounded-lg hover:bg-blue-50 cursor-pointer">
                       <p className="font-medium text-gray-900">{p.nama_pelanggan}</p>
                       <p className="text-sm text-gray-500">{p.no_hp}</p>
+                      <p className="text-sm text-gray-500">{p.email}</p>
+                      <p className="text-sm text-gray-500">{p.alamat}</p>
                       {p.kendaraan && <p className="text-xs text-gray-400">{p.kendaraan.length} kendaraan</p>}
                     </div>
                   ))}

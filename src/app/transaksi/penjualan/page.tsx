@@ -5,6 +5,15 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { penjualanApi, pelangganApi, barangApi } from '@/lib/api';
 import {
+  connectAndPrint,
+  requestSerialPort,
+  printToSerialPort,
+  printReceiptHTML,
+  PrintData,
+  getAuthorizedBluetoothDevices,
+  getAuthorizedSerialPorts
+} from '@/lib/thermal-printer';
+import {
   PlusIcon,
   TrashIcon,
   MagnifyingGlassIcon,
@@ -14,13 +23,21 @@ import {
   CheckCircleIcon,
   ExclamationCircleIcon,
   XMarkIcon,
+  PhoneIcon,
+  EnvelopeIcon,
+  MapPinIcon,
+  PrinterIcon,
 } from '@/components/Icons';
+
 
 interface Penjualan {
   id: number;
   noFaktur: string;
   pelangganId: number;
   pelangganNama: string;
+  pelangganHp: string;
+  pelangganEmail: string;
+  pelangganAlamat: string;
   tanggalPenjualan: string;
   totalPenjualan: number;
   pembulatan: number | null;
@@ -53,6 +70,8 @@ interface PenjualanDetail {
 interface Pelanggan {
   id: number;
   nama_pelanggan: string;
+  email: string;
+  alamat: string;
   no_hp: string;
 }
 
@@ -76,6 +95,7 @@ interface PaginationInfo {
 
 interface FormBarang {
   barangId: number;
+  kodeBarang: string;
   namaBarang: string;
   hargaJual: number;
   stok: number;
@@ -104,6 +124,9 @@ export default function JualPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [detailPenjualan, setDetailPenjualan] = useState<Penjualan | null>(null);
 
+  const [printTarget, setPrintTarget] = useState<Penjualan | null>(null);
+
+
   // Form master data
   const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
   const [barangMaster, setBarangMaster] = useState<BarangData[]>([]);
@@ -130,15 +153,29 @@ export default function JualPage() {
   const [pelangganSearch, setPelangganSearch] = useState('');
   const [barangSearch, setBarangSearch] = useState('');
   const [pelangganLoading, setPelangganLoading] = useState(false);
+  const [barangLoading, setBarangLoading] = useState(false);
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // Default printer config  (persisted to localStorage)
+  type PrinterConfig =
+    | { type: 'bluetooth'; name: string }
+    | { type: 'usb'; name: string; vid: number; pid: number; baud?: number }
+    | { type: 'pdf' };
+  const [defaultPrinter, setDefaultPrinterState] = useState<PrinterConfig | null>(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+  const [isSavingPrinter, setIsSavingPrinter] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [authorizedPorts, setAuthorizedPorts] = useState<any[]>([]);
+  const [isTestingPort, setIsTestingPort] = useState<number | null>(null);
+  const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
 
   const subtotalBarang = formBarang.reduce((acc, b) => acc + (b.hargaJual * b.jumlah), 0);
 
   // Derived calculations for summary
   const nilaiDiskon = diskonPersen > 0 ? (subtotalBarang * diskonPersen / 100) : diskon;
-  const totalSebelumPajak = subtotalBarang - nilaiDiskon;
   // Based on Penjualan API, we assume fixed 11% tax and 3000 fee for "Ringkasan Sementara" if needed
   // But we'll stay close to the pembelian style where we show input for now.
 
@@ -185,13 +222,185 @@ export default function JualPage() {
     return () => clearTimeout(t);
   }, [error]);
 
+  // Load default printer from localStorage
+  useEffect(() => {
+    const saved = localStorage.getItem('default_printer_config');
+    if (saved) {
+      try { setDefaultPrinterState(JSON.parse(saved)); } catch { /* ignore */ }
+    }
+  }, []);
+
+  const saveDefaultPrinter = (config: PrinterConfig) => {
+    setDefaultPrinterState(config);
+    localStorage.setItem('default_printer_config', JSON.stringify(config));
+  };
+
+  const clearDefaultPrinter = () => {
+    setDefaultPrinterState(null);
+    localStorage.removeItem('default_printer_config');
+  };
+
+  const loadAuthorizedPorts = async () => {
+    try {
+      const ports = await getAuthorizedSerialPorts();
+      setAuthorizedPorts(ports);
+    } catch (e) {
+      console.warn('Failed to load authorized ports:', e);
+    }
+  };
+
+  const testPrintPort = async (port: any, index: number, baud = 9600) => {
+    setIsTestingPort(index);
+    try {
+      const testData: any = {
+        kode_transaksi: 'TEST-BAUD-' + baud,
+        tanggal_transaksi: new Date().toISOString(),
+        pelanggan: { nama: 'TEST PRINTER' },
+        items: [{ nama_barang: `TES KONEKSI ${baud} BAUD`, jumlah: 1, harga_satuan: 0, subtotal: 0 }],
+        total_harga: 0,
+        status_transaksi: 'testing',
+      };
+      await printToSerialPort(port, testData, baud);
+      setSuccess(`Cetak tes BERHASIL pada Port ${index + 1} (${baud} baud)`);
+      return true;
+    } catch (err: any) {
+      // If we failed at 9600, automatically try 115200
+      if (baud === 9600) {
+        console.log('[TestPrint] 9600 failed, trying 115200...');
+        return await testPrintPort(port, index, 115200);
+      }
+      setError(`Gagal cetak tes: ${err.message}`);
+      return false;
+    } finally {
+      setIsTestingPort(null);
+    }
+  };
+
+  // ─── Test Bluetooth BLE Connection ────────────────────────────────────────
+  const testBluetoothPrint = async () => {
+    setIsTestingBluetooth(true);
+    try {
+      const testData: PrintData = {
+        kode_transaksi: 'TEST-BLE',
+        tanggal_transaksi: new Date().toISOString(),
+        pelanggan: { nama: 'TES KONEKSI BLE' },
+        items: [{ nama_barang: 'TES CETAK BLUETOOTH', jumlah: 1, harga_satuan: 0, subtotal: 0 }],
+        total_harga: 0,
+        status_transaksi: 'testing',
+      };
+
+      // 1. Try via getDevices() first (silent, no picker)
+      const authorized = await getAuthorizedBluetoothDevices();
+      const bleDevice = defaultPrinter?.type === 'bluetooth'
+        ? authorized.find(d => d.name === (defaultPrinter as any).name)
+        : undefined;
+
+      if (bleDevice) {
+        await connectAndPrint(testData, bleDevice);
+        setSuccess('✅ Test BLE BERHASIL! Printer merespons.');
+        return;
+      }
+
+      // 2. Fallback: trigger picker so user can reselect (we're in a user gesture)
+      setSuccess('');
+      await connectAndPrint(testData);
+      setSuccess('✅ Test BLE BERHASIL! Printer merespons.');
+    } catch (err: any) {
+      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
+        // user cancelled picker — no-op
+      } else {
+        setError(`Test BLE gagal: ${err.message || err}. Pastikan printer BLE menyala dan dalam jangkauan.`);
+      }
+    } finally {
+      setIsTestingBluetooth(false);
+    }
+  };
+
+  // ─── Printer Settings: Pick & Save Bluetooth ──────────────────────────────
+  const pickAndSaveBluetooth = async () => {
+    setIsSavingPrinter(true);
+    try {
+      // Use a dummy PrintData just to trigger requestDevice for pairing
+      const optionalServices = [
+        '000018f0-0000-1000-8000-00805f9b34fb',
+        '00001101-0000-1000-8000-00805f9b34fb',
+        '0000ff00-0000-1000-8000-00805f9b34fb',
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+      ];
+      const device: BluetoothDevice = await (navigator as any).bluetooth.requestDevice({
+        filters: [
+          { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
+          { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'Receipt' },
+          { namePrefix: 'BT' }, { namePrefix: 'ZJ' }, { namePrefix: 'MP' },
+          { namePrefix: 'PT' }, { namePrefix: 'ESC' }, { namePrefix: 'SPP' },
+          { namePrefix: 'Goojprt' }, { namePrefix: 'ITPP' }, { namePrefix: 'InnerPrint' },
+          { namePrefix: 'iDPRT' }, { namePrefix: 'DP' }, { namePrefix: 'Star' },
+          { namePrefix: 'TSP' }, { namePrefix: 'SM' },
+        ],
+        optionalServices,
+      });
+      const name = device.name || 'Bluetooth Printer';
+      saveDefaultPrinter({ type: 'bluetooth', name });
+      setSuccess(`Printer Bluetooth "${name}" disimpan sebagai default`);
+    } catch (err: any) {
+      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
+        // user cancelled — no-op
+      } else {
+        setError(err.message || 'Gagal memilih printer Bluetooth');
+      }
+    } finally {
+      setIsSavingPrinter(false);
+    }
+  };
+
+  // ─── Printer Settings: Pick & Save USB ────────────────────────────────────
+  const pickAndSaveUSB = async () => {
+    setIsSavingPrinter(true);
+    let port: SerialPort;
+    try {
+      port = await requestSerialPort();
+    } catch (err: any) {
+      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
+        setError(err.message || 'Gagal memilih port USB');
+      }
+      setIsSavingPrinter(false);
+      return;
+    }
+    try {
+      const info = port.getInfo();
+      const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'} PID:${info.usbProductId?.toString(16)?.toUpperCase() || '?'})`;
+      saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
+      setSuccess(`Port USB disimpan sebagai default`);
+    } catch (err: any) {
+      setError(err.message || 'Gagal menyimpan port USB');
+    } finally {
+      setIsSavingPrinter(false);
+      loadAuthorizedPorts();
+    }
+  };
+
+  // ─── Printer Settings: Set PDF ─────────────────────────────────────────────
+  const setDefaultPDF = () => {
+    saveDefaultPrinter({ type: 'pdf' });
+    setSuccess('PDF / Browser Print disimpan sebagai default');
+  };
+
+
   // ─── Load Master Data ──────────────────────────────────────────────────────
 
-  const loadMasterData = async () => {
+  const loadBarang = async (search = '') => {
     try {
-      const resBarang = await barangApi.getAll({ perPage: 100, status: '1' }).catch(() => null);
-      if ((resBarang as any)?.status) setBarangMaster((resBarang as any).data?.data ?? []);
-    } catch (err) { console.error('Failed to load master data', err); }
+      setBarangLoading(true);
+      const res = await barangApi.getAll({ search, perPage: 20, status: '1' });
+      if ((res as any)?.status) setBarangMaster((res as any).data?.data ?? []);
+    } catch (err) { console.error('Failed to load barang', err); }
+    finally { setBarangLoading(false); }
+  };
+
+  const loadMasterData = async () => {
+    await loadBarang('');
   };
 
   const loadPelanggan = async (search = '') => {
@@ -211,6 +420,11 @@ export default function JualPage() {
     const t = setTimeout(() => loadPelanggan(pelangganSearch), 500);
     return () => clearTimeout(t);
   }, [pelangganSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => loadBarang(barangSearch), 500);
+    return () => clearTimeout(t);
+  }, [barangSearch]);
 
   // ─── Form helpers ──────────────────────────────────────────────────────────
 
@@ -240,7 +454,7 @@ export default function JualPage() {
     setStatusPembayaran(item.statusPembayaran);
     setKeterangan(item.keterangan || '');
     setFormBarang(item.details.map(b => ({
-      barangId: b.barangId, namaBarang: b.namaBarangSnapshot, hargaJual: b.hargaBarangSnapshot,
+      barangId: b.barangId, kodeBarang: b.kodeBarang, namaBarang: b.namaBarangSnapshot, hargaJual: b.hargaBarangSnapshot,
       satuan: 'pcs', stok: 999, jumlah: b.jumlah,
     })));
     setView('form');
@@ -291,6 +505,10 @@ export default function JualPage() {
 
   const handleConfirmStatus = async () => {
     if (!reviewPenjualan) return;
+    if (reviewStatusPembayaran === 'lunas' && nominalDiterima <= 0) {
+      setError('Nominal diterima wajib diisi jika status Lunas');
+      return;
+    }
     setIsUpdatingStatus(true);
     try {
       await penjualanApi.update({
@@ -333,6 +551,184 @@ export default function JualPage() {
     } finally { setIsDeleting(false); }
   };
 
+  // ─── Build PrintData from a Penjualan record ─────────────────────────────
+  const buildPrintData = (target: Penjualan): PrintData => ({
+    kode_transaksi: target.noFaktur,
+    tanggal_transaksi: target.tanggalPenjualan,
+    pelanggan: { nama: target.pelangganNama, no_hp: target.pelangganHp || undefined },
+    items: target.details.map((b: any) => ({
+      nama_barang: b.namaBarangSnapshot || b.namaBarang,
+      jumlah: b.jumlah,
+      harga_satuan: b.hargaBarangSnapshot || b.hargaJual,
+      subtotal: b.totalHarga || b.hargaJual * b.jumlah,
+    })),
+    total_harga: target.finalTotal || target.totalPenjualan,
+    status_transaksi: target.statusPembayaran,
+    subtotal_barang: target.totalPenjualan,
+    diskon: target.diskon,
+    diskon_persen: target.diskonPersen,
+    nilai_pajak: target.nilaiPajak,
+    selisih_pembulatan: target.pembulatan || 0,
+    metode_bayar: target.metodeBayar,
+    nominal_diterima: target.nominalDiterima,
+    kembalian: target.kembalian,
+  });
+
+  // ─── Execute print with the saved default printer ─────────────────────────
+  // IMPORTANT: never calls requestDevice() or requestSerialPort() — no popups ever.
+  const executePrint = async (target: Penjualan) => {
+    if (!defaultPrinter) {
+      console.log('[DirectPrint] No default printer set, opening settings.');
+      setShowPrinterSettings(true);
+      return;
+    }
+    setIsPrinting(true);
+    const printData = buildPrintData(target);
+    console.log('[DirectPrint] Starting print flow for:', target.noFaktur, 'Config:', defaultPrinter);
+
+    try {
+      if (defaultPrinter.type === 'bluetooth') {
+        console.log('[DirectPrint] Trying Bluetooth BLE...');
+
+        // Check authorized devices — this is a fast call (~100ms)
+        const authorized = await getAuthorizedBluetoothDevices();
+        const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
+
+        if (bleDevice) {
+          // Silent path: device already authorized, attempt GATT without picker
+          console.log('[DirectPrint] Silent GATT connect to:', bleDevice.name);
+          try {
+            await connectAndPrint(printData, bleDevice);
+            setSuccess('✅ Struk dicetak via Bluetooth');
+            return;
+          } catch (gattErr) {
+            console.warn('[DirectPrint] Silent GATT failed:', gattErr);
+            // GATT timed out — user activation might be expired here.
+            // Try serial SPP as non-picker fallback.
+            const ports = await getAuthorizedSerialPorts();
+            if (ports.length > 0) {
+              const hint = (defaultPrinter as any)._idxHint;
+              const baud = (defaultPrinter as any).baud || 115200;
+              const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
+              await printToSerialPort(ports[portIndex], printData, baud);
+              setSuccess(`✅ Struk dicetak (${defaultPrinter.name})`);
+              return;
+            }
+            throw new Error(
+              `Koneksi BLE gagal: ${(gattErr as Error).message}.\nPastikan printer menyala & dekat, lalu coba lagi.`
+            );
+          }
+        }
+
+        // Device NOT in authorized list — call requestDevice() NOW while user gesture is still fresh
+        // (only 1 fast async call above: getAuthorizedBluetoothDevices)
+        console.log('[DirectPrint] Device not in getDevices(), showing BLE picker immediately...');
+        await connectAndPrint(printData);
+        setSuccess('✅ Struk dicetak via Bluetooth');
+        return;
+
+      } else if (defaultPrinter.type === 'usb') {
+        console.log('[DirectPrint] Trying USB/Serial connection...');
+        const ports = await getAuthorizedSerialPorts();
+        if (ports.length === 0) {
+          console.error('[DirectPrint] No authorized serial ports available.');
+          setError('Port USB tidak tersedia. Klik ikon 🖨️ lalu pilih "USB / Serial" untuk memberikan izin.');
+          return;
+        }
+
+        const cfg = defaultPrinter as { type: 'usb'; vid: number; pid: number; name: string };
+        console.log('[DirectPrint] Configuration VID:', cfg.vid, 'PID:', cfg.pid);
+
+        // Try exact VID/PID match first (for real USB printers)
+        let port = ports.find(p => {
+          const info = p.getInfo();
+          return cfg.vid !== 0 && cfg.pid !== 0 &&
+            info.usbVendorId === cfg.vid && info.usbProductId === cfg.pid;
+        });
+
+        if (port) {
+          console.log('[DirectPrint] Matched port by VID/PID');
+        } else {
+          // If no VID/PID (like BT-SPP) use the hint or first available
+          const hint = (defaultPrinter as any)._idxHint;
+          const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
+          const baud = (defaultPrinter as any).baud || 115200;
+          console.log('[DirectPrint] No VID/PID match, using port at index:', portIndex, 'Baud:', baud);
+          port = ports[portIndex];
+        }
+
+        await printToSerialPort(port, printData, (defaultPrinter as any).baud || 115200);
+        setSuccess('✅ Struk dicetak via USB/Serial');
+
+      } else if (defaultPrinter.type === 'pdf') {
+        console.log('[DirectPrint] Executing PDF/Browser print');
+        printReceiptHTML(printData);
+      }
+    } catch (err: any) {
+      console.error('[DirectPrint] Error during print flow:', err);
+      setError(err.message || 'Gagal mencetak. Cek koneksi printer dan coba lagi.');
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
+  // Legacy: open the original selection modal (kept for the fallback button inside settings)
+  const openPrintModal = (item?: Penjualan) => {
+    const target = item || detailPenjualan;
+    if (!target) return;
+    setPrintTarget(target);
+    setShowPrintModal(true);
+  };
+
+  // ── Bluetooth print (called from the old selection modal) ──────────────────
+  const handlePrintThermal = async () => {
+    const target = printTarget || detailPenjualan;
+    if (!target) return;
+    setShowPrintModal(false);
+    const printData = buildPrintData(target);
+    try {
+      await connectAndPrint(printData);
+      setSuccess('Struk berhasil dicetak via Bluetooth');
+    } catch (err: any) {
+      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
+        setError('Pemilihan printer dibatalkan.');
+      } else {
+        setError(err.message || 'Gagal mencetak Bluetooth');
+      }
+    }
+  };
+
+  // ── USB / Serial print (called from the old selection modal) ──────────────
+  const handlePrintUSB = async () => {
+    const target = printTarget || detailPenjualan;
+    if (!target) return;
+    const printData = buildPrintData(target);
+    let port: SerialPort;
+    try {
+      port = await requestSerialPort();
+    } catch (err: any) {
+      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
+        setError(err.message || 'Gagal memilih port USB');
+      }
+      return;
+    }
+    setShowPrintModal(false);
+    try {
+      await printToSerialPort(port, printData);
+      setSuccess('Struk berhasil dicetak via USB');
+    } catch (err: any) {
+      setError(err.message || 'Gagal mencetak USB');
+    }
+  };
+
+  // ── PDF / Window print (called from the old selection modal) ──────────────
+  const handlePrintPDF = (item?: Penjualan) => {
+    const target = item || printTarget || detailPenjualan;
+    if (!target) return;
+    setShowPrintModal(false);
+    printReceiptHTML(buildPrintData(target));
+  };
+
   const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
   const formatDate = (s: string) => s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 
@@ -354,10 +750,23 @@ export default function JualPage() {
                 <h1 className="text-2xl font-bold text-gray-900">Transaksi Penjualan</h1>
                 <p className="text-gray-600">Kelola dan pantau transaksi penjualan barang</p>
               </div>
-              <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Transaksi Baru
-              </button>
+              <div className="flex items-center gap-2">
+                {/* Printer Settings Trigger */}
+                <button
+                  onClick={() => {
+                    loadAuthorizedPorts();
+                    setShowPrinterSettings(true);
+                  }}
+                  title="Pengaturan Printer"
+                  className={`p-2.5 rounded-xl border transition-all ${defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                >
+                  <PrinterIcon className="h-5 w-5" />
+                </button>
+                <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Transaksi Baru
+                </button>
+              </div>
             </div>
 
             {/* Filter */}
@@ -425,6 +834,9 @@ export default function JualPage() {
                                 <button onClick={() => setDetailPenjualan(item)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Detail">
                                   <EyeIcon className="h-4 w-4" />
                                 </button>
+                                <button onClick={() => executePrint(item)} disabled={isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
+                                  <PrinterIcon className="h-4 w-4" />
+                                </button>
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
@@ -488,11 +900,31 @@ export default function JualPage() {
                   </div>
 
                   <div className="p-6 space-y-6">
-                    <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 flex items-center gap-3">
-                      <div className="bg-white p-2 rounded-lg shadow-sm">
-                        <UserCircleIcon className="h-5 w-5 text-blue-600" />
+                    <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-3">
+                      <div className="flex items-center gap-3">
+                        <div className="bg-white p-2 rounded-lg shadow-sm">
+                          <UserCircleIcon className="h-5 w-5 text-blue-600" />
+                        </div>
+                        <p className="font-bold text-blue-900 uppercase tracking-tight text-lg">{reviewPenjualan.pelangganNama}</p>
                       </div>
-                      <p className="font-bold text-blue-900 uppercase tracking-tight">{reviewPenjualan.pelangganNama}</p>
+                      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 border-t border-blue-100/50">
+                        <div className="flex items-center text-blue-700">
+                          <PhoneIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                          <span className="text-xs font-bold tracking-tight">{reviewPenjualan.pelangganHp}</span>
+                        </div>
+                        {reviewPenjualan.pelangganEmail && (
+                          <div className="flex items-center text-blue-700">
+                            <EnvelopeIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                            <span className="text-xs font-medium">{reviewPenjualan.pelangganEmail}</span>
+                          </div>
+                        )}
+                        {reviewPenjualan.pelangganAlamat && (
+                          <div className="flex items-center text-blue-700 w-full">
+                            <MapPinIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500 flex-shrink-0" />
+                            <span className="text-xs font-medium line-clamp-1">{reviewPenjualan.pelangganAlamat}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     {reviewPenjualan.details.length > 0 && (
@@ -503,6 +935,7 @@ export default function JualPage() {
                             <div key={b.id} className="flex justify-between items-center text-sm p-3 bg-gray-50 border border-gray-100 rounded-xl">
                               <div>
                                 <p className="font-bold text-gray-900 uppercase">{b.namaBarangSnapshot}</p>
+                                <p className="font-bold text-gray-600 font-medium text-xs lowercase">{b.kodeBarang}</p>
                                 <p className="text-xs text-gray-500 mt-0.5 font-medium">Qty: {b.jumlah}</p>
                               </div>
                               <span className="font-bold text-gray-700">{formatCurrency(b.totalHarga)}</span>
@@ -525,6 +958,9 @@ export default function JualPage() {
                       <div className="flex justify-between text-gray-500 font-medium">
                         <span>Fee Platform</span><span>{formatCurrency(reviewPenjualan.feePlatform)}</span>
                       </div>
+                      <div className="flex justify-between text-gray-500 font-medium">
+                        <span>Total Biaya</span><span>{formatCurrency(reviewPenjualan.totalPenjualan || 0)}</span>
+                      </div>
                       {(reviewPenjualan.pembulatan ?? 0) !== 0 && (
                         <div className="flex justify-between text-gray-400 text-xs italic">
                           <span>Pembulatan</span><span>{formatCurrency(reviewPenjualan.pembulatan || 0)}</span>
@@ -538,39 +974,43 @@ export default function JualPage() {
 
                     <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 space-y-4">
                       <h4 className="font-bold text-indigo-900 text-xs uppercase tracking-widest flex items-center gap-2">
-                        <CheckCircleIcon className="h-4 w-4 text-indigo-600" /> Konfirmasi Pembayaran
+                        <CheckCircleIcon className="h-4 w-4 text-indigo-600" /> Konfirmasi Penjualan
                       </h4>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                          <select className="input-field py-2.5 text-sm border-indigo-200 bg-white" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
-                            <option value="cash">💵 Cash</option>
-                            <option value="transfer">🏦 Transfer</option>
-                            <option value="qris">📱 QRIS</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
-                          <input type="number" min="0" className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold text-right" value={nominalDiterima}
-                            onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} />
-                        </div>
-                      </div>
-
-                      {nominalDiterima > 0 && (
-                        <div className={`p-4 rounded-xl border flex items-center justify-between ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                          <span className="text-xs font-bold uppercase tracking-widest">{(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}</span>
-                          <span className="text-lg font-black">{formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}</span>
-                        </div>
-                      )}
 
                       <div>
                         <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Update Status</label>
-                        <select className="input-field py-2.5 border-indigo-200 bg-white sm:max-w-xs" value={reviewStatusPembayaran} onChange={e => setReviewStatusPembayaran(e.target.value)}>
-                          <option value="lunas">✅ Lunas</option>
-                          <option value="belum_lunas">⏳ Belum Lunas</option>
-                          <option value="batal">❌ Batal</option>
+                        <select className="input-field py-2.5 border-indigo-200 bg-white sm:max-w-xs font-bold" value={reviewStatusPembayaran} onChange={e => setReviewStatusPembayaran(e.target.value)}>
+                          <option value="draft">⏳ draft</option>
+                          <option value="lunas">✅ lunas</option>
                         </select>
                       </div>
+
+                      {reviewStatusPembayaran === 'lunas' && (
+                        <>
+                          <div className="grid grid-cols-2 gap-4 animate-fade-in">
+                            <div>
+                              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
+                              <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                                <option value="cash">💵 Cash</option>
+                                <option value="transfer">🏦 Transfer</option>
+                                <option value="qris">📱 QRIS</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
+                              <input type="number" min="0" className="input-field py-2.5 text-sm border-emerald-400 bg-white font-bold text-right focus:ring-emerald-500" value={nominalDiterima}
+                                onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="Wajib diisi..." />
+                            </div>
+                          </div>
+
+                          {nominalDiterima > 0 && (
+                            <div className={`p-4 rounded-xl border flex items-center justify-between animate-fade-in ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+                              <span className="text-xs font-bold uppercase tracking-widest">{(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}</span>
+                              <span className="text-lg font-black">{formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}</span>
+                            </div>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -600,17 +1040,36 @@ export default function JualPage() {
                   </div>
 
                   <div className="p-6 space-y-6">
-                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative overflow-hidden">
-                      <div className="absolute top-0 right-0 w-24 h-24 bg-slate-100 rounded-full -mr-10 -mt-10 opacity-50"></div>
-                      <div className="relative z-10">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Pelanggan</p>
-                        <p className="text-xl font-black text-slate-800 uppercase leading-none">{detailPenjualan.pelangganNama}</p>
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Pelanggan</p>
+                          <p className="text-2xl font-black text-slate-800 uppercase leading-none">{detailPenjualan.pelangganNama}</p>
+                        </div>
+                        <div className="sm:text-right">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Status Pembayaran</p>
+                          <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm bg-white border ${statusPembayaranColor[detailPenjualan.statusPembayaran]}`}>
+                            {detailPenjualan.statusPembayaran.replace('_', ' ')}
+                          </span>
+                        </div>
                       </div>
-                      <div className="relative z-10 sm:text-right">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Status Pembayaran</p>
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm bg-white border ${statusPembayaranColor[detailPenjualan.statusPembayaran]}`}>
-                          {detailPenjualan.statusPembayaran.replace('_', ' ')}
-                        </span>
+                      <div className="flex flex-wrap gap-x-6 gap-y-2 pt-3 border-t border-slate-200/60">
+                        <div className="flex items-center text-slate-600">
+                          <PhoneIcon className="h-3.5 w-3.5 mr-2 text-slate-400" />
+                          <span className="text-xs font-bold tracking-tight">{detailPenjualan.pelangganHp}</span>
+                        </div>
+                        {detailPenjualan.pelangganEmail && (
+                          <div className="flex items-center text-slate-600">
+                            <EnvelopeIcon className="h-3.5 w-3.5 mr-2 text-slate-400" />
+                            <span className="text-xs font-medium">{detailPenjualan.pelangganEmail}</span>
+                          </div>
+                        )}
+                        {detailPenjualan.pelangganAlamat && (
+                          <div className="flex items-center text-slate-600 w-full">
+                            <MapPinIcon className="h-3.5 w-3.5 mr-2 text-slate-400 flex-shrink-0" />
+                            <span className="text-xs font-medium">{detailPenjualan.pelangganAlamat}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -624,6 +1083,7 @@ export default function JualPage() {
                             <div>
                               <p className="font-bold text-gray-900 uppercase">{b.namaBarangSnapshot}</p>
                               <div className="flex gap-2 mt-1">
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">{b.kodeBarang}</span>
                                 <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {b.jumlah}</span>
                                 <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(b.hargaBarangSnapshot)}</span>
                               </div>
@@ -647,6 +1107,9 @@ export default function JualPage() {
                         </div>
                         <div className="flex justify-between text-gray-500 font-medium text-xs">
                           <span>Fee Platform</span><span>{formatCurrency(detailPenjualan.feePlatform)}</span>
+                        </div>
+                        <div className="flex justify-between text-gray-500 font-medium text-xs">
+                          <span>Total Penjualan</span><span>{formatCurrency(detailPenjualan.totalPenjualan)}</span>
                         </div>
                         {(detailPenjualan.pembulatan ?? 0) !== 0 && (
                           <div className="flex justify-between text-gray-400 text-[10px] italic">
@@ -678,18 +1141,249 @@ export default function JualPage() {
                     {detailPenjualan.keterangan && (
                       <div className="p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
                         <p className="text-[10px] font-bold text-yellow-700 uppercase tracking-widest mb-1">Catatan</p>
-                        <p className="text-sm text-yellow-900 italic font-medium">"{detailPenjualan.keterangan}"</p>
+                        <p className="text-sm text-yellow-900 italic font-medium">{detailPenjualan.keterangan}</p>
                       </div>
                     )}
                   </div>
 
-                  <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end">
+                  <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                    <button
+                      onClick={() => executePrint(detailPenjualan)}
+                      disabled={isPrinting}
+                      className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md transform active:scale-95 transition-all flex items-center gap-2 group"
+                    >
+                      <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
+                      {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
+                    </button>
                     <button onClick={() => setDetailPenjualan(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
                   </div>
                 </div>
               </div>
             )}
           </div>
+
+          {/* ─── Printer Settings Modal ───────────────────────────────────────── */}
+          {showPrinterSettings && (
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrinterSettings(false)}>
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+                {/* Header */}
+                <div className="bg-gradient-to-r from-slate-700 to-slate-900 p-5 text-white">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <PrinterIcon className="h-6 w-6" />
+                      <div>
+                        <h3 className="font-bold text-lg">Pengaturan Printer</h3>
+                        <p className="text-slate-300 text-xs mt-0.5">Simpan printer default untuk cetak langsung</p>
+                      </div>
+                    </div>
+                    <button onClick={() => setShowPrinterSettings(false)} className="text-slate-400 hover:text-white transition-colors">
+                      <XMarkIcon className="h-5 w-5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Current */}
+                {defaultPrinter ? (
+                  <div className="mx-5 mt-5 space-y-2">
+                    <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                        <div>
+                          <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Printer Aktif</p>
+                          <p className="text-sm font-bold text-emerald-900">
+                            {defaultPrinter.type === 'pdf' ? 'PDF / Browser Print'
+                              : (defaultPrinter as any).name}
+                          </p>
+                          <p className="text-[10px] text-emerald-600 mt-0.5 capitalize">{defaultPrinter.type}</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={clearDefaultPrinter}
+                        className="text-xs font-bold text-red-500 hover:text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-all border border-red-200"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                    {/* Test button for Bluetooth BLE */}
+                    {defaultPrinter.type === 'bluetooth' && (
+                      <button
+                        onClick={testBluetoothPrint}
+                        disabled={isTestingBluetooth}
+                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-all disabled:opacity-50"
+                      >
+                        <svg className={`h-4 w-4 ${isTestingBluetooth ? 'animate-spin' : ''}`} fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
+                        </svg>
+                        {isTestingBluetooth ? 'Menguji koneksi BLE...' : `Test Cetak BLE "${(defaultPrinter as any).name}"`}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mx-5 mt-5 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                    <p className="text-xs font-bold text-amber-700">⚠️ Belum ada printer default tersimpan. Pilih salah satu di bawah untuk menyimpannya.</p>
+                  </div>
+                )}
+
+                {/* Options */}
+                <div className="p-5 flex flex-col gap-3">
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Aksi</p>
+
+                  <div className="flex gap-2">
+                    {/* Bluetooth */}
+                    <button
+                      onClick={pickAndSaveBluetooth}
+                      disabled={isSavingPrinter}
+                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 transition-all disabled:opacity-50"
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
+                        <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
+                        </svg>
+                      </div>
+                      <span className="text-[10px] font-bold text-blue-800">Cari BT BLE</span>
+                    </button>
+
+                    {/* USB / Serial Pair */}
+                    <button
+                      onClick={pickAndSaveUSB}
+                      disabled={isSavingPrinter}
+                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 transition-all disabled:opacity-50"
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-violet-600 flex items-center justify-center shrink-0">
+                        <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" />
+                        </svg>
+                      </div>
+                      <span className="text-[10px] font-bold text-violet-800">Tambah Port</span>
+                    </button>
+
+                    {/* PDF */}
+                    <button
+                      onClick={() => { setDefaultPDF(); setShowPrinterSettings(false); }}
+                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 transition-all"
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-rose-600 flex items-center justify-center shrink-0">
+                        <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                        </svg>
+                      </div>
+                      <span className="text-[10px] font-bold text-rose-800">Gunakan PDF</span>
+                    </button>
+                  </div>
+
+                  {/* List Authorized Ports */}
+                  {authorizedPorts.length > 0 && (
+                    <div className="mt-2 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Port Serial Terdaftar</p>
+                        <button onClick={loadAuthorizedPorts} className="text-[9px] font-bold text-blue-600 hover:underline">Refresh</button>
+                      </div>
+                      <div className="max-h-48 overflow-y-auto pr-1 space-y-2">
+                        {authorizedPorts.map((port, idx) => {
+                          const info = port.getInfo();
+                          const isSelected = defaultPrinter?.type === 'usb' &&
+                            (defaultPrinter as any).vid === info.usbVendorId &&
+                            (defaultPrinter as any).pid === info.usbProductId &&
+                            (defaultPrinter as any)._idxHint === idx;
+
+                          return (
+                            <div key={idx} className="p-3 border rounded-xl bg-gray-50 flex items-center justify-between group">
+                              <div className="flex flex-col">
+                                <span className="text-xs font-bold text-gray-700">Port {idx + 1} {info.usbVendorId ? `(USB ${info.usbVendorId.toString(16).toUpperCase()})` : '(Bluetooth/Other)'}</span>
+                                <span className="text-[9px] text-gray-400 uppercase tracking-tighter">Authorized Serial Port</span>
+                              </div>
+                              <div className="flex gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                                <button
+                                  onClick={() => testPrintPort(port, idx)}
+                                  disabled={isTestingPort !== null}
+                                  className="px-2 py-1 bg-white border border-gray-200 rounded text-[9px] font-bold text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+                                >
+                                  {isTestingPort === idx ? 'Testing...' : 'Test'}
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
+                                    saveDefaultPrinter({
+                                      type: 'usb',
+                                      name,
+                                      vid: info.usbVendorId ?? 0,
+                                      pid: info.usbProductId ?? 0,
+                                      baud: (defaultPrinter as any)?.baud || 9600,
+                                      _idxHint: idx
+                                    } as any);
+                                    setSuccess(`Port ${idx + 1} dipilih. Klik 'Test' untuk verifikasi.`);
+                                  }}
+                                  className={`px-2 py-1 rounded text-[9px] font-bold transition-all ${isSelected ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                                >
+                                  {isSelected ? 'Aktif' : 'Pilih'}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mt-2 p-3 bg-red-50 rounded-xl border border-red-100">
+                    <p className="text-[10px] font-bold text-red-700 mb-1">💡 Solusi Error "Failed to open port":</p>
+                    <ul className="text-[9px] text-red-600 space-y-1 list-disc pl-3">
+                      <li>Pastikan Bluetooth printer statusnya <b>DONE/CONNECTED</b> di menu Mac.</li>
+                      <li><b>JANGAN PAKAI DRIVER</b>: Jika anda menginstall driver .pkg/.dmg untuk printer ini, hapus dulu. Web Serial hanya butuh Bluetooth pairing standar.</li>
+                      <li>Coba matikan & nyalakan Bluetooth Mac Anda.</li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="px-5 pb-5">
+                  <button onClick={() => setShowPrinterSettings(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium transition-all">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ─── Fallback: One-time Print Selection Modal ───────────────────────── */}
+          {showPrintModal && (
+            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrintModal(false)}>
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+                <div className="bg-gradient-to-r from-emerald-600 to-teal-600 p-5 text-white">
+                  <div className="flex items-center gap-3">
+                    <PrinterIcon className="h-6 w-6" />
+                    <div>
+                      <h3 className="font-bold text-lg">Cetak Struk</h3>
+                      <p className="text-emerald-100 text-xs mt-0.5">{printTarget?.noFaktur || ''}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="p-5 flex flex-col gap-3">
+                  <button onClick={() => handlePrintThermal()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 transition-all group text-left">
+                    <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+                      <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" /></svg>
+                    </div>
+                    <div><div className="font-bold text-blue-800">Bluetooth Thermal</div><div className="text-xs text-blue-600 mt-0.5">Printer BLE 58mm/80mm (RPP, ZJ, dll)</div></div>
+                  </button>
+                  <button onClick={() => handlePrintUSB()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 hover:border-violet-300 transition-all group text-left">
+                    <div className="w-11 h-11 rounded-xl bg-violet-600 flex items-center justify-center shrink-0">
+                      <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" /></svg>
+                    </div>
+                    <div><div className="font-bold text-violet-800">USB / Serial</div><div className="text-xs text-violet-600 mt-0.5">Printer terhubung via kabel USB</div></div>
+                  </button>
+                  <button onClick={() => handlePrintPDF()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 hover:border-rose-300 transition-all group text-left">
+                    <div className="w-11 h-11 rounded-xl bg-rose-600 flex items-center justify-center shrink-0">
+                      <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+                    </div>
+                    <div><div className="font-bold text-rose-800">PDF / Cetak Browser</div><div className="text-xs text-rose-600 mt-0.5">Simpan PDF atau cetak via browser</div></div>
+                  </button>
+                </div>
+                <div className="px-5 pb-5">
+                  <button onClick={() => setShowPrintModal(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium transition-all">Batal</button>
+                </div>
+              </div>
+            </div>
+          )}
+
 
           {/* Floating Toast Notification */}
           {(error || success) && (
@@ -725,7 +1419,7 @@ export default function JualPage() {
 
   // ─── Render: Form View ─────────────────────────────────────────────────────
 
-  const filteredBarang = barangMaster.filter(b => b.namaBarang.toLowerCase().includes(barangSearch.toLowerCase()));
+  const filteredBarang = barangMaster;
   const filteredPelanggan = pelangganList;
 
   return (
@@ -761,9 +1455,26 @@ export default function JualPage() {
                           <div className="bg-white p-2.5 rounded-lg shadow-sm">
                             <UserCircleIcon className="h-6 w-6 text-blue-600" />
                           </div>
-                          <div>
-                            <p className="font-bold text-blue-900 text-lg uppercase">{selectedPelanggan.nama_pelanggan}</p>
-                            <p className="text-sm text-blue-700 font-bold bg-blue-200/50 px-2 py-0.5 rounded-lg mt-1 inline-block">{selectedPelanggan.no_hp}</p>
+                          <div className="space-y-2">
+                            <p className="font-bold text-blue-900 text-lg uppercase leading-tight">{selectedPelanggan.nama_pelanggan}</p>
+                            <div className="flex flex-wrap gap-x-4 gap-y-2 pt-1 border-t border-blue-100/50">
+                              <div className="flex items-center text-blue-700">
+                                <PhoneIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                                <span className="text-xs font-bold tracking-tight">{selectedPelanggan.no_hp}</span>
+                              </div>
+                              {selectedPelanggan.email && (
+                                <div className="flex items-center text-blue-700">
+                                  <EnvelopeIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                                  <span className="text-xs font-medium">{selectedPelanggan.email}</span>
+                                </div>
+                              )}
+                              {selectedPelanggan.alamat && (
+                                <div className="flex items-center text-blue-700 w-full">
+                                  <MapPinIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500 flex-shrink-0" />
+                                  <span className="text-xs font-medium line-clamp-1">{selectedPelanggan.alamat}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <button onClick={() => setSelectedPelanggan(null)} className="p-1.5 text-blue-400 hover:text-red-500 hover:bg-white rounded-lg transition-colors shadow-sm">
@@ -822,6 +1533,7 @@ export default function JualPage() {
                         <div className="flex-1 min-w-0">
                           <p className="font-bold text-gray-900 uppercase truncate">{b.namaBarang}</p>
                           <div className="flex items-center gap-2 mt-1">
+                            <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">{b.kodeBarang}</span>
                             <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
                               @ {formatCurrency(b.hargaJual)}
                             </span>
@@ -1003,9 +1715,26 @@ export default function JualPage() {
                     {filteredPelanggan.map(p => (
                       <div key={p.id} onClick={() => { setSelectedPelanggan(p); setShowPelangganModal(false); }} className="group p-4 bg-white border border-gray-100 rounded-xl hover:border-indigo-200 hover:shadow-md transition-all cursor-pointer">
                         <div className="flex justify-between items-center">
-                          <div>
-                            <p className="font-bold text-gray-900 group-hover:text-indigo-600 transition-colors uppercase leading-none">{p.nama_pelanggan}</p>
-                            <p className="text-[10px] bg-blue-50 text-blue-600 px-2 py-0.5 rounded-lg mt-2 font-bold inline-block">{p.no_hp}</p>
+                          <div className="flex-1 mr-4">
+                            <p className="font-bold text-gray-900 group-hover:text-indigo-600 transition-colors uppercase leading-none mb-2.5">{p.nama_pelanggan}</p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-1">
+                              <div className="flex items-center text-[10px] text-gray-500 group-hover:text-indigo-500 transition-colors">
+                                <PhoneIcon className="h-3 w-3 mr-1.5 text-gray-400 group-hover:text-indigo-400" />
+                                <span className="font-bold">{p.no_hp}</span>
+                              </div>
+                              {p.email && (
+                                <div className="flex items-center text-[10px] text-gray-400 group-hover:text-indigo-400 transition-colors">
+                                  <EnvelopeIcon className="h-3 w-3 mr-1.5 opacity-70" />
+                                  <span className="font-medium truncate max-w-[120px]">{p.email}</span>
+                                </div>
+                              )}
+                              {p.alamat && (
+                                <div className="flex items-center text-[10px] text-gray-400 group-hover:text-indigo-400 transition-colors col-span-full border-t border-gray-50 pt-1 mt-1">
+                                  <MapPinIcon className="h-3 w-3 mr-1.5 opacity-70 flex-shrink-0" />
+                                  <span className="font-medium line-clamp-1">{p.alamat}</span>
+                                </div>
+                              )}
+                            </div>
                           </div>
                           <div className="bg-indigo-50 p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
                             <PlusIcon className="h-4 w-4 text-indigo-500" />
@@ -1046,52 +1775,62 @@ export default function JualPage() {
                 </div>
               </div>
 
-              <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50/50">
-                {filteredBarang.length === 0 ? (
-                  <div className="col-span-full text-center py-16">
-                    <CheckCircleIcon className="h-12 w-12 text-gray-200 mx-auto mb-2" />
-                    <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">Barang tidak ditemukan</p>
+              <div className="p-4 bg-gray-50/50 min-h-[300px] max-h-[500px] overflow-y-auto">
+                {barangLoading ? (
+                  <div className="flex flex-col items-center justify-center py-12 col-span-full">
+                    <div className="loading-spinner h-8 w-8 text-emerald-500 mb-2"></div>
+                    <p className="text-gray-500 text-xs font-bold uppercase tracking-widest text-center">Mencari Barang...</p>
                   </div>
-                ) : filteredBarang.map(b => {
-                  const existing = formBarang.find(fb => fb.barangId === b.id);
-                  return (
-                    <div key={b.id} className={`group p-4 bg-white border rounded-2xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
-                      {existing && (
-                        <div className="absolute top-2 right-2 flex gap-1">
-                          <span className="bg-emerald-500 text-white p-1 rounded-lg">
-                            <CheckCircleIcon className="h-3 w-3" />
-                          </span>
-                        </div>
-                      )}
-                      <div className="mb-4">
-                        <p className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                          <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">📦 Stok: {b.stok}</span>
-                          <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">💰 {formatCurrency(b.hargaJual)}</span>
-                        </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredBarang.length === 0 ? (
+                      <div className="col-span-full text-center py-16">
+                        <CheckCircleIcon className="h-12 w-12 text-gray-200 mx-auto mb-2" />
+                        <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">Barang tidak ditemukan</p>
                       </div>
-                      <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
-                        <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
-                          <input type="number" min="1" max={b.stok} defaultValue="1" id={`jml-form-${b.id}`} className="w-12 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-[10px]" />
+                    ) : filteredBarang.map(b => {
+                      const existing = formBarang.find(fb => fb.barangId === b.id);
+                      return (
+                        <div key={b.id} className={`group p-4 bg-white border rounded-2xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
+                          {existing && (
+                            <div className="absolute top-2 right-2 flex gap-1">
+                              <span className="bg-emerald-500 text-white p-1 rounded-lg">
+                                <CheckCircleIcon className="h-3 w-3" />
+                              </span>
+                            </div>
+                          )}
+                          <div className="mb-4">
+                            <p className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">{b.kodeBarang}</span>
+                              <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">📦 Stok: {b.stok}</span>
+                              <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">💰 {formatCurrency(b.hargaJual)}</span>
+                            </div>
+                          </div>
+                          <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
+                            <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
+                              <input type="number" min="1" max={b.stok} defaultValue="1" id={`jml-form-${b.id}`} className="w-12 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-[10px]" />
+                            </div>
+                            <button onClick={() => {
+                              const val = (document.getElementById(`jml-form-${b.id}`) as HTMLInputElement)?.value;
+                              const count = parseInt(val) || 1;
+                              if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
+                              if (existing) {
+                                if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
+                                setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
+                              } else {
+                                setFormBarang(prev => [...prev, { barangId: b.id, kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, hargaJual: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
+                              }
+                              setError('');
+                            }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                              {existing ? 'BELI LAGI' : 'TAMBAH KE KERANJANG'}
+                            </button>
+                          </div>
                         </div>
-                        <button onClick={() => {
-                          const val = (document.getElementById(`jml-form-${b.id}`) as HTMLInputElement)?.value;
-                          const count = parseInt(val) || 1;
-                          if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
-                          if (existing) {
-                            if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
-                            setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
-                          } else {
-                            setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, hargaJual: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
-                          }
-                          setError('');
-                        }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
-                          {existing ? 'BELI LAGI' : 'TAMBAH KE KERANJANG'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
