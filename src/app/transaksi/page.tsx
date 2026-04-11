@@ -203,6 +203,7 @@ export default function TransaksiPage() {
   const [reviewStatus, setReviewStatus] = useState('proses');
   const [reviewStatusPembayaran, setReviewStatusPembayaran] = useState('belum');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  const [isReviewFromUpdate, setIsReviewFromUpdate] = useState(false);
 
   // Modal state
   const [showPelangganModal, setShowPelangganModal] = useState(false);
@@ -385,8 +386,11 @@ export default function TransaksiPage() {
       if (editingTransaksi) {
         const res = await transaksiApi.update({ id: editingTransaksi.id, ...payload });
         const updated = (res as any)?.data as Transaksi || editingTransaksi;
+        setIsReviewFromUpdate(true);
         setReviewTransaksi(updated);
-        setReviewStatus(updated.statusServis || 'draft');
+        // Jika status saat ini draft, arahkan default review ke 'proses' karena draft tidak ada di opsi update
+        const initialStatus = updated.statusServis === 'draft' ? 'proses' : (updated.statusServis || 'proses');
+        setReviewStatus(initialStatus);
         setReviewStatusPembayaran(updated.statusPembayaran || 'belum');
         setView('list');
         resetForm();
@@ -394,6 +398,7 @@ export default function TransaksiPage() {
       } else {
         const res = await transaksiApi.create(payload);
         const created = (res as any)?.data as Transaksi;
+        setIsReviewFromUpdate(false);
         setReviewTransaksi(created);
         setReviewStatus(created.statusServis || 'draft');
         setReviewStatusPembayaran(created.statusPembayaran || 'belum');
@@ -415,6 +420,21 @@ export default function TransaksiPage() {
     setIsUpdatingStatus(true);
     try {
       const newStatusPembayaran = reviewStatus === 'batal' ? 'batal' : reviewStatusPembayaran;
+
+      // Validasi: Jika Lunas maka wajib isi nominal & metode bayar
+      if (reviewStatus === 'selesai' && newStatusPembayaran === 'lunas') {
+        if (nominalDiterima <= 0) {
+          setError('Nominal diterima wajib diisi untuk status Lunas');
+          setIsUpdatingStatus(false);
+          return;
+        }
+        if (!metodeBayar) {
+          setError('Metode bayar wajib dipilih untuk status Lunas');
+          setIsUpdatingStatus(false);
+          return;
+        }
+      }
+
       await transaksiApi.update({
         id: reviewTransaksi.id,
         pelangganId: reviewTransaksi.pelangganId,
@@ -431,7 +451,7 @@ export default function TransaksiPage() {
         kmServis: reviewTransaksi.kmServis,
         keluhan: reviewTransaksi.keluhan,
       });
-      setSuccess(`Transaksi berhasil dibuat & status diperbarui ke "${reviewStatus}"`);
+      setSuccess(`Transaksi berhasil ${isReviewFromUpdate ? 'diperbarui' : 'dibuat'} & status menjadi "${reviewStatus}"`);
       setReviewTransaksi(null);
       await loadTransaksi(1);
     } catch (err: any) {
@@ -842,162 +862,230 @@ export default function TransaksiPage() {
             </div>
           )}
 
-          {/* Review Modal - muncul setelah create dengan draft + belum lunas */}
+          {/* Review Modal - Modernized Design */}
           {reviewTransaksi && (
-            <div className="modal-overlay">
-              <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto">
-                {/* Header */}
-                <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
-                  <div className="flex items-center justify-between">
+            <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewTransaksi(null)}>
+              <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+
+                {/* Header: Gradient + Code + Status */}
+                <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
+                  <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
+                  <div className="relative flex items-center justify-between">
                     <div>
-                      <h2 className="text-xl font-bold text-gray-900">Transaksi Berhasil Dibuat</h2>
-                      <p className="text-sm text-gray-500 font-mono mt-0.5">{reviewTransaksi.kodeTransaksi}</p>
+                      <h2 className="text-2xl font-black tracking-tight mb-1">Review Transaksi</h2>
+                      <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewTransaksi.kodeTransaksi}</p>
                     </div>
-                    <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">Draft</span>
+                    <div className="flex flex-col items-end gap-2">
+                      <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
+                        {reviewStatus.toUpperCase()}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Pelanggan & Kendaraan */}
-                <div className="bg-blue-50 rounded-lg p-3 mb-4">
-                  <p className="font-semibold text-blue-900">{reviewTransaksi.namaPelanggan}</p>
-                  <p className="text-sm text-blue-700">
-                    {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan} ·{' '}
-                    <span className="font-mono uppercase">{reviewTransaksi.nomorPolisi}</span>
-                  </p>
-                  {reviewTransaksi.keluhan && (
-                    <p className="text-xs text-blue-600 mt-1">Keluhan: {reviewTransaksi.keluhan}</p>
-                  )}
-                </div>
+                <div className="p-8 space-y-8 bg-slate-50/30">
 
-                {/* Layanan */}
-                {reviewTransaksi.layanan.length > 0 && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-2">Layanan</h4>
-                    <div className="space-y-1">
-                      {reviewTransaksi.layanan.map(l => (
-                        <div key={l.id} className="flex justify-between text-sm p-2 bg-gray-50 rounded">
-                          <div>
-                            <span className="font-medium text-gray-900">{l.namaLayanan}</span>
-                            <span className="text-gray-500 ml-2 text-xs">· {l.namaMekanik}</span>
-                          </div>
-                          <span className="font-medium text-gray-700">{formatCurrency(l.hargaLayanan)}</span>
+                  {/* Pelanggan Card */}
+                  <div className="relative group">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Pelanggan</p>
+                    <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
+                      <div className="flex items-start gap-4">
+                        <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
+                          <UserCircleIcon className="h-6 w-6 text-indigo-500" />
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Barang */}
-                {reviewTransaksi.barang.length > 0 && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-semibold text-gray-700 mb-2">Barang</h4>
-                    <div className="space-y-1">
-                      {reviewTransaksi.barang.map(b => (
-                        <div key={b.id} className="flex justify-between text-sm p-2 bg-gray-50 rounded">
-                          <div>
-                            <span className="font-medium text-gray-900">{b.namaBarang}</span>
-                            <span className="text-gray-500 ml-2 text-xs">× {b.jumlah} {b.satuan}</span>
-                          </div>
-                          <span className="font-medium text-gray-700">{formatCurrency(b.subtotal)}</span>
+                        <div className="flex-1">
+                          <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewTransaksi.namaPelanggan}</p>
+                          <p className="text-sm font-bold text-indigo-600 mb-2">{reviewTransaksi.nomorPolisi} · {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan}</p>
+                          {reviewTransaksi.keluhan && (
+                            <div className="flex items-start gap-2 pt-3 border-t border-gray-50 mt-1">
+                              <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                              <p className="text-xs text-gray-500 font-medium leading-relaxed italic">"{reviewTransaksi.keluhan}"</p>
+                            </div>
+                          )}
                         </div>
-                      ))}
+                      </div>
                     </div>
                   </div>
-                )}
 
-                <div className="border border-gray-200 rounded-lg p-3 mb-4 space-y-1.5 text-sm">
-                  <div className="flex justify-between text-gray-600">
-                    <span>Subtotal Layanan</span><span>{formatCurrency(reviewTransaksi.subtotalLayanan)}</span>
+                  {/* Item List: Services & Goods */}
+                  <div className="space-y-4">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Layanan</p>
+
+                    {/* Services */}
+                    {reviewTransaksi.layanan.map(l => (
+                      <div key={l.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-indigo-200 transition-all shadow-sm">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
+                            <svg className="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Mekanik: {l.namaMekanik}</p>
+                          </div>
+                        </div>
+                        <span className="font-black text-indigo-600 text-base">{formatCurrency(l.hargaLayanan)}</span>
+                      </div>
+                    ))}
+
+
+                    {/* Goods */}
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
+                    {reviewTransaksi.barang.map(b => (
+                      <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
+                            <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                          </div>
+                          <div>
+                            <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
+                          </div>
+                        </div>
+                        <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>Subtotal Barang</span><span>{formatCurrency(reviewTransaksi.subtotalBarang)}</span>
-                  </div>
-                  <div className="flex justify-between text-red-600">
-                    <span>Diskon ({reviewTransaksi.diskonPersen ?? 0}%)</span><span>- {formatCurrency(reviewTransaksi.diskon)}</span>
-                  </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>Fee Platform</span><span>{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
-                  </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>Pajak ({reviewTransaksi.pajakPersen ?? 0}%)</span><span>{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
-                  </div>
-                  {(reviewTransaksi.pembulatan ?? 0) !== 0 && (
-                    <div className="flex justify-between text-gray-500 text-xs">
-                      <span>Pembulatan</span><span>{formatCurrency(reviewTransaksi.pembulatan)}</span>
+
+                  {/* Financial Summary: Matched with image layout */}
+                  <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
+                    <div className="space-y-4 mb-8">
+                      <div className="flex justify-between text-sm font-bold text-gray-400 italic">
+                        <span>Subtotal Layanan & Barang</span>
+                        <span>{formatCurrency(reviewTransaksi.subtotalLayanan + reviewTransaksi.subtotalBarang)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm font-bold text-red-500">
+                        <span>Diskon ({reviewTransaksi.diskonPersen ?? 0}%)</span>
+                        <span className="font-black">- {formatCurrency(reviewTransaksi.diskon)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm font-bold text-gray-500">
+                        <span>Pajak ({reviewTransaksi.pajakPersen ?? 0}%)</span>
+                        <span className="font-black">{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm font-bold text-gray-500">
+                        <span>Fee Platform</span>
+                        <span className="font-black">{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm font-bold text-gray-500">
+                        <span>Total Biaya</span>
+                        <span className="font-black">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
+                      </div>
+                      {(reviewTransaksi.pembulatan ?? 0) !== 0 && (
+                        <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
+                          <span>Pembulatan</span>
+                          <span>{formatCurrency(reviewTransaksi.pembulatan)}</span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                  <hr />
-                  <div className="flex justify-between font-bold text-base">
-                    <span>Total Biaya (sebelum bulatkan)</span><span className="text-gray-700">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
-                  </div>
-                  <div className="flex justify-between font-bold text-lg">
-                    <span>Final Total</span><span className="text-green-600">{formatCurrency(reviewTransaksi.finalTotalBiaya)}</span>
+                    <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
+                      <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Transaksi</p>
+                      <p className="text-4xl font-black text-green-500 tracking-tighter">
+                        <span className="text-xl mr-1">Rp</span>
+                        {formatCurrency(reviewTransaksi.finalTotalBiaya).replace('Rp', '').trim()}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex justify-between font-bold text-base">
-                    <span>Nominal Diterima</span><span className="text-gray-700">{formatCurrency(reviewTransaksi.nominalDiterima)}</span>
+                  {/* Confirmation & Payment: Stylized Card */}
+                  <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+                        <CheckCircleIcon className="h-6 w-6" />
+                      </div>
+                      <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Transaksi</h3>
+                    </div>
+
+                    <div className={(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') ? "grid grid-cols-1 sm:grid-cols-2 gap-6" : "flex flex-col gap-6"}>
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
+                          <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                            value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
+                            {!isReviewFromUpdate ? (
+                              <>
+                                <option value="draft">⏳ Draft</option>
+                                <option value="proses">🛠️ Proses</option>
+                              </>
+                            ) : (
+                              <>
+                                <option value="proses">🛠️ Proses</option>
+                                <option value="selesai">✅ Selesai</option>
+                                <option value="batal">❌ Batal</option>
+                              </>
+                            )}
+                          </select>
+                        </div>
+                        {(isReviewFromUpdate && reviewStatus === 'selesai') && (
+                          <div>
+                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Pembayaran</label>
+                            <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                              value={reviewStatusPembayaran}
+                              onChange={e => setReviewStatusPembayaran(e.target.value)}>
+                              <option value="belum">🔴 Belum Lunas</option>
+                              <option value="lunas">🟢 Lunas</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') && (
+                        <div className="space-y-4">
+                          <div>
+                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Metode Bayar</label>
+                            <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                              value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                              <option value="cash">💵 Cash</option>
+                              <option value="transfer">🏦 Transfer</option>
+                              <option value="qris">📱 QRIS</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Nominal Diterima</label>
+                            <div className="relative">
+                              <input type="number" min="0" className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                                value={nominalDiterima} onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="0" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Change/Debt Info */}
+                    {nominalDiterima > 0 && (
+                      <div className={`p-5 rounded-3xl flex items-center justify-between border ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                        <span className={`text-xs font-black uppercase tracking-widest ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                          {nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'Kembalian' : 'Kurang Bayar'}
+                        </span>
+                        <span className={`text-lg font-black ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                          {formatCurrency(Math.abs(nominalDiterima - reviewTransaksi.finalTotalBiaya))}
+                        </span>
+                      </div>
+                    )}
+
+                    {reviewStatus === 'batal' && (
+                      <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3">
+                        <ExclamationCircleIcon className="h-5 w-5 text-red-500 shrink-0" />
+                        <p className="text-[10px] text-red-700 font-bold uppercase leading-relaxed tracking-wider">
+                          Perhatian: Status BATAL akan membatalkan seluruh transaksi ini secara permanen.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Input Nominal Diterima (Dipindah ke modal review) */}
-                <div className="border border-blue-200 bg-blue-50 rounded-lg p-4 mb-5 space-y-3">
-                  <h4 className="font-semibold text-blue-900 mb-2">Informasi Pembayaran</h4>
-                  <div>
-                    <label className="block text-sm font-medium text-blue-800 mb-1">Metode Bayar</label>
-                    <select className="input-field border-blue-300" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
-                      <option value="cash">Cash</option>
-                      <option value="transfer">Transfer</option>
-                      <option value="qris">QRIS</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-blue-800 mb-1">Nominal Diterima</label>
-                    <input type="number" min="0" className="input-field border-blue-300" value={nominalDiterima}
-                      onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} />
-                  </div>
-                  {nominalDiterima > 0 && (
-                    <div className={`p-2 rounded text-sm ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                      <span className="font-medium">{nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'Kembalian:' : 'Kurang bayar:'} </span>
-                      <span className="font-bold ml-1">{formatCurrency(Math.abs(nominalDiterima - reviewTransaksi.finalTotalBiaya))}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Pilih Status Servis & Pembayaran */}
-                <div className="grid grid-cols-2 gap-4 mb-5">
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">Status Servis</label>
-                    <select className="input-field" value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
-                      <option value="draft">Draft</option>
-                      <option value="proses">Proses</option>
-                      <option value="selesai">Selesai</option>
-                      <option value="batal">Batal</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">Status Pembayaran</label>
-                    <select className="input-field" value={reviewStatus === 'batal' ? 'batal' : reviewStatusPembayaran}
-                      onChange={e => setReviewStatusPembayaran(e.target.value)} disabled={reviewStatus === 'batal'}>
-                      <option value="belum">Belum Lunas</option>
-                      <option value="lunas">Lunas</option>
-                      <option value="batal">Batal</option>
-                    </select>
-                  </div>
-                </div>
-                {reviewStatus === 'batal' && (
-                  <div className="mb-5 p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
-                    ⚠️ Memilih <strong>Batal</strong> akan otomatis mengubah status pembayaran menjadi <strong>Batal</strong> juga.
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div className="sticky bottom-0 bg-white pt-3 border-t border-gray-200 flex flex-col sm:flex-row justify-end gap-2">
-                  <button onClick={() => setReviewTransaksi(null)} className="btn-secondary w-full sm:w-auto" disabled={isUpdatingStatus}>
-                    Tutup (Biarkan Draft)
+                {/* Footer Actions */}
+                <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
+                  <button onClick={() => setReviewTransaksi(null)}
+                    className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
+                    disabled={isUpdatingStatus}>
+                    Nanti Saja
                   </button>
                   <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
-                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-white font-medium transition-colors disabled:opacity-50 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
-                    {isUpdatingStatus ? 'Memperbarui...' : `Konfirmasi → ${reviewStatus.charAt(0).toUpperCase() + reviewStatus.slice(1)}`}
+                    className={`px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700 shadow-red-200' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
+                    {isUpdatingStatus ? (
+                      <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Memperbarui...</>
+                    ) : (
+                      <>Simpan & Selesai</>
+                    )}
                   </button>
                 </div>
               </div>
