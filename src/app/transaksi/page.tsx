@@ -213,6 +213,8 @@ export default function TransaksiPage() {
   const [layananSearch, setLayananSearch] = useState('');
   const [barangSearch, setBarangSearch] = useState('');
   const [pelangganLoading, setPelangganLoading] = useState(false);
+  const [layananLoading, setLayananLoading] = useState(false);
+  const [barangLoading, setBarangLoading] = useState(false);
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -311,10 +313,42 @@ export default function TransaksiPage() {
     finally { setPelangganLoading(false); }
   };
 
+  const loadLayananSearch = async (search = '') => {
+    try {
+      setLayananLoading(true);
+      const res = await layananApi.getAll({ search, perPage: 100, status: '1' });
+      if ((res as any)?.status) {
+        setLayananMaster((res as any).data?.data ?? []);
+      }
+    } catch (err) { console.error('Failed to load layanan', err); }
+    finally { setLayananLoading(false); }
+  };
+
+  const loadBarangSearch = async (search = '') => {
+    try {
+      setBarangLoading(true);
+      const res = await barangApi.getAll({ search, perPage: 100, status: '1' });
+      if ((res as any)?.status) {
+        setBarangMaster((res as any).data?.data ?? []);
+      }
+    } catch (err) { console.error('Failed to load barang', err); }
+    finally { setBarangLoading(false); }
+  };
+
   useEffect(() => {
     const t = setTimeout(() => loadPelanggan(pelangganSearch), 500);
     return () => clearTimeout(t);
   }, [pelangganSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => loadLayananSearch(layananSearch), 500);
+    return () => clearTimeout(t);
+  }, [layananSearch]);
+
+  useEffect(() => {
+    const t = setTimeout(() => loadBarangSearch(barangSearch), 500);
+    return () => clearTimeout(t);
+  }, [barangSearch]);
 
   // ─── Form helpers ──────────────────────────────────────────────────────────
 
@@ -1418,8 +1452,8 @@ export default function TransaksiPage() {
 
   // ─── Render: Form View ─────────────────────────────────────────────────
 
-  const filteredLayanan = layananMaster.filter(l => l.namaLayanan.toLowerCase().includes(layananSearch.toLowerCase()));
-  const filteredBarang = barangMaster.filter(b => b.namaBarang.toLowerCase().includes(barangSearch.toLowerCase()));
+  const filteredLayanan = layananMaster;
+  const filteredBarang = barangMaster;
   const filteredPelanggan = pelangganList;
 
   return (
@@ -1901,41 +1935,49 @@ export default function TransaksiPage() {
                 </div>
               </div>
               <div className="p-4 space-y-2">
-                {filteredLayanan.map(l => {
-                  const alreadyAdded = formLayanan.some(fl => fl.layananId === l.id);
-                  return (
-                    <div key={l.id} className={`p-4 border rounded-xl transition-all ${alreadyAdded ? 'border-green-200 bg-green-50' : 'border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30'}`}>
-                      <div className="flex justify-between items-start mb-2">
-                        <div>
-                          <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
-                          <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
-                        </div>
-                        {alreadyAdded && <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase">✓ Ditambahkan</span>}
-                      </div>
-                      {!alreadyAdded && (
-                        <div className="mt-3 space-y-2">
-                          <select id={`mek-${l.id}`} className="input-field text-sm bg-gray-50 border-gray-200 focus:bg-white">
-                            <option value="">Pilih Mekanik</option>
-                            {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
-                          </select>
-                          <div className="flex gap-2">
-                            <input type="text" placeholder="Keterangan (opsional)" className="input-field text-sm flex-1 bg-gray-50 border-gray-200 focus:bg-white" id={`ket-${l.id}`} />
-                            <button onClick={() => {
-                              const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
-                              const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
-                              const mekId = parseInt(mekEl?.value);
-                              if (!mekId) { setError('Pilih mekanik terlebih dahulu'); return; }
-                              const mek = mekanikMaster.find(m => m.id === mekId);
-                              setFormLayanan(prev => [...prev, { layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
-                              setError('');
-                            }} className="btn-primary text-sm px-4">Tambah</button>
+                {layananLoading ? (
+                  <div className="flex flex-col items-center justify-center py-10">
+                    <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-2" />
+                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari layanan...</p>
+                  </div>
+                ) : filteredLayanan.length === 0 ? (
+                  <p className="text-center py-8 text-gray-400 text-sm">Tidak ada layanan ditemukan</p>
+                ) : (
+                  filteredLayanan.map(l => {
+                    const alreadyAdded = formLayanan.some(fl => fl.layananId === l.id);
+                    return (
+                      <div key={l.id} className={`p-4 border rounded-xl transition-all ${alreadyAdded ? 'border-green-200 bg-green-50' : 'border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <div>
+                            <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                            <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
                           </div>
+                          {alreadyAdded && <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase">✓ Ditambahkan</span>}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {filteredLayanan.length === 0 && <p className="text-center py-8 text-gray-400 text-sm">Tidak ada layanan ditemukan</p>}
+                        {!alreadyAdded && (
+                          <div className="mt-3 space-y-2">
+                            <select id={`mek-${l.id}`} className="input-field text-sm bg-gray-50 border-gray-200 focus:bg-white" defaultValue="">
+                              <option value="">Pilih Mekanik</option>
+                              {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
+                            </select>
+                            <div className="flex gap-2">
+                              <input type="text" placeholder="Keterangan (opsional)" className="input-field text-sm flex-1 bg-gray-50 border-gray-200 focus:bg-white" id={`ket-${l.id}`} />
+                              <button onClick={() => {
+                                const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
+                                const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
+                                const mekId = parseInt(mekEl?.value);
+                                if (!mekId) { setError('Pilih mekanik terlebih dahulu'); return; }
+                                const mek = mekanikMaster.find(m => m.id === mekId);
+                                setFormLayanan(prev => [...prev, { layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
+                                setError('');
+                              }} className="btn-primary text-sm px-4">Tambah</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>
@@ -1962,53 +2004,61 @@ export default function TransaksiPage() {
               </div>
 
               <div className="p-4 bg-gray-50/50 min-h-[300px] max-h-[500px] overflow-y-auto">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {filteredBarang.length === 0 ? (
-                    <div className="col-span-full text-center py-16">
-                      <CheckCircleIcon className="h-12 w-12 text-gray-200 mx-auto mb-2" />
-                      <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">Barang tidak ditemukan</p>
-                    </div>
-                  ) : filteredBarang.map(b => {
-                    const existing = formBarang.find(fb => fb.barangId === b.id);
-                    return (
-                      <div key={b.id} className={`group p-4 bg-white border rounded-2xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
-                        {existing && (
-                          <div className="absolute top-2 right-2 flex gap-1">
-                            <span className="bg-emerald-500 text-white p-1 rounded-lg">
-                              <CheckCircleIcon className="h-3 w-3" />
-                            </span>
-                          </div>
-                        )}
-                        <div className="mb-4">
-                          <p className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">📦 STOK: {b.stok} {b.satuanNama}</span>
-                            <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">💰 BELI: {formatCurrency(b.hargaJual)}</span>
-                          </div>
-                        </div>
-                        <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
-                          <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
-                            <input type="number" min="1" max={b.stok} defaultValue="1" id={`jml-${b.id}`} className="w-12 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-[10px]" />
-                          </div>
-                          <button onClick={() => {
-                            const val = (document.getElementById(`jml-${b.id}`) as HTMLInputElement)?.value;
-                            const count = parseInt(val) || 1;
-                            if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
-                            if (existing) {
-                              if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
-                              setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
-                            } else {
-                              setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
-                            }
-                            setError('');
-                          }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
-                            {existing ? 'BELI LAGI' : 'PILIH BARANG'}
-                          </button>
-                        </div>
+                {barangLoading ? (
+                  <div className="flex flex-col items-center justify-center py-20">
+                    <div className="w-10 h-10 border-4 border-emerald-100 border-t-emerald-500 rounded-full animate-spin mb-3" />
+                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari barang...</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredBarang.length === 0 ? (
+                      <div className="col-span-full text-center py-16">
+                        <CheckCircleIcon className="h-12 w-12 text-gray-200 mx-auto mb-2" />
+                        <p className="text-gray-400 font-bold uppercase text-xs tracking-widest">Barang tidak ditemukan</p>
                       </div>
-                    );
-                  })}
-                </div>
+                    ) : filteredBarang.map(b => {
+                      const existing = formBarang.find(fb => fb.barangId === b.id);
+                      return (
+                        <div key={b.id} className={`group p-4 bg-white border rounded-2xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
+                          {existing && (
+                            <div className="absolute top-2 right-2 flex gap-1">
+                              <span className="bg-emerald-500 text-white p-1 rounded-lg">
+                                <CheckCircleIcon className="h-3 w-3" />
+                              </span>
+                            </div>
+                          )}
+                          <div className="mb-4">
+                            <p className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">KODE : {b.kodeBarang}</span>
+                              <span className="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-bold uppercase">📦 STOK: {b.stok} {b.satuanNama}</span>
+                              <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">💰 BELI: {formatCurrency(b.hargaJual)}</span>
+                            </div>
+                          </div>
+                          <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
+                            <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
+                              <input type="number" min="1" max={b.stok} defaultValue="1" id={`jml-${b.id}`} className="w-12 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-[10px]" />
+                            </div>
+                            <button onClick={() => {
+                              const val = (document.getElementById(`jml-${b.id}`) as HTMLInputElement)?.value;
+                              const count = parseInt(val) || 1;
+                              if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
+                              if (existing) {
+                                if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
+                                setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
+                              } else {
+                                setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
+                              }
+                              setError('');
+                            }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                              {existing ? 'BELI LAGI' : 'PILIH BARANG'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
