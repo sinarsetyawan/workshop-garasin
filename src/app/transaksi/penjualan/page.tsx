@@ -1542,7 +1542,7 @@ export default function JualPage() {
                           </div>
                           <div>
                             <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
-                            <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaSatuan)} / {b.satuan}</p>
+                            <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaJual)} / {b.satuan}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-6">
@@ -1570,7 +1570,7 @@ export default function JualPage() {
                               className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
                             >+</button>
                           </div>
-                          <span className="font-black text-green-600 text-base w-28 text-right">{formatCurrency(b.hargaSatuan * b.jumlah)}</span>
+                          <span className="font-black text-green-600 text-base w-28 text-right">{formatCurrency(b.hargaJual * b.jumlah)}</span>
                           <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
                             className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100">
                             <TrashIcon className="h-5 w-5" />
