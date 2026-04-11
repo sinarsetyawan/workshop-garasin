@@ -14,8 +14,18 @@ import {
     CheckCircleIcon,
     ExclamationCircleIcon,
     XMarkIcon,
+    PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import {
+    connectAndPrint,
+    requestSerialPort,
+    printToSerialPort,
+    printReceiptHTML,
+    PrintData,
+    getAuthorizedBluetoothDevices,
+    getAuthorizedSerialPorts,
+} from '@/lib/thermal-printer';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -151,6 +161,21 @@ export default function beliPage() {
 
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+
+    // Printer state
+    type PrinterConfig =
+        | { type: 'bluetooth'; name: string }
+        | { type: 'usb'; name: string; vid: number; pid: number; baud?: number }
+        | { type: 'pdf' };
+    const [defaultPrinter, setDefaultPrinterState] = useState<PrinterConfig | null>(null);
+    const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+    const [isSavingPrinter, setIsSavingPrinter] = useState(false);
+    const [isPrinting, setIsPrinting] = useState(false);
+    const [authorizedPorts, setAuthorizedPorts] = useState<any[]>([]);
+    const [isTestingPort, setIsTestingPort] = useState<number | null>(null);
+    const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
+    const [printTarget, setPrintTarget] = useState<Pembelian | null>(null);
+    const [showPrintModal, setShowPrintModal] = useState(false);
 
     // ─── Load List ─────────────────────────────────────────────────────────────
 
@@ -354,6 +379,191 @@ export default function beliPage() {
         } finally { setIsDeleting(false); }
     };
 
+    // ─── Printer helpers ─────────────────────────────────────────────────────
+
+    const saveDefaultPrinter = (config: PrinterConfig) => {
+        setDefaultPrinterState(config);
+        localStorage.setItem('default_printer_config_pembelian', JSON.stringify(config));
+    };
+    const clearDefaultPrinter = () => {
+        setDefaultPrinterState(null);
+        localStorage.removeItem('default_printer_config_pembelian');
+    };
+    const loadAuthorizedPorts = async () => {
+        try { setAuthorizedPorts(await getAuthorizedSerialPorts()); } catch { /* ignore */ }
+    };
+
+    useEffect(() => {
+        const saved = localStorage.getItem('default_printer_config_pembelian');
+        if (saved) { try { setDefaultPrinterState(JSON.parse(saved)); } catch { /* ignore */ } }
+    }, []);
+
+    const buildPrintData = (target: Pembelian): PrintData => ({
+        kode_transaksi: target.kodePembelian,
+        tanggal_transaksi: target.tanggalPembelian,
+        pelanggan: { nama: target.supplierNama },
+        items: target.details.map(d => ({
+            nama_barang: d.namaBarangSnapshot,
+            jumlah: d.jumlah,
+            harga_satuan: d.hargaBeli,
+            subtotal: d.subtotal,
+        })),
+        total_harga: target.finalTotal,
+        status_transaksi: target.statusPembelian,
+        subtotal_barang: target.subtotal,
+        diskon: target.diskon,
+        nilai_pajak: target.nilaiPajak,
+        total_sebelum_bulat: target.totalPembelian,
+        selisih_pembulatan: target.pembulatan,
+        metode_bayar: 'PEMBELIAN',
+    });
+
+    const testPrintPort = async (port: any, index: number, baud = 9600) => {
+        setIsTestingPort(index);
+        try {
+            const td: PrintData = {
+                kode_transaksi: 'TEST-' + baud, tanggal_transaksi: new Date().toISOString(),
+                pelanggan: { nama: 'TES PRINTER' },
+                items: [{ nama_barang: 'TES KONEKSI', jumlah: 1, harga_satuan: 0, subtotal: 0 }],
+                total_harga: 0, status_transaksi: 'testing',
+            };
+            await printToSerialPort(port, td, baud);
+            setSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
+        } catch {
+            if (baud === 9600) return testPrintPort(port, index, 115200);
+            setError('Gagal cetak tes port');
+        } finally { setIsTestingPort(null); }
+    };
+
+    const testBluetoothPrint = async () => {
+        setIsTestingBluetooth(true);
+        try {
+            const td: PrintData = {
+                kode_transaksi: 'TEST-BLE', tanggal_transaksi: new Date().toISOString(),
+                pelanggan: { nama: 'TES KONEKSI BLE' },
+                items: [{ nama_barang: 'TES CETAK BLUETOOTH', jumlah: 1, harga_satuan: 0, subtotal: 0 }],
+                total_harga: 0, status_transaksi: 'testing',
+            };
+            const authorized = await getAuthorizedBluetoothDevices();
+            const bleDevice = defaultPrinter?.type === 'bluetooth'
+                ? authorized.find(d => d.name === (defaultPrinter as any).name)
+                : undefined;
+            if (bleDevice) { await connectAndPrint(td, bleDevice); }
+            else { await connectAndPrint(td); }
+            setSuccess('✅ Test BLE BERHASIL!');
+        } catch (err: any) {
+            if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
+                setError(`Test BLE gagal: ${err.message}`);
+        } finally { setIsTestingBluetooth(false); }
+    };
+
+    const pickAndSaveBluetooth = async () => {
+        setIsSavingPrinter(true);
+        try {
+            const device: any = await (navigator as any).bluetooth.requestDevice({
+                filters: [
+                    { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
+                    { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'BT' },
+                    { namePrefix: 'ZJ' }, { namePrefix: 'MP' }, { namePrefix: 'ESC' },
+                    { namePrefix: 'SPP' }, { namePrefix: 'Goojprt' }, { namePrefix: 'Star' },
+                ],
+                optionalServices: [
+                    '000018f0-0000-1000-8000-00805f9b34fb', '00001101-0000-1000-8000-00805f9b34fb',
+                    '0000ff00-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+                    '6e400001-b5a3-f393-e0a9-e50e24dcca9e', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+                ],
+            });
+            const name = device.name || 'Bluetooth Printer';
+            saveDefaultPrinter({ type: 'bluetooth', name });
+            setSuccess(`Printer "${name}" disimpan`);
+        } catch (err: any) {
+            if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
+                setError(err.message || 'Gagal memilih printer Bluetooth');
+        } finally { setIsSavingPrinter(false); }
+    };
+
+    const pickAndSaveUSB = async () => {
+        setIsSavingPrinter(true);
+        let port: any;
+        try { port = await requestSerialPort(); }
+        catch (err: any) {
+            if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
+                setError(err.message || 'Gagal memilih port');
+            setIsSavingPrinter(false); return;
+        }
+        try {
+            const info = port.getInfo();
+            const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
+            saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
+            setSuccess('Port USB disimpan');
+        } catch (err: any) { setError(err.message || 'Gagal'); }
+        finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
+    };
+
+    const executePrint = async (target: Pembelian) => {
+        if (!defaultPrinter) { setShowPrinterSettings(true); return; }
+        setIsPrinting(true);
+        const printData = buildPrintData(target);
+        try {
+            if (defaultPrinter.type === 'bluetooth') {
+                const authorized = await getAuthorizedBluetoothDevices();
+                const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
+                if (bleDevice) {
+                    try { await connectAndPrint(printData, bleDevice); setSuccess('✅ Struk dicetak via Bluetooth'); return; }
+                    catch (e) {
+                        const ports = await getAuthorizedSerialPorts();
+                        if (ports.length > 0) {
+                            await printToSerialPort(ports[0], printData, (defaultPrinter as any).baud || 115200);
+                            setSuccess('✅ Struk dicetak'); return;
+                        }
+                        throw e;
+                    }
+                }
+                await connectAndPrint(printData);
+                setSuccess('✅ Struk dicetak via Bluetooth');
+            } else if (defaultPrinter.type === 'usb') {
+                const ports = await getAuthorizedSerialPorts();
+                if (!ports.length) { setError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
+                const cfg = defaultPrinter as any;
+                const port = ports.find(p => { const i = p.getInfo(); return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid; }) || ports[0];
+                await printToSerialPort(port, printData, cfg.baud || 115200);
+                setSuccess('✅ Struk dicetak via USB');
+            } else {
+                printReceiptHTML(printData);
+            }
+        } catch (err: any) {
+            setError(err.message || 'Gagal mencetak');
+        } finally { setIsPrinting(false); }
+    };
+
+    const handlePrintThermal = async () => {
+        const target = printTarget || detailPembelian;
+        if (!target) return;
+        setShowPrintModal(false);
+        try { await connectAndPrint(buildPrintData(target)); setSuccess('Struk dicetak via Bluetooth'); }
+        catch (err: any) {
+            if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
+                setError(err.message || 'Gagal mencetak');
+        }
+    };
+    const handlePrintUSB = async () => {
+        const target = printTarget || detailPembelian;
+        if (!target) return;
+        let port: any;
+        try { port = await requestSerialPort(); } catch { return; }
+        setShowPrintModal(false);
+        try { await printToSerialPort(port, buildPrintData(target)); setSuccess('Struk dicetak via USB'); }
+        catch (err: any) { setError(err.message || 'Gagal mencetak USB'); }
+    };
+    const handlePrintPDF = () => {
+        const target = printTarget || detailPembelian;
+        if (!target) return;
+        setShowPrintModal(false);
+        printReceiptHTML(buildPrintData(target));
+    };
+
+    // ─────────────────────────────────────────────────────────────────────────
+
     const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
     const formatDate = (s: string) => s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 
@@ -372,23 +582,32 @@ export default function beliPage() {
                         <div className="flex justify-between items-center">
                             <div>
                                 <h1 className="text-2xl font-bold text-gray-900">Pembelian Barang</h1>
-                                <p className="text-gray-600">Daftar semua pembelian ke supplier</p>
+                                <p className="text-gray-600">Kelola pembelian barang dari supplier</p>
                             </div>
-                            <button onClick={openCreate} className="btn-primary flex items-center">
-                                <PlusIcon className="h-5 w-5 mr-2" />
-                                Pembelian Baru
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => { loadAuthorizedPorts(); setShowPrinterSettings(true); }}
+                                    title="Pengaturan Printer"
+                                    className={`p-2.5 rounded-xl border transition-all ${defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                                >
+                                    <PrinterIcon className="h-5 w-5" />
+                                </button>
+                                <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
+                                    <PlusIcon className="h-5 w-5 mr-2" />
+                                    Pembelian Baru
+                                </button>
+                            </div>
                         </div>
 
                         {/* Filter */}
-                        <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
+                        <div className="card grid grid-cols-1 md:grid-cols-4 gap-3 shadow-sm border border-gray-100">
                             <div className="relative md:col-span-2">
                                 <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                                <input type="text" placeholder="Cari kode pembelian atau supplier..." className="input-field pl-10"
+                                <input type="text" placeholder="Cari kode pembelian atau supplier..." className="input-field pl-10 bg-gray-50/50 border-gray-200 focus:bg-white"
                                     value={inputSearch} onChange={e => setInputSearch(e.target.value)} />
                             </div>
                             <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
-                                <select className="input-field md:w-1/3" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                                <select className="input-field md:w-1/3 bg-gray-50/50 border-gray-200 focus:bg-white" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                                     <option value="">Semua Status</option>
                                     <option value="draft">Draft</option>
                                     <option value="lunas">Lunas</option>
@@ -406,11 +625,11 @@ export default function beliPage() {
                         </div>
 
                         {/* Table */}
-                        <div className="card">
+                        <div className="card shadow-sm border border-gray-100">
                             {isLoading ? (
-                                <div className="text-center py-8">
+                                <div className="text-center py-12">
                                     <div className="loading-spinner mx-auto mb-4"></div>
-                                    <p className="text-gray-600">Memuat data pembelian...</p>
+                                    <p className="text-gray-500 text-sm font-medium">Memuat data pembelian...</p>
                                 </div>
                             ) : (
                                 <>
@@ -427,35 +646,41 @@ export default function beliPage() {
                                             </thead>
                                             <tbody className="bg-white divide-y divide-gray-200">
                                                 {pembelianList.length === 0 ? (
-                                                    <tr><td colSpan={5} className="table-cell text-center py-8 text-gray-500">
-                                                        {searchTerm ? 'Tidak ada pembelian ditemukan' : 'Belum ada data pembelian'}
+                                                    <tr><td colSpan={5} className="table-cell text-center py-12 text-gray-500">
+                                                        <div className="flex flex-col items-center">
+                                                            <MagnifyingGlassIcon className="h-10 w-10 text-gray-300 mb-2" />
+                                                            <p className="font-medium">{searchTerm ? 'Tidak ada pembelian ditemukan' : 'Belum ada data pembelian'}</p>
+                                                        </div>
                                                     </td></tr>
                                                 ) : pembelianList.map(item => (
-                                                    <tr key={item.id} className="hover:bg-gray-50">
+                                                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                                                         <td className="table-cell">
-                                                            <div className="font-mono text-sm font-medium text-gray-900">{item.kodePembelian}</div>
-                                                            <div className="text-xs text-gray-500">{formatDate(item.tanggalPembelian)}</div>
+                                                            <div className="font-mono text-sm font-bold text-gray-900 uppercase">{item.kodePembelian}</div>
+                                                            <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.tanggalPembelian)}</div>
                                                         </td>
                                                         <td className="table-cell">
-                                                            <div className="text-sm font-medium text-gray-900">{item.supplierNama}</div>
+                                                            <div className="text-sm font-bold text-gray-800">{item.supplierNama}</div>
                                                         </td>
                                                         <td className="table-cell">
-                                                            <div className="font-semibold text-green-600">{formatCurrency(item.finalTotal)}</div>
+                                                            <div className="font-bold text-green-600">{formatCurrency(item.finalTotal)}</div>
                                                         </td>
                                                         <td className="table-cell">
-                                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusPembelianColor[item.statusPembelian] ?? 'bg-gray-100 text-gray-600'}`}>
+                                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider ${statusPembelianColor[item.statusPembelian] ?? 'bg-gray-100 text-gray-600'}`}>
                                                                 {item.statusPembelian}
                                                             </span>
                                                         </td>
                                                         <td className="table-cell">
-                                                            <div className="flex space-x-2">
-                                                                <button onClick={() => setDetailPembelian(item)} className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg" title="Detail">
+                                                            <div className="flex space-x-1.5">
+                                                                <button onClick={() => setDetailPembelian(item)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Detail">
                                                                     <EyeIcon className="h-4 w-4" />
                                                                 </button>
-                                                                <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="Edit">
+                                                                <button onClick={() => executePrint(item)} disabled={isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
+                                                                    <PrinterIcon className="h-4 w-4" />
+                                                                </button>
+                                                                <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                                                     <PencilIcon className="h-4 w-4" />
                                                                 </button>
-                                                                <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg" title="Hapus">
+                                                                <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                                                     <TrashIcon className="h-4 w-4" />
                                                                 </button>
                                                             </div>
@@ -468,12 +693,12 @@ export default function beliPage() {
 
                                     {pagination.totalPages > 1 && (
                                         <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-                                            <p className="text-sm text-gray-600">Halaman {pagination.currentPage} dari {pagination.totalPages} ({pagination.totalItems} data)</p>
+                                            <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Halaman {pagination.currentPage} / {pagination.totalPages}</p>
                                             <div className="flex space-x-2">
                                                 <button onClick={() => loadPembelian(pagination.currentPage - 1)} disabled={!pagination.hasPrevious}
-                                                    className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">← Prev</button>
+                                                    className="px-4 py-1.5 text-xs font-bold rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-all">← Prev</button>
                                                 <button onClick={() => loadPembelian(pagination.currentPage + 1)} disabled={!pagination.hasNext}
-                                                    className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50">Next →</button>
+                                                    className="px-4 py-1.5 text-xs font-bold rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-all">Next →</button>
                                             </div>
                                         </div>
                                     )}
@@ -580,53 +805,239 @@ export default function beliPage() {
 
                     {/* Detail View Modal */}
                     {detailPembelian && (
-                        <div className="modal-overlay" onClick={() => setDetailPembelian(null)}>
-                            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                                <div className="flex items-center justify-between border-b pb-3 mb-4 sticky top-0 bg-white">
-                                    <div>
-                                        <h2 className="text-xl font-bold text-gray-900">Detail Pembelian</h2>
-                                        <p className="text-sm font-mono text-gray-500">{detailPembelian.kodePembelian}</p>
+                        <div className="modal-overlay animate-fade-in" onClick={() => setDetailPembelian(null)}>
+                            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
+                                <div className="p-6 bg-gradient-to-br from-indigo-700 to-violet-800 text-white sticky top-0 z-20">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <h2 className="text-xl font-bold">Detail Pembelian</h2>
+                                            <p className="text-indigo-200 text-xs font-mono mt-1 uppercase tracking-widest">{detailPembelian.kodePembelian}</p>
+                                        </div>
+                                        <button onClick={() => setDetailPembelian(null)} className="text-indigo-300 hover:text-white transition-colors bg-white/10 p-2 rounded-lg">
+                                            <XMarkIcon className="h-5 w-5" />
+                                        </button>
                                     </div>
-                                    <button onClick={() => setDetailPembelian(null)} className="text-gray-400 hover:text-gray-600">×</button>
                                 </div>
 
-                                <div className="bg-blue-50 rounded-lg p-3 mb-4">
-                                    <p className="font-semibold text-blue-900">{detailPembelian.supplierNama}</p>
-                                    <p className="text-sm text-blue-700">Tanggal: {formatDate(detailPembelian.tanggalPembelian)}</p>
-                                    <p className="text-sm text-blue-800 mt-1">Status: <span className="font-semibold capitalize">{detailPembelian.statusPembelian}</span></p>
-                                </div>
-
-                                <div className="mb-4">
-                                    <h4 className="text-sm font-semibold text-gray-700 mb-2">Item Barang</h4>
-                                    <div className="space-y-1">
-                                        {detailPembelian.details?.map(d => (
-                                            <div key={d.id} className="flex justify-between text-sm p-2 bg-gray-50 rounded">
-                                                <div>
-                                                    <span className="font-medium text-gray-900">{d.namaBarangSnapshot}</span>
-                                                    <span className="text-gray-500 ml-2 text-xs">× {d.jumlah}</span>
-                                                </div>
-                                                <span className="font-medium text-gray-700">{formatCurrency(d.subtotal)}</span>
+                                <div className="p-6 space-y-5">
+                                    {/* Supplier info */}
+                                    <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-5 space-y-2">
+                                        <div className="flex items-start justify-between">
+                                            <div>
+                                                <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-[0.2em] mb-1">Supplier</p>
+                                                <p className="text-xl font-black text-indigo-900 uppercase">{detailPembelian.supplierNama}</p>
+                                                <p className="text-sm text-indigo-600 font-medium mt-1">Tanggal: {formatDate(detailPembelian.tanggalPembelian)}</p>
                                             </div>
-                                        ))}
+                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border bg-white ${statusPembelianColor[detailPembelian.statusPembelian]}`}>
+                                                {detailPembelian.statusPembelian}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* Item Barang */}
+                                    <div>
+                                        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                                            <div className="w-8 h-[1px] bg-gray-200"></div> Item Barang
+                                        </h4>
+                                        <div className="space-y-2">
+                                            {detailPembelian.details?.map(d => (
+                                                <div key={d.id} className="flex justify-between items-center p-3 bg-white border border-gray-100 rounded-xl shadow-sm">
+                                                    <div>
+                                                        <p className="font-bold text-gray-900 uppercase text-sm">{d.namaBarangSnapshot}</p>
+                                                        <div className="flex gap-1.5 mt-1">
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">Qty: {d.jumlah}</span>
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">@ {formatCurrency(d.hargaBeli)}</span>
+                                                        </div>
+                                                    </div>
+                                                    <span className="font-bold text-gray-700">{formatCurrency(d.subtotal)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Summary */}
+                                    <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
+                                        <div className="flex justify-between text-gray-500"><span>Subtotal</span><span>{formatCurrency(detailPembelian.subtotal)}</span></div>
+                                        {detailPembelian.diskon > 0 && (
+                                            <div className="flex justify-between text-red-500 font-bold"><span>Diskon</span><span>- {formatCurrency(detailPembelian.diskon)}</span></div>
+                                        )}
+                                        <div className="flex justify-between text-gray-500"><span>Pajak ({detailPembelian.persentasePajak}%)</span><span>{formatCurrency(detailPembelian.nilaiPajak)}</span></div>
+                                        {(detailPembelian.pembulatan ?? 0) !== 0 && (
+                                            <div className="flex justify-between text-gray-400 text-xs italic"><span>Pembulatan</span><span>{formatCurrency(detailPembelian.pembulatan)}</span></div>
+                                        )}
+                                        <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
+                                            <span className="font-bold text-gray-900 uppercase tracking-wider">Grand Total</span>
+                                            <span className="text-2xl font-black text-green-600">{formatCurrency(detailPembelian.finalTotal)}</span>
+                                        </div>
+                                    </div>
+
+                                    {detailPembelian.keterangan && (
+                                        <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl">
+                                            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mb-1">Keterangan</p>
+                                            <p className="text-sm text-amber-900 italic font-medium">{detailPembelian.keterangan}</p>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                                    <button
+                                        onClick={() => executePrint(detailPembelian)}
+                                        disabled={isPrinting}
+                                        className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md flex items-center gap-2 transform active:scale-95 transition-all"
+                                    >
+                                        <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : ''}`} />
+                                        {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
+                                    </button>
+                                    <button onClick={() => setDetailPembelian(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Printer Settings Modal */}
+                    {showPrinterSettings && (
+                        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrinterSettings(false)}>
+                            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+                                <div className="bg-gradient-to-r from-indigo-700 to-violet-800 p-5 text-white">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <PrinterIcon className="h-6 w-6" />
+                                            <div>
+                                                <h3 className="font-bold text-lg">Pengaturan Printer</h3>
+                                                <p className="text-indigo-200 text-xs mt-0.5">Simpan printer default untuk cetak langsung</p>
+                                            </div>
+                                        </div>
+                                        <button onClick={() => setShowPrinterSettings(false)} className="text-indigo-300 hover:text-white transition-colors"><XMarkIcon className="h-5 w-5" /></button>
                                     </div>
                                 </div>
 
-                                <div className="border border-gray-200 rounded-lg p-3 space-y-1.5 text-sm mb-4">
-                                    <div className="flex justify-between text-gray-600"><span>Subtotal</span><span>{formatCurrency(detailPembelian.subtotal)}</span></div>
-                                    <div className="flex justify-between text-red-600"><span>Diskon</span><span>- {formatCurrency(detailPembelian.diskon)}</span></div>
-                                    <div className="flex justify-between text-gray-600"><span>Pajak ({detailPembelian.persentasePajak}%)</span><span>{formatCurrency(detailPembelian.nilaiPajak)}</span></div>
-                                    <div className="flex justify-between text-gray-600"><span>Total Asli</span><span>{formatCurrency(detailPembelian.totalPembelian)}</span></div>
-                                    <div className="flex justify-between text-gray-600 italic"><span>Pembulatan</span><span>{formatCurrency(detailPembelian.pembulatan)}</span></div>
-                                    <hr />
-                                    <div className="flex justify-between font-bold text-lg"><span>Final Total</span><span className="text-green-600">{formatCurrency(detailPembelian.finalTotal)}</span></div>
-                                </div>
-
-                                {detailPembelian.keterangan && (
-                                    <div className="mb-4">
-                                        <h4 className="text-sm font-semibold text-gray-700 mb-1">Keterangan</h4>
-                                        <p className="text-sm text-gray-600 p-2 bg-gray-50 rounded">{detailPembelian.keterangan}</p>
+                                {defaultPrinter ? (
+                                    <div className="mx-5 mt-5 space-y-2">
+                                        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                                                <div>
+                                                    <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Printer Aktif</p>
+                                                    <p className="text-sm font-bold text-emerald-900">{defaultPrinter.type === 'pdf' ? 'PDF / Browser Print' : (defaultPrinter as any).name}</p>
+                                                    <p className="text-[10px] text-emerald-600 mt-0.5 capitalize">{defaultPrinter.type}</p>
+                                                </div>
+                                            </div>
+                                            <button onClick={clearDefaultPrinter} className="text-xs font-bold text-red-500 hover:text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-all border border-red-200">Hapus</button>
+                                        </div>
+                                        {defaultPrinter.type === 'bluetooth' && (
+                                            <button onClick={testBluetoothPrint} disabled={isTestingBluetooth}
+                                                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-all disabled:opacity-50">
+                                                <svg className={`h-4 w-4 ${isTestingBluetooth ? 'animate-spin' : ''}`} fill="currentColor" viewBox="0 0 24 24">
+                                                    <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
+                                                </svg>
+                                                {isTestingBluetooth ? 'Menguji...' : `Test Cetak BLE "${(defaultPrinter as any).name}"`}
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="mx-5 mt-5 p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                                        <p className="text-xs font-bold text-amber-700">⚠️ Belum ada printer default. Pilih di bawah.</p>
                                     </div>
                                 )}
+
+                                <div className="p-5 flex flex-col gap-3">
+                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pilih Printer</p>
+                                    <div className="flex gap-2">
+                                        <button onClick={pickAndSaveBluetooth} disabled={isSavingPrinter}
+                                            className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 transition-all disabled:opacity-50">
+                                            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center">
+                                                <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                                                    <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
+                                                </svg>
+                                            </div>
+                                            <span className="text-[10px] font-bold text-blue-800">Bluetooth BLE</span>
+                                        </button>
+                                        <button onClick={pickAndSaveUSB} disabled={isSavingPrinter}
+                                            className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 transition-all disabled:opacity-50">
+                                            <div className="w-10 h-10 rounded-lg bg-violet-600 flex items-center justify-center">
+                                                <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" />
+                                                </svg>
+                                            </div>
+                                            <span className="text-[10px] font-bold text-violet-800">USB / Serial</span>
+                                        </button>
+                                        <button onClick={() => { saveDefaultPrinter({ type: 'pdf' }); setShowPrinterSettings(false); }}
+                                            className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 transition-all">
+                                            <div className="w-10 h-10 rounded-lg bg-rose-600 flex items-center justify-center">
+                                                <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                                </svg>
+                                            </div>
+                                            <span className="text-[10px] font-bold text-rose-800">PDF</span>
+                                        </button>
+                                    </div>
+
+                                    {authorizedPorts.length > 0 && (
+                                        <div className="mt-1 space-y-2">
+                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Port Serial Terdaftar</p>
+                                            {authorizedPorts.map((port, idx) => {
+                                                const info = port.getInfo();
+                                                return (
+                                                    <div key={idx} className="p-3 border rounded-xl bg-gray-50 flex items-center justify-between group">
+                                                        <span className="text-xs font-bold text-gray-700">Port {idx + 1} {info.usbVendorId ? `(USB ${info.usbVendorId.toString(16).toUpperCase()})` : '(BT/Other)'}</span>
+                                                        <div className="flex gap-1.5">
+                                                            <button onClick={() => testPrintPort(port, idx)} disabled={isTestingPort !== null}
+                                                                className="px-2 py-1 bg-white border border-gray-200 rounded text-[9px] font-bold text-gray-600 hover:bg-gray-100 disabled:opacity-50">
+                                                                {isTestingPort === idx ? 'Testing...' : 'Test'}
+                                                            </button>
+                                                            <button onClick={() => {
+                                                                const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
+                                                                saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: 9600, _idxHint: idx } as any);
+                                                                setSuccess(`Port ${idx + 1} dipilih`);
+                                                            }} className="px-2 py-1 rounded text-[9px] font-bold bg-blue-600 text-white hover:bg-blue-700">Pilih</button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="px-5 pb-5">
+                                    <button onClick={() => setShowPrinterSettings(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium transition-all">Tutup</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* One-time Print Modal */}
+                    {showPrintModal && (
+                        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrintModal(false)}>
+                            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+                                <div className="bg-gradient-to-r from-indigo-600 to-violet-600 p-5 text-white">
+                                    <div className="flex items-center gap-3">
+                                        <PrinterIcon className="h-6 w-6" />
+                                        <div>
+                                            <h3 className="font-bold text-lg">Cetak Struk</h3>
+                                            <p className="text-indigo-100 text-xs">{printTarget?.kodePembelian || ''}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="p-5 flex flex-col gap-3">
+                                    <button onClick={handlePrintThermal} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 transition-all text-left">
+                                        <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+                                            <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" /></svg>
+                                        </div>
+                                        <div><div className="font-bold text-blue-800">Bluetooth Thermal</div><div className="text-xs text-blue-600 mt-0.5">Printer BLE 58mm/80mm</div></div>
+                                    </button>
+                                    <button onClick={handlePrintUSB} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 transition-all text-left">
+                                        <div className="w-11 h-11 rounded-xl bg-violet-600 flex items-center justify-center shrink-0">
+                                            <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" /></svg>
+                                        </div>
+                                        <div><div className="font-bold text-violet-800">USB / Serial</div><div className="text-xs text-violet-600 mt-0.5">Printer via kabel USB</div></div>
+                                    </button>
+                                    <button onClick={handlePrintPDF} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 transition-all text-left">
+                                        <div className="w-11 h-11 rounded-xl bg-rose-600 flex items-center justify-center shrink-0">
+                                            <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+                                        </div>
+                                        <div><div className="font-bold text-rose-800">PDF / Browser</div><div className="text-xs text-rose-600 mt-0.5">Cetak via dialog browser</div></div>
+                                    </button>
+                                    <button onClick={() => setShowPrintModal(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium">Batal</button>
+                                </div>
                             </div>
                         </div>
                     )}
@@ -664,7 +1075,6 @@ export default function beliPage() {
                             )}
                         </div>
                     )}
-                    {/* </div> */}
                 </Layout>
             </ProtectedRoute>
         );
