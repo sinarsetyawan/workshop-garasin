@@ -437,12 +437,14 @@ export const mekanikApi = {
 
 // Transaksi API
 export const transaksiApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
     return apiClient.get(`/transaksi?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/transaksi/${id}`),
@@ -522,12 +524,14 @@ export const transaksiApi = {
 
 // Pembelian API
 export const pembelianApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
     return apiClient.get(`/pembelian?${queryParams.toString()}`);
   },
   create: (data: {
@@ -550,12 +554,14 @@ export const pembelianApi = {
 
 // Penjualan API
 export const penjualanApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
     return apiClient.get(`/penjualan?${queryParams.toString()}`);
   },
   create: (data: {

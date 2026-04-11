@@ -28,6 +28,7 @@ import {
   MapPinIcon,
   PrinterIcon,
 } from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
 
 
 interface Penjualan {
@@ -117,6 +118,8 @@ export default function JualPage() {
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1, perPage: 10, totalPages: 1, totalItems: 0, hasNext: false, hasPrevious: false,
   });
@@ -185,7 +188,14 @@ export default function JualPage() {
     try {
       setIsLoading(true);
       setError('');
-      const res = await penjualanApi.getAll({ page, perPage: 10, search: searchTerm, status: statusFilter });
+      const res = await penjualanApi.getAll({
+        page,
+        perPage: 10,
+        search: searchTerm,
+        status: statusFilter,
+        startDate: startDate,
+        endDate: endDate
+      });
       const resData = (res as any)?.data;
       setPenjualanList(resData?.data ?? []);
       setPagination({
@@ -201,7 +211,7 @@ export default function JualPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchTerm, statusFilter]);
+  }, [searchTerm, statusFilter, startDate, endDate]);
 
   useEffect(() => { loadPenjualan(1); }, [loadPenjualan]);
 
@@ -770,18 +780,29 @@ export default function JualPage() {
             </div>
 
             {/* Filter */}
-            <div className="card grid grid-cols-1 md:grid-cols-3 gap-3 shadow-sm border border-gray-100">
+            <div className="card grid grid-cols-1 md:grid-cols-4 gap-3 shadow-sm border border-gray-100">
               <div className="relative md:col-span-2">
                 <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                 <input type="text" placeholder="Cari nomor faktur atau pelanggan..." className="input-field pl-10 bg-gray-50/50 border-gray-200 focus:bg-white"
                   value={inputSearch} onChange={e => setInputSearch(e.target.value)} />
               </div>
-              <select className="input-field bg-gray-50/50 border-gray-200 focus:bg-white" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-                <option value="">Semua Status</option>
-                <option value="lunas">Lunas</option>
-                <option value="belum_lunas">Belum Lunas</option>
-                <option value="batal">Batal</option>
-              </select>
+              <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
+                <select className="input-field md:w-1/3 bg-gray-50/50 border-gray-200 focus:bg-white" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                  <option value="">Semua Status</option>
+                  <option value="lunas">Lunas</option>
+                  <option value="belum_lunas">Belum Lunas</option>
+                  <option value="batal">Batal</option>
+                </select>
+                <DateRangePicker
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={(start, end) => {
+                    setStartDate(start);
+                    setEndDate(end);
+                  }}
+                  className="flex-1"
+                />
+              </div>
             </div>
 
             <div className="card shadow-sm border border-gray-100">
@@ -1645,6 +1666,10 @@ export default function JualPage() {
                         <div className="flex justify-between text-xs font-medium">
                           <span className="text-gray-500">Pajak ({editingPenjualan.pajakPersen}%)</span>
                           <span className="text-gray-900">{formatCurrency(editingPenjualan.nilaiPajak)}</span>
+                        </div>
+                        <div className="flex justify-between text-xs font-medium">
+                          <span className="text-gray-500">Diskon ({editingPenjualan.diskonPersen}%)</span>
+                          <span className="text-gray-900">{formatCurrency(editingPenjualan.diskon)}</span>
                         </div>
                         <div className="flex justify-between text-xs font-medium">
                           <span className="text-gray-500">Fee Platform</span>

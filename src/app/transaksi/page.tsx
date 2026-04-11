@@ -15,6 +15,7 @@ import {
   ExclamationCircleIcon,
   XMarkIcon,
 } from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -153,6 +154,8 @@ export default function TransaksiPage() {
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1, perPage: 10, totalPages: 1, totalItems: 0, hasNext: false, hasPrevious: false,
   });
@@ -206,7 +209,14 @@ export default function TransaksiPage() {
     try {
       setIsLoading(true);
       setError('');
-      const res = await transaksiApi.getAll({ page, perPage: 10, search: searchTerm, status: statusFilter });
+      const res = await transaksiApi.getAll({
+        page,
+        perPage: 10,
+        search: searchTerm,
+        status: statusFilter,
+        startDate: startDate,
+        endDate: endDate
+      });
       const resData = (res as any)?.data;
       setTransaksiList(resData?.data ?? []);
       setPagination({
@@ -222,7 +232,7 @@ export default function TransaksiPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchTerm, statusFilter]);
+  }, [searchTerm, statusFilter, startDate, endDate]);
 
   useEffect(() => { loadTransaksi(1); }, [loadTransaksi]);
 
@@ -469,18 +479,29 @@ export default function TransaksiPage() {
             } */}
 
             {/* Filter */}
-            <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
               <div className="relative md:col-span-2">
                 <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                 <input type="text" placeholder="Cari kode transaksi atau nama pelanggan..." className="input-field pl-10"
                   value={inputSearch} onChange={e => setInputSearch(e.target.value)} />
               </div>
-              <select className="input-field" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-                <option value="">Semua Status</option>
-                <option value="proses">Proses</option>
-                <option value="selesai">Selesai</option>
-                <option value="batal">Batal</option>
-              </select>
+              <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
+                <select className="input-field md:w-1/3" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                  <option value="">Semua Status</option>
+                  <option value="proses">Proses</option>
+                  <option value="selesai">Selesai</option>
+                  <option value="batal">Batal</option>
+                </select>
+                <DateRangePicker
+                  startDate={startDate}
+                  endDate={endDate}
+                  onChange={(start, end) => {
+                    setStartDate(start);
+                    setEndDate(end);
+                  }}
+                  className="flex-1"
+                />
+              </div>
             </div>
 
             {/* Table */}
