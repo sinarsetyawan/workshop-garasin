@@ -807,46 +807,48 @@ export default function beliPage() {
                     {detailPembelian && (
                         <div className="modal-overlay animate-fade-in" onClick={() => setDetailPembelian(null)}>
                             <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
-                                <div className="p-6 bg-gradient-to-br from-indigo-700 to-violet-800 text-white sticky top-0 z-20">
+                                <div className="p-6 bg-gradient-to-br from-slate-700 to-slate-900 text-white sticky top-0 z-20">
                                     <div className="flex items-center justify-between">
                                         <div>
-                                            <h2 className="text-xl font-bold">Detail Pembelian</h2>
-                                            <p className="text-indigo-200 text-xs font-mono mt-1 uppercase tracking-widest">{detailPembelian.kodePembelian}</p>
+                                            <h2 className="text-xl font-bold">Detail Transaksi</h2>
+                                            <p className="text-slate-300 text-xs font-mono mt-1 uppercase tracking-widest">{detailPembelian.kodePembelian}</p>
                                         </div>
-                                        <button onClick={() => setDetailPembelian(null)} className="text-indigo-300 hover:text-white transition-colors bg-white/10 p-2 rounded-lg">
+                                        <button onClick={() => setDetailPembelian(null)} className="text-slate-400 hover:text-white transition-colors bg-white/10 p-2 rounded-lg">
                                             <XMarkIcon className="h-5 w-5" />
                                         </button>
                                     </div>
                                 </div>
 
-                                <div className="p-6 space-y-5">
+                                <div className="p-6 space-y-6">
                                     {/* Supplier info */}
-                                    <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-5 space-y-2">
-                                        <div className="flex items-start justify-between">
+                                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                             <div>
-                                                <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-[0.2em] mb-1">Supplier</p>
-                                                <p className="text-xl font-black text-indigo-900 uppercase">{detailPembelian.supplierNama}</p>
-                                                <p className="text-sm text-indigo-600 font-medium mt-1">Tanggal: {formatDate(detailPembelian.tanggalPembelian)}</p>
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Pelanggan</p>
+                                                <p className="text-2xl font-black text-slate-800 uppercase leading-none">{detailPembelian.supplierNama}</p>
                                             </div>
-                                            <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border bg-white ${statusPembelianColor[detailPembelian.statusPembelian]}`}>
-                                                {detailPembelian.statusPembelian}
-                                            </span>
+                                            <div className="sm:text-right">
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Status Pembayaran</p>
+                                                <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm bg-white border ${statusPembelianColor[detailPembelian.statusPembelian]}`}>
+                                                    {detailPembelian.statusPembelian}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
 
                                     {/* Item Barang */}
                                     <div>
                                         <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                            <div className="w-8 h-[1px] bg-gray-200"></div> Item Barang
+                                            <div className="w-8 h-[1px] bg-gray-200"></div> Daftar Barang
                                         </h4>
                                         <div className="space-y-2">
                                             {detailPembelian.details?.map(d => (
-                                                <div key={d.id} className="flex justify-between items-center p-3 bg-white border border-gray-100 rounded-xl shadow-sm">
+                                                <div key={d.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm">
                                                     <div>
-                                                        <p className="font-bold text-gray-900 uppercase text-sm">{d.namaBarangSnapshot}</p>
-                                                        <div className="flex gap-1.5 mt-1">
-                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">Qty: {d.jumlah}</span>
-                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">@ {formatCurrency(d.hargaBeli)}</span>
+                                                        <p className="font-bold text-gray-900 uppercase">{d.namaBarangSnapshot}</p>
+                                                        <div className="flex gap-2 mt-1">
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {d.jumlah}</span>
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(d.hargaBeli)}</span>
                                                         </div>
                                                     </div>
                                                     <span className="font-bold text-gray-700">{formatCurrency(d.subtotal)}</span>
@@ -856,25 +858,49 @@ export default function beliPage() {
                                     </div>
 
                                     {/* Summary */}
-                                    <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
-                                        <div className="flex justify-between text-gray-500"><span>Subtotal</span><span>{formatCurrency(detailPembelian.subtotal)}</span></div>
-                                        {detailPembelian.diskon > 0 && (
-                                            <div className="flex justify-between text-red-500 font-bold"><span>Diskon</span><span>- {formatCurrency(detailPembelian.diskon)}</span></div>
-                                        )}
-                                        <div className="flex justify-between text-gray-500"><span>Pajak ({detailPembelian.persentasePajak}%)</span><span>{formatCurrency(detailPembelian.nilaiPajak)}</span></div>
-                                        {(detailPembelian.pembulatan ?? 0) !== 0 && (
-                                            <div className="flex justify-between text-gray-400 text-xs italic"><span>Pembulatan</span><span>{formatCurrency(detailPembelian.pembulatan)}</span></div>
-                                        )}
-                                        <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-                                            <span className="font-bold text-gray-900 uppercase tracking-wider">Grand Total</span>
-                                            <span className="text-2xl font-black text-green-600">{formatCurrency(detailPembelian.finalTotal)}</span>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="border border-gray-200 rounded-2xl p-5 space-y-2 text-sm bg-gray-50/50">
+                                            <div className="flex justify-between text-gray-500 font-medium pb-2 border-b border-gray-100 mb-2">
+                                                <span>Subtotal Barang</span><span className="font-bold text-gray-700">{formatCurrency(detailPembelian.subtotal)}</span>
+                                            </div>
+                                            {detailPembelian.diskon > 0 && (
+                                                <div className="flex justify-between text-red-500 font-bold text-xs uppercase tracking-wide">
+                                                    <span>Diskon</span><span>- {formatCurrency(detailPembelian.diskon)}</span>
+                                                </div>
+                                            )}
+                                            <div className="flex justify-between text-gray-500 font-medium text-xs">
+                                                <span>Pajak ({detailPembelian.persentasePajak}%)</span><span>{formatCurrency(detailPembelian.nilaiPajak)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-gray-500 font-medium text-xs">
+                                                <span>Total Pembelian</span><span>{formatCurrency(detailPembelian.totalPembelian)}</span>
+                                            </div>
+                                            {(detailPembelian.pembulatan ?? 0) !== 0 && (
+                                                <div className="flex justify-between text-gray-400 text-[10px] italic">
+                                                    <span>Pembulatan</span><span>{formatCurrency(detailPembelian.pembulatan)}</span>
+                                                </div>
+                                            )}
+                                            <div className="pt-4 mt-2 border-t border-gray-200 flex justify-between items-center">
+                                                <span className="font-black text-gray-900 uppercase tracking-wider text-xs">Grand Total</span>
+                                                <span className="text-xl font-black text-green-600 leading-none">{formatCurrency(detailPembelian.finalTotal)}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="border border-slate-200 bg-slate-50/50 rounded-2xl p-5 space-y-3 flex flex-col justify-center">
+                                            <div className="flex justify-between items-center text-xs">
+                                                <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Tanggal Beli</span>
+                                                <span className="font-black text-slate-700 uppercase">{formatDate(detailPembelian.tanggalPembelian)}</span>
+                                            </div>
+                                            <div className="flex justify-between items-center text-xs mt-2 pt-2 border-t border-slate-200">
+                                                <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Status</span>
+                                                <span className={`font-black uppercase ${detailPembelian.statusPembelian === 'lunas' ? 'text-green-600' : 'text-gray-500'}`}>{detailPembelian.statusPembelian}</span>
+                                            </div>
                                         </div>
                                     </div>
 
                                     {detailPembelian.keterangan && (
-                                        <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl">
-                                            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mb-1">Keterangan</p>
-                                            <p className="text-sm text-amber-900 italic font-medium">{detailPembelian.keterangan}</p>
+                                        <div className="p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
+                                            <p className="text-[10px] font-bold text-yellow-700 uppercase tracking-widest mb-1">Catatan</p>
+                                            <p className="text-sm text-yellow-900 italic font-medium">{detailPembelian.keterangan}</p>
                                         </div>
                                     )}
                                 </div>
@@ -883,9 +909,9 @@ export default function beliPage() {
                                     <button
                                         onClick={() => executePrint(detailPembelian)}
                                         disabled={isPrinting}
-                                        className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md flex items-center gap-2 transform active:scale-95 transition-all"
+                                        className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md flex items-center gap-2 transform active:scale-95 transition-all group"
                                     >
-                                        <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : ''}`} />
+                                        <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
                                         {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                                     </button>
                                     <button onClick={() => setDetailPembelian(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
