@@ -1510,7 +1510,7 @@ export default function JualPage() {
                     </div>
                     <div>
                       <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-0.5">Pelanggan Transaksi</p>
-                      <p className="font-bold text-indigo-900 text-lg uppercase tracking-wide leading-none">{editingPenjualan.namaPelanggan}</p>
+                      <p className="font-bold text-indigo-900 text-lg uppercase tracking-wide leading-none">{editingPenjualan.pelangganNama}</p>
                     </div>
                   </div>
                 </div>
