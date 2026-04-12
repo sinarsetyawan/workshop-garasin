@@ -1189,68 +1189,72 @@ export default function beliPage() {
                             )}
 
                             {/* Barang */}
-                            <div className="card shadow-sm border border-gray-100">
-                                <div className="flex justify-between items-center mb-4">
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="font-bold text-gray-900">Daftar Barang</h3>
-                                        <span className="bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full text-xs font-bold">
-                                            {formBarang.length} Item
-                                        </span>
+                            <div className="card shadow-sm border border-gray-100 bg-white">
+                                <div className="flex items-center justify-between mb-4">
+                                    <div className="flex items-center gap-3">
+                                        <p className="text-xs font-black text-gray-800 tracking-widest uppercase">Daftar Barang</p>
+                                        <span className="text-[10px] font-bold bg-green-100 text-green-700 px-3 py-1 rounded-full uppercase tracking-wider">{formBarang.length} item</span>
                                     </div>
                                     <button onClick={() => setShowBarangModal(true)}
-                                        className="btn-primary text-sm flex items-center bg-indigo-600 hover:bg-indigo-700 shadow-md transform active:scale-95 transition-all">
-                                        <PlusIcon className="h-4 w-4 mr-1.5" /> Tambah Barang
+                                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-95">
+                                        <PlusIcon className="h-4 w-4" /> Tambah Barang
                                     </button>
                                 </div>
 
                                 {formBarang.length === 0 ? (
-                                    <div className="text-center py-12 bg-gray-50/50 rounded-xl border-2 border-dashed border-gray-100">
-                                        <p className="text-gray-400 text-sm font-medium">Keranjang pembelian masih kosong</p>
+                                    <div className="border-[1.5px] border-dashed border-gray-200 bg-gray-50/50 rounded-xl py-12 flex flex-col items-center">
+                                        <p className="text-sm font-medium text-gray-400">Belum ada barang yang ditambahkan</p>
                                     </div>
                                 ) : (
                                     <div className="space-y-3">
                                         {formBarang.map((b, idx) => (
-                                            <div key={idx} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow">
-                                                <div className="flex-1">
-                                                    <p className="font-bold text-gray-900">{b.namaBarang}</p>
-                                                    <div className="flex items-center gap-2 mt-1">
-                                                        <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                                                            @ {formatCurrency(b.hargaBeli)}
-                                                        </span>
-                                                        {b.satuan && (
-                                                            <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                                                                Satuan: {b.satuan}
-                                                            </span>
-                                                        )}
+                                            <div key={idx} className="flex items-center justify-between p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow group">
+                                                <div className="flex items-start gap-4">
+                                                    <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center shrink-0 border border-green-100">
+                                                        <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                                                        <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaBeli)} {b.satuan ? `/ ${b.satuan}` : '/ pcs'}</p>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center space-x-4">
-                                                    <div className="flex items-center bg-gray-50 rounded-lg p-1 border border-gray-200">
-                                                        <button onClick={() => {
-                                                            const newJml = Math.max(1, b.jumlah - 1);
-                                                            setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newJml } : x));
-                                                        }} className="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-indigo-600 transition-colors">-</button>
+                                                <div className="flex items-center gap-6">
+                                                    <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
+                                                        <button
+                                                            onClick={() => {
+                                                                const newVal = Math.max(1, b.jumlah - 1);
+                                                                setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newVal } : x));
+                                                            }}
+                                                            className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
+                                                        >-</button>
                                                         <input type="number" min="1" value={b.jumlah}
                                                             onChange={e => {
                                                                 const newJml = Math.max(1, parseInt(e.target.value) || 1);
                                                                 setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newJml } : x));
                                                             }}
-                                                            className="w-12 bg-transparent text-center font-bold text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none" />
-                                                        <button onClick={() => {
-                                                            const newJml = b.jumlah + 1;
-                                                            setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newJml } : x));
-                                                        }} className="w-8 h-8 flex items-center justify-center text-gray-500 hover:text-indigo-600 transition-colors">+</button>
+                                                            className="w-10 text-sm font-black text-center text-gray-900 bg-transparent border-none focus:ring-0 p-0" />
+                                                        <button
+                                                            onClick={() => {
+                                                                const newVal = b.jumlah + 1;
+                                                                setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newVal } : x));
+                                                            }}
+                                                            className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
+                                                        >+</button>
                                                     </div>
-                                                    <div className="w-32 text-right">
-                                                        <span className="text-sm font-bold text-indigo-600">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
-                                                    </div>
+                                                    <span className="font-black text-green-600 text-base w-28 text-right">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
                                                     <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
-                                                        className="p-2 text-gray-300 hover:text-red-500 transition-colors">
+                                                        className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100">
                                                         <TrashIcon className="h-5 w-5" />
                                                     </button>
                                                 </div>
                                             </div>
                                         ))}
+                                        {formBarang.length > 0 && (
+                                            <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center px-2">
+                                                <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Subtotal Barang</span>
+                                                <span className="font-black text-green-600 text-lg">{formatCurrency(subtotalBarang)}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -1258,124 +1262,101 @@ export default function beliPage() {
 
                         {/* Right: Summary & Info */}
                         <div className="space-y-4">
-                            {/* Ringkasan */}
-                            <div className="card shadow-lg border-2 border-indigo-50">
-                                <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
-                                    <span className="bg-indigo-100 p-1.5 rounded-lg">
-                                        <svg className="h-5 w-5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                            {/* Ringkasan Biaya */}
+                            <div className="card shadow-sm border border-gray-100 bg-white">
+                                <div className="flex items-center gap-3 mb-5 border-b border-gray-50 pb-4">
+                                    <div className="w-8 h-8 bg-indigo-50 rounded-lg flex items-center justify-center border border-indigo-100">
+                                        <svg className="h-4 w-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 20h16a2 2 0 002-2V6a2 2 0 00-2-2H4a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
-                                    </span>
-                                    Ringkasan Biaya
-                                </h3>
-                                <div className="space-y-4 text-sm">
-                                    <div className="flex justify-between items-center text-gray-600 font-medium pb-2 border-b border-gray-50">
-                                        <span>Total Item</span>
-                                        <span className="text-gray-900 font-bold">{formatCurrency(subtotalBarang)}</span>
+                                    </div>
+                                    <h3 className="font-bold text-gray-900 tracking-wide text-sm">Ringkasan Biaya</h3>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div className="flex justify-between items-center text-sm">
+                                        <span className="text-gray-500 font-medium">Total Barang</span>
+                                        <span className="font-bold text-gray-900">{formatCurrency(editingPembelian ? editingPembelian.subtotal : subtotalBarang)}</span>
                                     </div>
 
-                                    <div>
-                                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Diskon Tambahan (Rp)</label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-xs">IDR</span>
-                                            <input type="number" min="0" value={diskon}
-                                                onChange={e => setDiskon(parseInt(e.target.value) || 0)}
-                                                className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-right font-bold text-gray-900 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all" placeholder="0" />
-                                        </div>
-                                    </div>
-
-                                    <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-[11px] leading-relaxed text-blue-700 font-medium">
-                                        <div className="flex gap-2">
-                                            <svg className="h-4 w-4 shrink-0 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                            </svg>
-                                            <span>
-                                                Pajak dan pembulatan akan dihitung secara otomatis oleh sistem setelah data disimpan.
-                                            </span>
+                                    <div className="pt-2">
+                                        <div>
+                                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">DISKON (RP)</label>
+                                            <div className="relative">
+                                                <input type="number" min="0" value={diskon}
+                                                    onChange={e => setDiskon(parseInt(e.target.value) || 0)}
+                                                    className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 text-center focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all" placeholder="0" />
+                                            </div>
                                         </div>
                                     </div>
 
                                     {editingPembelian && (
-                                        <div className="bg-white border-2 border-indigo-50 rounded-xl p-4 space-y-3 mt-2 shadow-sm animate-fade-in">
-                                            <div className="flex justify-between items-center pb-2 border-b border-gray-100">
-                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Detail Terakhir</span>
-                                                <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${statusPembelianColor[editingPembelian.statusPembelian] ?? 'bg-gray-100 text-gray-600'}`}>
-                                                    {editingPembelian.statusPembelian}
-                                                </span>
+                                        <>
+                                            <div className="flex justify-between text-sm items-center pt-2">
+                                                <span className="text-gray-500 font-medium">Pajak ({editingPembelian.persentasePajak || 0}%)</span>
+                                                <span className="font-bold text-gray-900">{formatCurrency(editingPembelian.nilaiPajak || 0)}</span>
                                             </div>
-                                            <div className="space-y-2">
-                                                <div className="flex justify-between text-xs font-medium">
-                                                    <span className="text-gray-500">Subtotal</span>
-                                                    <span className="text-gray-900">{formatCurrency(editingPembelian.subtotal)}</span>
+                                            {(editingPembelian.pembulatan ?? 0) !== 0 && (
+                                                <div className="flex justify-between text-sm items-center text-gray-500">
+                                                    <span className="font-medium">Pembulatan</span>
+                                                    <span className="font-bold text-gray-900">{formatCurrency(editingPembelian.pembulatan)}</span>
                                                 </div>
-                                                <div className="flex justify-between text-xs font-medium">
-                                                    <span className="text-gray-500">Diskon</span>
-                                                    <span className="text-red-500">- {formatCurrency(editingPembelian.diskon)}</span>
-                                                </div>
-                                                <div className="flex justify-between text-xs font-medium">
-                                                    <span className="text-gray-500">Pajak ({editingPembelian.persentasePajak || 0}%)</span>
-                                                    <span className="text-gray-900">{formatCurrency(editingPembelian.nilaiPajak || 0)}</span>
-                                                </div>
-                                                <div className="flex justify-between text-xs font-medium">
-                                                    <span className="text-gray-500">Total</span>
-                                                    <span className="text-gray-900">{formatCurrency(editingPembelian.totalPembelian)}</span>
-                                                </div>
-                                                <div className="flex justify-between text-xs font-medium italic">
-                                                    <span className="text-gray-500">Pembulatan</span>
-                                                    <span className="text-gray-900">{formatCurrency(editingPembelian.pembulatan || 0)}</span>
-                                                </div>
-                                                <div className="pt-2 border-t border-dashed border-gray-100 flex justify-between items-center">
-                                                    <span className="text-xs font-bold text-indigo-600">Final Total</span>
-                                                    <span className="text-sm font-bold text-indigo-600">{formatCurrency(editingPembelian.finalTotal)}</span>
-                                                </div>
+                                            )}
+                                        </>
+                                    )}
+
+                                    {!editingPembelian && (
+                                        <div className="flex items-start gap-2.5 p-3.5 bg-blue-50/80 border border-blue-100/50 rounded-xl mt-4">
+                                            <div className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                                                <svg className="h-3 w-3 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                                                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                </svg>
+                                            </div>
+                                            <p className="text-[11px] text-blue-700 font-medium leading-relaxed">
+                                                Pajak dan pembulatan dihitung otomatis saat review atau setelah disimpan.
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {editingPembelian && (
+                                        <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
+                                            <div className="flex justify-between items-center">
+                                                <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
+                                                <span className="font-black text-2xl text-blue-600">{formatCurrency(editingPembelian.finalTotal)}</span>
                                             </div>
                                         </div>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Info Pembelian */}
-                            <div className="card space-y-4 shadow-sm">
-                                <h3 className="font-bold text-gray-900 flex items-center gap-2">
-                                    <span className="bg-emerald-100 p-1.5 rounded-lg">
-                                        <svg className="h-5 w-5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            {/* Info & Catatan */}
+                            <div className="card shadow-sm border border-gray-100 bg-white">
+                                <div className="flex items-center gap-3 mb-5 border-b border-gray-50 pb-4">
+                                    <div className="w-8 h-8 bg-emerald-50 rounded-lg flex items-center justify-center border border-emerald-100">
+                                        <svg className="h-4 w-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
-                                    </span>
-                                    Status & Catatan
-                                </h3>
-                                {/* <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Status Pembelian</label>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        {['draft', 'lunas'].map((s) => (
-                                            <button key={s}
-                                                onClick={() => setStatusPembelian(s as any)}
-                                                className={`py-2 px-3 rounded-lg text-xs font-bold capitalize transition-all border ${statusPembelian === s ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-                                                {s}
-                                            </button>
-                                        ))}
                                     </div>
-                                </div> */}
-                                <div>
-                                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5">Keterangan Internal</label>
-                                    <textarea className="input-field resize-none bg-gray-50 border-gray-200 focus:bg-white text-sm" rows={3} placeholder="Catatan tambahan..." value={keterangan} onChange={e => setKeterangan(e.target.value)} />
+                                    <h3 className="font-bold text-gray-900 tracking-wide text-sm">Status & Catatan</h3>
+                                </div>
+
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Keterangan Internal</label>
+                                        <textarea
+                                            className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all resize-none"
+                                            rows={3} placeholder="Tuliskan keterangan..." value={keterangan} onChange={e => setKeterangan(e.target.value)}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
                             <button onClick={handleSubmit} disabled={isSubmitting}
-                                className="w-full py-4 bg-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transform active:scale-95 transition-all text-center flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+                                className="w-full py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-sm tracking-wide shadow-lg shadow-indigo-200 hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-200 transform active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                                 {isSubmitting ? (
-                                    <>
-                                        <div className="loading-spinner h-5 w-5 border-white border-b-transparent"></div>
-                                        <span>Memproses...</span>
-                                    </>
+                                    <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Memproses...</>
                                 ) : (
-                                    <>
-                                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                        </svg>
-                                        <span>{editingPembelian ? 'Simpan Perubahan' : 'Selesaikan Pembelian'}</span>
-                                    </>
+                                    <><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>{editingPembelian ? 'Simpan Perubahan' : 'Selesaikan Pembelian'}</>
                                 )}
                             </button>
                         </div>

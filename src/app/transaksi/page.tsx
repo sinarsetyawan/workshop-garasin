@@ -146,6 +146,7 @@ interface FormLayanan {
 
 interface FormBarang {
   barangId: number;
+  kodeBarang: string;
   namaBarang: string;
   hargaSatuan: number;
   stok: number;
@@ -383,12 +384,12 @@ export default function TransaksiPage() {
     // Restore layanan
     setFormLayanan(item.layanan.map(l => ({
       layananId: l.layananId, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan,
-      mekanikId: l.mekanikId, namaMekanik: l.namaMekanik, keterangan: l.keterangan,
+      mekanikId: l.mekanikId, namaMekanik: l.namaMekanik, keterangan: l.keterangan || '',
     })));
     // Restore barang
     setFormBarang(item.barang.map(b => ({
-      barangId: b.barangId, namaBarang: b.namaBarang, hargaSatuan: b.hargaSatuan,
-      satuan: b.satuan, stok: 99, jumlah: b.jumlah,
+      barangId: b.barangId, kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, hargaSatuan: b.hargaSatuan,
+      satuan: b.satuan || 'pcs', stok: 99, jumlah: b.jumlah,
     })));
     setView('form');
   };
@@ -1619,7 +1620,9 @@ export default function TransaksiPage() {
                             <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                           </div>
                           <div>
+
                             <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                            <p className="text-[11px] font-medium text-gray-500">{b.kodeBarang}</p>
                             <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaSatuan)} / {b.satuan}</p>
                           </div>
                         </div>
@@ -1682,7 +1685,23 @@ export default function TransaksiPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <div className="flex justify-between items-center text-sm">
+                  {/* Status Badges */}
+                  <div className="grid grid-cols-2 gap-3 pb-4 border-b border-gray-100">
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Status Servis</p>
+                      <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border shadow-sm bg-white ${statusServisColor[editingTransaksi?.statusServis || statusServis] || 'border-gray-200 text-gray-600'}`}>
+                        {editingTransaksi?.statusServis || statusServis}
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Status Bayar</p>
+                      <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border shadow-sm bg-white ${statusPembayaranColor[editingTransaksi?.statusPembayaran || statusPembayaran] || 'border-gray-200 text-gray-600'}`}>
+                        {editingTransaksi?.statusPembayaran || statusPembayaran}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center text-sm pt-1">
                     <span className="text-gray-500 font-medium">Subtotal Layanan</span>
                     <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi ? editingTransaksi.subtotalLayanan : subtotalLayanan)}</span>
                   </div>
@@ -1725,16 +1744,26 @@ export default function TransaksiPage() {
                         <span className="text-gray-500 font-medium">Fee Platform</span>
                         <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.feePlatform)}</span>
                       </div>
+                      <div className="flex justify-between text-sm items-center ">
+                        <span className="text-gray-500 font-medium">Diskon ({editingTransaksi.diskonPersen}%)</span>
+                        <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.diskon)}</span>
+                      </div>
                       <div className="flex justify-between text-sm items-center">
                         <span className="text-gray-500 font-medium">Pajak ({editingTransaksi.pajakPersen}%)</span>
                         <span className="font-bold text-gray-900">{formatCurrency((editingTransaksi as any).nilaiPajak)}</span>
                       </div>
+                      <div className="flex justify-between text-sm items-center">
+                        <span className="text-gray-500 font-medium">Total Biaya</span>
+                        <span className="font-bold text-gray-900">{formatCurrency((editingTransaksi as any).totalBiaya)}</span>
+                      </div>
+
                       {(editingTransaksi.pembulatan ?? 0) !== 0 && (
                         <div className="flex justify-between text-sm items-center text-gray-500">
                           <span className="font-medium">Pembulatan</span>
                           <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.pembulatan)}</span>
                         </div>
                       )}
+
                     </>
                   )}
 
@@ -2047,7 +2076,7 @@ export default function TransaksiPage() {
                                 if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
                                 setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
                               } else {
-                                setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
+                                setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, kodeBarang: b.kodeBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
                               }
                               setError('');
                             }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
