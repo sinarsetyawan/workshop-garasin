@@ -62,7 +62,8 @@ interface PembelianDetailItem {
 
 interface Supplier {
     id: number;
-    nama: string;
+    namaSupplier: string;
+    namaKontak: string;
     noHp?: string;
     alamat?: string;
     email?: string;
@@ -159,6 +160,7 @@ export default function beliPage() {
     const [supplierSearch, setSupplierSearch] = useState('');
     const [barangSearch, setBarangSearch] = useState('');
     const [supplierLoading, setSupplierLoading] = useState(false);
+    const [barangLoading, setBarangLoading] = useState(false);
 
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
@@ -254,6 +256,25 @@ export default function beliPage() {
         const t = setTimeout(() => loadSupplier(supplierSearch), 500);
         return () => clearTimeout(t);
     }, [supplierSearch]);
+
+    const loadBarang = async (search = '') => {
+        try {
+            setBarangLoading(true);
+            const res = await barangApi.getAll({ search, status: '1', perPage: 20 });
+            if ((res as any)?.status) {
+                setBarangMaster((res as any).data?.data ?? []);
+            }
+        } catch (err) {
+            console.error('Failed to load barang', err);
+        } finally {
+            setBarangLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        const t = setTimeout(() => loadBarang(barangSearch), 500);
+        return () => clearTimeout(t);
+    }, [barangSearch]);
 
     // ─── Form helpers ──────────────────────────────────────────────────────────
 
@@ -1109,7 +1130,7 @@ export default function beliPage() {
 
     // ─── Render: Form View ─────────────────────────────────────────────────────
 
-    const filteredBarang = barangMaster.filter(b => b.namaBarang.toLowerCase().includes(barangSearch.toLowerCase()));
+    const filteredBarang = barangMaster;
     const filteredSupplier = supplierList;
 
     return (
@@ -1146,8 +1167,11 @@ export default function beliPage() {
                                         <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 relative group transition-all hover:bg-blue-100/50">
                                             <div className="flex justify-between items-start">
                                                 <div>
-                                                    <p className="font-bold text-blue-900 text-lg">{selectedSupplier.nama}</p>
+                                                    <p className="font-bold text-blue-900 text-lg">{selectedSupplier.namaSupplier}</p>
                                                     <div className="flex items-center gap-2 mt-1">
+                                                        <span className="text-sm text-blue-700 bg-blue-200/50 px-2 py-0.5 rounded text-xs font-medium">
+                                                            Nama : {selectedSupplier.namaKontak}
+                                                        </span>
                                                         <span className="text-sm text-blue-700 bg-blue-200/50 px-2 py-0.5 rounded text-xs font-medium">
                                                             Kontak: {selectedSupplier.noHp}
                                                         </span>
@@ -1367,51 +1391,61 @@ export default function beliPage() {
 
                 {/* Supplier Modal */}
                 {showSupplierModal && (
-                    <div className="modal-overlay animate-fade-in" onClick={() => setShowSupplierModal(false)}>
-                        <div className="modal-content max-w-lg rounded-2xl shadow-2xl p-0 overflow-hidden" onClick={e => e.stopPropagation()}>
-                            <div className="p-6 bg-gradient-to-br from-indigo-500 to-blue-600 text-white">
-                                <h2 className="text-xl font-bold mb-1">Pilih Supplier</h2>
-                                <p className="text-white/80 text-xs">Cari dan pilih supplier penyedia barang</p>
-                                <div className="relative mt-4">
-                                    <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                                    <input type="text" placeholder="Masukkan nama supplier..." className="w-full pl-10 pr-4 py-3 bg-white text-gray-900 border-none rounded-xl text-sm focus:ring-2 focus:ring-white/50"
+                    <div className="modal-overlay animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowSupplierModal(false)}>
+                        <div className="modal-content w-full max-w-lg rounded-[28px] shadow-2xl p-0 overflow-hidden bg-white mx-4" onClick={e => e.stopPropagation()}>
+                            {/* Header Section (Solid Blue) */}
+                            <div className="pt-8 pb-10 px-8 bg-[#3b60f5] text-white">
+                                <div className="flex justify-between items-start mb-2">
+                                    <h2 className="text-2xl font-bold">Pilih Supplier</h2>
+                                </div>
+                                <p className="text-blue-100 text-sm mb-6">Cari dan pilih supplier penyedia barang</p>
+                                <div className="relative">
+                                    <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-gray-400" />
+                                    <input type="text" placeholder="Masukkan nama supplier..." className="w-full pl-12 pr-4 py-4 bg-white text-gray-700 border-none rounded-2xl text-base shadow-sm focus:ring-4 focus:ring-blue-400/30 transition-all font-medium"
                                         value={supplierSearch} onChange={e => setSupplierSearch(e.target.value)} />
                                 </div>
                             </div>
-                            <div className="p-4 max-h-[400px] overflow-y-auto bg-gray-50/50">
+
+                            {/* List Section */}
+                            <div className="p-4 max-h-[400px] overflow-y-auto bg-white pt-2">
                                 {supplierLoading ? (
                                     <div className="flex flex-col items-center justify-center py-12">
-                                        <div className="loading-spinner h-8 w-8 text-indigo-500 mb-2"></div>
-                                        <p className="text-gray-500 text-xs font-medium">Mencari supplier...</p>
+                                        <div className="w-10 h-10 border-4 border-blue-100 border-t-[#3b60f5] rounded-full animate-spin mb-3" />
+                                        <p className="text-gray-500 text-sm font-medium">Mencari supplier...</p>
                                     </div>
                                 ) : (
-                                    <div className="grid grid-cols-1 gap-2">
+                                    <div className="space-y-3 mt-2">
                                         {filteredSupplier.map(s => (
                                             <div key={s.id} onClick={() => { setSelectedSupplier(s); setShowSupplierModal(false); }}
-                                                className="group p-4 bg-white border border-gray-100 rounded-xl hover:border-indigo-200 hover:shadow-md transition-all cursor-pointer">
-                                                <div className="flex justify-between items-center">
-                                                    <div>
-                                                        <p className="font-bold text-gray-900 group-hover:text-indigo-600 transition-colors uppercase">{s.nama}</p>
-                                                        <div className="flex gap-2 mt-1">
-                                                            <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded font-bold uppercase">{s.noHp}</span>
-                                                            <span className="text-[10px] bg-blue-50 text-blue-500 px-2 py-0.5 rounded font-bold uppercase truncate max-w-[150px]">{s.alamat || 'No Address'}</span>
-                                                        </div>
+                                                className="group p-5 bg-white border border-gray-100 rounded-2xl hover:border-[#3b60f5] hover:shadow-lg hover:shadow-blue-50 transition-all cursor-pointer">
+                                                <div className="flex justify-between items-center mb-3">
+                                                    <p className="font-bold text-gray-900 text-base uppercase group-hover:text-[#3b60f5] transition-colors">{s.namaSupplier}</p>
+
+                                                    <div className="bg-gray-50 p-2 rounded-xl opacity-0 group-hover:opacity-100 transition-all group-hover:bg-blue-50 group-hover:text-[#3b60f5]">
+                                                        <PlusIcon className="h-5 w-5" />
                                                     </div>
-                                                    <div className="bg-gray-50 p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
-                                                        <PlusIcon className="h-4 w-4 text-indigo-500" />
-                                                    </div>
+                                                </div>
+                                                {/* <p className="font-normal text-gray-700">Nama : {s.namaKontak}</p> */}
+                                                <div className="flex flex-wrap gap-2">
+                                                    <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg font-bold tracking-wide">
+                                                        {s.namaKontak || '-'}
+                                                    </span>
+                                                    <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg font-bold tracking-wide">
+                                                        {s.noHp || '-'}
+                                                    </span>
+                                                    <span className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-bold tracking-wide truncate max-w-[200px]">
+                                                        {s.alamat ? s.alamat.toUpperCase() : 'NO ADDRESS'}
+                                                    </span>
                                                 </div>
                                             </div>
                                         ))}
                                         {filteredSupplier.length === 0 && (
                                             <div className="text-center py-12">
-                                                <div className="bg-gray-100 h-12 w-12 rounded-full flex items-center justify-center mx-auto mb-3">
-                                                    <svg className="h-6 w-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                                    </svg>
+                                                <div className="bg-gray-50 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                    <MagnifyingGlassIcon className="h-8 w-8 text-gray-300" />
                                                 </div>
-                                                <p className="text-gray-500 text-sm font-bold">Supplier tidak ditemukan</p>
-                                                <p className="text-gray-400 text-xs mt-1">Pastikan nama supplier yang anda cari sudah benar</p>
+                                                <p className="text-gray-600 text-base font-bold">Supplier tidak ditemukan</p>
+                                                <p className="text-gray-400 text-sm mt-1">Coba gunakan kata kunci pencarian yang lain.</p>
                                             </div>
                                         )}
                                     </div>
@@ -1441,59 +1475,70 @@ export default function beliPage() {
                                         value={barangSearch} onChange={e => setBarangSearch(e.target.value)} />
                                 </div>
                             </div>
-                            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[500px] overflow-y-auto bg-gray-50/50">
-                                {filteredBarang.map(b => {
-                                    const existing = formBarang.find(fb => fb.barangId === b.id);
-                                    return (
-                                        <div key={b.id} className={`group p-4 bg-white border rounded-xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
-                                            {existing && (
-                                                <div className="absolute top-2 right-2 flex gap-1">
-                                                    <span className="bg-emerald-500 text-white p-1 rounded-lg">
-                                                        <CheckCircleIcon className="h-4 w-4" />
-                                                    </span>
-                                                </div>
-                                            )}
-                                            <div className="mb-3">
-                                                <p className="font-bold text-gray-900 group-hover:text-emerald-600 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
-                                                <div className="flex flex-wrap gap-2 mt-2">
-                                                    <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded font-bold uppercase">Stok: {b.stok} {b.satuanNama}</span>
-                                                    <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">Beli: {formatCurrency(b.hargaBeli)}</span>
-                                                </div>
-                                            </div>
-                                            <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
-                                                <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
-                                                    <input type="number" min="1" defaultValue="1" id={`jml-${b.id}`}
-                                                        className="w-16 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-xs" />
-                                                </div>
-                                                <button onClick={() => {
-                                                    const el = document.getElementById(`jml-${b.id}`) as HTMLInputElement;
-                                                    const jumlah = parseInt(el?.value) || 1;
-                                                    if (existing) {
-                                                        setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + jumlah } : x));
-                                                    } else {
-                                                        setFormBarang(prev => [...prev, {
-                                                            barangId: b.id, namaBarang: b.namaBarang,
-                                                            hargaBeli: b.hargaBeli, stok: b.stok, satuan: b.satuanNama, jumlah,
-                                                        }]);
-                                                    }
-                                                    setError('');
-                                                }} className={`text-xs px-4 py-2 font-bold rounded-lg transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
-                                                    {existing ? 'Tambah Lagi' : 'Pilih Barang'}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                                {filteredBarang.length === 0 && (
-                                    <div className="col-span-full text-center py-16">
-                                        <div className="bg-gray-100 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                                            <svg className="h-8 w-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                                            </svg>
-                                        </div>
-                                        <p className="text-gray-600 font-bold">Katalog Barang Kosong</p>
-                                        <p className="text-gray-400 text-xs mt-1">Coba gunakan kata kunci pencarian lain</p>
+                            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[500px] overflow-y-auto bg-gray-50/50 min-h-[300px]">
+                                {barangLoading ? (
+                                    <div className="col-span-full flex flex-col items-center justify-center py-20">
+                                        <div className="w-10 h-10 border-4 border-emerald-100 border-t-emerald-500 rounded-full animate-spin mb-3"></div>
+                                        <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari barang...</p>
                                     </div>
+                                ) : (
+                                    <>
+                                        {filteredBarang.map(b => {
+                                            const existing = formBarang.find(fb => fb.barangId === b.id);
+                                            return (
+                                                <div key={b.id} className={`group p-4 bg-white border rounded-xl shadow-sm transition-all flex flex-col relative ${existing ? 'border-emerald-500 ring-1 ring-emerald-500 ring-offset-2' : 'border-gray-100 hover:border-emerald-200'}`}>
+                                                    {existing && (
+                                                        <div className="absolute top-2 right-2 flex gap-1">
+                                                            <span className="bg-emerald-500 text-white p-1 rounded-lg">
+                                                                <CheckCircleIcon className="h-4 w-4" />
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    <div className="mb-3">
+                                                        <p className="font-bold text-gray-900 group-hover:text-emerald-600 transition-colors uppercase leading-tight line-clamp-2">{b.namaBarang}</p>
+                                                        <p className="text-[11px] font-medium text-gray-500 mt-1">{b.kodeBarang}</p>
+                                                        <div className="flex flex-wrap gap-2 mt-2">
+                                                            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-1 rounded font-bold uppercase">Stok: {b.stok} {b.satuanNama}</span>
+                                                            <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-1 rounded font-bold">Beli: {formatCurrency(b.hargaBeli)}</span>
+                                                        </div>
+                                                    </div>
+                                                    <div className="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between gap-2">
+                                                        <div className="flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
+                                                            <input type="number" min="1" defaultValue="1" id={`jml-${b.id}`}
+                                                                className="w-16 bg-transparent text-center font-bold text-gray-900 focus:outline-none text-xs" />
+                                                        </div>
+                                                        <button onClick={() => {
+                                                            const el = document.getElementById(`jml-${b.id}`) as HTMLInputElement;
+                                                            const jumlah = parseInt(el?.value) || 1;
+                                                            if (existing) {
+                                                                setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + jumlah } : x));
+                                                            } else {
+                                                                setFormBarang(prev => [...prev, {
+                                                                    barangId: b.id, namaBarang: b.namaBarang,
+                                                                    kodeBarang: b.kodeBarang,
+                                                                    hargaBeli: b.hargaBeli, stok: b.stok, satuan: b.satuanNama, jumlah,
+                                                                }]);
+                                                            }
+                                                            setError('');
+                                                        }} className={`text-xs px-4 py-2 font-bold rounded-lg transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
+                                                            {existing ? 'Tambah Lagi' : 'Pilih Barang'}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                        {filteredBarang.length === 0 && (
+                                            <div className="col-span-full text-center py-16">
+                                                <div className="bg-gray-100 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                    <svg className="h-8 w-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                                    </svg>
+                                                </div>
+                                                <p className="text-gray-500 text-sm font-bold uppercase tracking-wider">Barang tidak ditemukan</p>
+                                                <p className="text-gray-400 text-xs mt-1">Gunakan kata kunci pencarian yang lebih umum.</p>
+                                            </div>
+                                        )}
+                                    </>
                                 )}
                             </div>
                         </div>
