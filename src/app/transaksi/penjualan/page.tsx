@@ -1644,8 +1644,16 @@ export default function JualPage() {
                         <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.feePlatform)}</span>
                       </div>
                       <div className="flex justify-between text-sm items-center">
+                        <span className="text-gray-500 font-medium">Diskon ({editingPenjualan.diskonPersen}%)</span>
+                        <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.diskon)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm items-center">
                         <span className="text-gray-500 font-medium">Pajak ({editingPenjualan.pajakPersen}%)</span>
                         <span className="font-bold text-gray-900">{formatCurrency((editingPenjualan as any).nilaiPajak)}</span>
+                      </div>
+                      <div className="flex justify-between text-sm items-center">
+                        <span className="text-gray-500 font-medium">Total Penjualan</span>
+                        <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.totalPenjualan)}</span>
                       </div>
                       {(editingPenjualan.pembulatan ?? 0) !== 0 && (
                         <div className="flex justify-between text-sm items-center text-gray-500">
