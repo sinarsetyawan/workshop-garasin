@@ -106,6 +106,7 @@ interface PaginationInfo {
 interface FormBarang {
     barangId: number;
     namaBarang: string;
+    kodeBarang: string;
     hargaBeli: number;
     stok: number;
     satuan: string;
@@ -1215,6 +1216,7 @@ export default function beliPage() {
                                                     </div>
                                                     <div>
                                                         <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                                                        <p className="text-[11px] font-medium text-gray-500">{b.kodeBarang}</p>
                                                         <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaBeli)} {b.satuan ? `/ ${b.satuan}` : '/ pcs'}</p>
                                                     </div>
                                                 </div>

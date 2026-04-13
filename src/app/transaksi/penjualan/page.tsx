@@ -748,6 +748,8 @@ export default function JualPage() {
     batal: 'bg-red-100 text-red-700',
   };
 
+
+
   // ─── Render ────────────────────────────────────────────────────────────────
 
   if (view === 'list') {
@@ -1542,6 +1544,7 @@ export default function JualPage() {
                           </div>
                           <div>
                             <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                            <p className="text-[11px] font-medium text-gray-500">{b.kodeBarang}</p>
                             <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaJual)} / {b.satuan}</p>
                           </div>
                         </div>
@@ -1604,6 +1607,18 @@ export default function JualPage() {
                 </div>
 
                 <div className="space-y-4">
+
+                  {/* Status Badges */}
+                  <div className="grid grid-cols-2 gap-3 pb-4 border-b border-gray-100">
+                    <div>
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Status Penjualan</p>
+                      <span className={`inline-block px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border shadow-sm bg-white ${statusPembayaranColor[editingPenjualan?.statusPembayaran || statusPembayaran] || 'border-gray-200 text-gray-600'}`}>
+                        {editingPenjualan?.statusPembayaran || statusPembayaran}
+                      </span>
+                    </div>
+
+                  </div>
+
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-500 font-medium">Total Barang</span>
                     <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan ? editingPenjualan.subtotalPenjualan : subtotalBarang)}</span>
