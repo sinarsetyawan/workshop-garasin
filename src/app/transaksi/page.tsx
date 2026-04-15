@@ -1147,28 +1147,34 @@ export default function TransaksiPage() {
                   </div>
                 </div>
 
-                <div className="p-6 space-y-5">
+                <div className="p-6 space-y-6">
                   {/* Pelanggan & Kendaraan */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Pelanggan</p>
-                        <p className="text-xl font-black text-slate-800 uppercase">{detailTransaksi.namaPelanggan}</p>
-                        <p className="text-sm text-slate-500 font-medium mt-1">{detailTransaksi.merkKendaraan} {detailTransaksi.tipeKendaraan} · <span className="font-mono uppercase">{detailTransaksi.nomorPolisi}</span></p>
+                        <p className="text-2xl font-black text-slate-800 uppercase leading-none">{detailTransaksi.namaPelanggan}</p>
+                        <p className="text-sm text-slate-500 font-medium mt-2">{detailTransaksi.merkKendaraan} {detailTransaksi.tipeKendaraan} · <span className="font-mono uppercase">{detailTransaksi.nomorPolisi}</span></p>
                       </div>
-                      <div className="flex flex-col gap-1.5 sm:items-end">
-                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border bg-white ${statusServisColor[detailTransaksi.statusServis]}`}>
-                          Servis: {detailTransaksi.statusServis}
-                        </span>
-                        <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border bg-white ${statusPembayaranColor[detailTransaksi.statusPembayaran]}`}>
-                          Bayar: {detailTransaksi.statusPembayaran}
-                        </span>
+                      <div className="flex flex-col gap-2 sm:text-right">
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Status Servis</p>
+                          <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm bg-white border ${statusServisColor[detailTransaksi.statusServis]}`}>
+                            {detailTransaksi.statusServis}
+                          </span>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-1">Status Pembayaran</p>
+                          <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm bg-white border ${statusPembayaranColor[detailTransaksi.statusPembayaran]}`}>
+                            {detailTransaksi.statusPembayaran}
+                          </span>
+                        </div>
                       </div>
                     </div>
                     {detailTransaksi.keluhan && (
-                      <div className="pt-3 border-t border-slate-200/60">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Keluhan</p>
-                        <p className="text-sm text-slate-600">{detailTransaksi.keluhan}</p>
+                      <div className="flex flex-col gap-1 pt-3 border-t border-slate-200/60">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Keluhan</p>
+                        <p className="text-xs text-slate-600 font-medium italic">"{detailTransaksi.keluhan}"</p>
                       </div>
                     )}
                   </div>
@@ -1181,10 +1187,12 @@ export default function TransaksiPage() {
                       </h4>
                       <div className="space-y-2">
                         {detailTransaksi.layanan.map(l => (
-                          <div key={'l-' + l.id} className="flex justify-between items-center p-3 bg-white border border-gray-100 rounded-xl shadow-sm">
+                          <div key={'l-' + l.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm">
                             <div>
-                              <p className="font-bold text-gray-900 uppercase text-sm">{l.namaLayanan}</p>
-                              <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">{l.namaMekanik}</span>
+                              <p className="font-bold text-gray-900 uppercase">{l.namaLayanan}</p>
+                              <div className="flex gap-2 mt-1">
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Mekanik: {l.namaMekanik}</span>
+                              </div>
                             </div>
                             <span className="font-bold text-gray-700">{formatCurrency(l.hargaLayanan)}</span>
                           </div>
@@ -1201,12 +1209,13 @@ export default function TransaksiPage() {
                       </h4>
                       <div className="space-y-2">
                         {detailTransaksi.barang.map(b => (
-                          <div key={'b-' + b.id} className="flex justify-between items-center p-3 bg-white border border-gray-100 rounded-xl shadow-sm">
+                          <div key={'b-' + b.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm">
                             <div>
-                              <p className="font-bold text-gray-900 uppercase text-sm">{b.namaBarang}</p>
-                              <div className="flex gap-1.5 mt-1">
-                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">Qty: {b.jumlah} {b.satuan}</span>
-                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded">@ {formatCurrency(b.hargaSatuan)}</span>
+                              <p className="font-bold text-gray-900 uppercase">{b.namaBarang}</p>
+                              <div className="flex gap-2 mt-1">
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">{b.kodeBarang}</span>
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {b.jumlah} {b.satuan}</span>
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(b.hargaSatuan)}</span>
                               </div>
                             </div>
                             <span className="font-bold text-gray-700">{formatCurrency(b.subtotal)}</span>
@@ -1216,46 +1225,66 @@ export default function TransaksiPage() {
                     </div>
                   )}
 
-                  {/* Summary */}
-                  <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
-                    <div className="flex justify-between text-gray-500"><span>Subtotal Layanan</span><span>{formatCurrency(detailTransaksi.subtotalLayanan)}</span></div>
-                    <div className="flex justify-between text-gray-500"><span>Subtotal Barang</span><span>{formatCurrency(detailTransaksi.subtotalBarang)}</span></div>
-                    {detailTransaksi.diskon > 0 && (
-                      <div className="flex justify-between text-red-500 font-bold">
+                  {/* Summary Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="border border-gray-200 rounded-2xl p-5 space-y-2 text-sm bg-gray-50/50">
+                      <div className="flex justify-between text-gray-500 font-medium pb-2 border-b border-gray-100 mb-2">
+                        <span>Sub Layanan + Barang</span><span className="font-bold text-gray-700">{formatCurrency((detailTransaksi.subtotalLayanan || 0) + (detailTransaksi.subtotalBarang || 0))}</span>
+                      </div>
+                      <div className="flex justify-between text-red-500 font-bold text-xs uppercase tracking-wide">
                         <span>Diskon ({detailTransaksi.diskonPersen ?? 0}%)</span><span>- {formatCurrency(detailTransaksi.diskon)}</span>
                       </div>
-                    )}
-                    <div className="flex justify-between text-gray-500"><span>Fee Platform</span><span>{formatCurrency(detailTransaksi.feePlatform)}</span></div>
-                    <div className="flex justify-between text-gray-500"><span>Pajak ({detailTransaksi.pajakPersen}%)</span><span>{formatCurrency(detailTransaksi.nilaiPajak)}</span></div>
-                    {(detailTransaksi.pembulatan ?? 0) !== 0 && (
-                      <div className="flex justify-between text-gray-400 text-xs italic"><span>Pembulatan</span><span>{formatCurrency(detailTransaksi.pembulatan)}</span></div>
-                    )}
-                    <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-                      <span className="font-bold text-gray-900 uppercase tracking-wider">Grand Total</span>
-                      <span className="text-2xl font-black text-green-600">{formatCurrency(detailTransaksi.finalTotalBiaya || detailTransaksi.totalBiaya)}</span>
+                      <div className="flex justify-between text-gray-500 font-medium text-xs">
+                        <span>Pajak ({detailTransaksi.pajakPersen}%)</span><span>{formatCurrency(detailTransaksi.nilaiPajak)}</span>
+                      </div>
+                      <div className="flex justify-between text-gray-500 font-medium text-xs">
+                        <span>Fee Platform</span><span>{formatCurrency(detailTransaksi.feePlatform)}</span>
+                      </div>
+                      <div className="flex justify-between text-gray-500 font-medium text-xs">
+                        <span>Total Biaya</span><span>{formatCurrency(detailTransaksi.totalBiaya)}</span>
+                      </div>
+                      {(detailTransaksi.pembulatan ?? 0) !== 0 && (
+                        <div className="flex justify-between text-gray-400 text-[10px] italic">
+                          <span>Pembulatan</span><span>{formatCurrency(detailTransaksi.pembulatan || 0)}</span>
+                        </div>
+                      )}
+                      <div className="pt-4 mt-2 border-t border-gray-200 flex justify-between items-center">
+                        <span className="font-black text-gray-900 uppercase tracking-wider text-xs">Grand Total</span>
+                        <span className="text-xl font-black text-green-600 leading-none">{formatCurrency(detailTransaksi.finalTotalBiaya || detailTransaksi.totalBiaya)}</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between text-gray-500 pt-2 border-t border-gray-100">
-                      <span>Metode Bayar</span><span className="font-bold uppercase">{detailTransaksi.metodeBayar}</span>
+
+                    <div className="border border-slate-200 bg-slate-50/50 rounded-2xl p-5 space-y-3 flex flex-col justify-center">
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Metode Bayar</span>
+                        <span className="font-black text-slate-700 uppercase">{detailTransaksi.metodeBayar}</span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs mt-2">
+                        <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Nominal Masuk</span>
+                        <span className="font-black text-slate-700">{formatCurrency(detailTransaksi.nominalDiterima)}</span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs mt-2 pt-2 border-t border-slate-200">
+                        <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Kembalian</span>
+                        <span className="font-black text-green-600">{formatCurrency(detailTransaksi.kembalian)}</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between text-gray-500"><span>Nominal Diterima</span><span>{formatCurrency(detailTransaksi.nominalDiterima)}</span></div>
-                    <div className="flex justify-between text-gray-500"><span>Kembalian</span><span>{formatCurrency(detailTransaksi.kembalian)}</span></div>
                   </div>
 
                   {detailTransaksi.keterangan && (
-                    <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl">
-                      <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mb-1">Catatan</p>
-                      <p className="text-sm text-amber-900 italic font-medium">{detailTransaksi.keterangan}</p>
+                    <div className="p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
+                      <p className="text-[10px] font-bold text-yellow-700 uppercase tracking-widest mb-1">Catatan</p>
+                      <p className="text-sm text-yellow-900 italic font-medium">{detailTransaksi.keterangan}</p>
                     </div>
                   )}
                 </div>
 
-                <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3 rounded-b-2xl">
                   <button
                     onClick={() => executePrint(detailTransaksi)}
                     disabled={isPrinting}
-                    className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md flex items-center gap-2 transform active:scale-95 transition-all"
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md transform active:scale-95 transition-all flex items-center gap-2 group"
                   >
-                    <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : ''}`} />
+                    <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
                     {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                   </button>
                   <button onClick={() => setDetailTransaksi(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
