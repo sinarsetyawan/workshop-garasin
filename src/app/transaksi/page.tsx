@@ -60,6 +60,7 @@ interface Transaksi {
   statusServis: string;
   statusPembayaran: string;
   keterangan: string;
+  createdAt: string;
   layanan: TransaksiLayananItem[];
   barang: TransaksiBarangItem[];
 }
@@ -822,7 +823,7 @@ export default function TransaksiPage() {
                           <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                             <td className="table-cell">
                               <div className="font-mono text-sm font-bold text-gray-900 uppercase">{item.kodeTransaksi}</div>
-                              <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.tanggalServis)}</div>
+                              <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.createdAt)}</div>
                             </td>
                             <td className="table-cell">
                               <div className="text-sm font-bold text-gray-800">{item.namaPelanggan}</div>

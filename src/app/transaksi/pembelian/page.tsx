@@ -681,7 +681,7 @@ export default function beliPage() {
                                                     <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                                                         <td className="table-cell">
                                                             <div className="font-mono text-sm font-bold text-gray-900 uppercase">{item.kodePembelian}</div>
-                                                            <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.tanggalPembelian)}</div>
+                                                            <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.createdAt)}</div>
                                                         </td>
                                                         <td className="table-cell">
                                                             <div className="text-sm font-bold text-gray-800">{item.supplierNama}</div>
