@@ -53,11 +53,13 @@ interface Pembelian {
 interface PembelianDetailItem {
     id: number;
     barangId: number;
+    kodeBarang: string;
     namaBarangSnapshot: string;
     hargaBeli: number;
     jumlah: number;
     subtotal: number;
     hargaBarangSnapshot: number;
+    satuan: string;
 }
 
 interface Supplier {
@@ -304,6 +306,7 @@ export default function beliPage() {
         // Restore barang
         setFormBarang(item.details.map(d => ({
             barangId: d.barangId,
+            kodeBarang: d.kodeBarang,
             namaBarang: d.namaBarangSnapshot,
             hargaBeli: d.hargaBeli,
             satuan: '',
@@ -746,79 +749,137 @@ export default function beliPage() {
                         </div>
                     )}
 
-                    {/* Review Modal */}
+                    {/* Review Modal - Modernized Design */}
                     {reviewPembelian && (
-                        <div className="modal-overlay">
-                            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto">
-                                <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
-                                    <div className="flex items-center justify-between">
+                        <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewPembelian(null)}>
+                            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+
+                                {/* Header: Gradient + Code + Status */}
+                                <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
+                                    <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
+                                    <div className="relative flex items-center justify-between">
                                         <div>
-                                            <h2 className="text-xl font-bold text-gray-900">Pembelian Berhasil Dibuat</h2>
-                                            <p className="text-sm text-gray-500 font-mono mt-0.5">{reviewPembelian.kodePembelian}</p>
+                                            <h2 className="text-2xl font-black tracking-tight mb-1">Review Pembelian</h2>
+                                            <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewPembelian.kodePembelian}</p>
                                         </div>
-                                        <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusPembelianColor[reviewPembelian.statusPembelian]}`}>
-                                            {reviewPembelian.statusPembelian}
-                                        </span>
+                                        <div className="flex flex-col items-end gap-2">
+                                            <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
+                                                {reviewStatus.toUpperCase()}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
 
-                                <div className="bg-blue-50 rounded-lg p-3 mb-4">
-                                    <p className="font-semibold text-blue-900">{reviewPembelian.supplierNama}</p>
-                                    <p className="text-sm text-blue-700">Tanggal: {formatDate(reviewPembelian.tanggalPembelian)}</p>
-                                </div>
+                                <div className="p-8 space-y-8 bg-slate-50/30">
 
-                                <div className="mb-4">
-                                    <h4 className="text-sm font-semibold text-gray-700 mb-2">Barang</h4>
-                                    <div className="space-y-1">
-                                        {reviewPembelian.details.map(d => (
-                                            <div key={d.id} className="flex justify-between text-sm p-2 bg-gray-50 rounded">
-                                                <div>
-                                                    <span className="font-medium text-gray-900">{d.namaBarangSnapshot}</span>
-                                                    <span className="text-gray-500 ml-2 text-xs">× {d.jumlah}</span>
+                                    {/* Supplier Card */}
+                                    <div className="relative group">
+                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Supplier</p>
+                                        <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
+                                            <div className="flex items-start gap-4">
+                                                <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
+                                                    <UserCircleIcon className="h-6 w-6 text-indigo-500" />
                                                 </div>
-                                                <span className="font-medium text-gray-700">{formatCurrency(d.subtotal)}</span>
+                                                <div className="flex-1">
+                                                    <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewPembelian.supplierNama}</p>
+                                                    <p className="text-sm font-bold text-indigo-600 mb-2">Tanggal: {formatDate(reviewPembelian.tanggalPembelian)}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Item List: Goods */}
+                                    <div className="space-y-4">
+                                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
+                                        {reviewPembelian.details.map(b => (
+                                            <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
+                                                        <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarangSnapshot}</p>
+                                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{b.kodeBarang}</p>
+                                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">@ {formatCurrency(b.hargaBarangSnapshot)}</p>
+                                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
+                                                    </div>
+                                                </div>
+                                                <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
                                             </div>
                                         ))}
                                     </div>
+
+                                    {/* Financial Summary */}
+                                    <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
+                                        <div className="space-y-4 mb-8">
+                                            <div className="flex justify-between text-sm font-bold text-gray-400 italic">
+                                                <span>Subtotal Barang</span>
+                                                <span>{formatCurrency(reviewPembelian.subtotal)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm font-bold text-red-500">
+                                                <span>Diskon</span>
+                                                <span className="font-black">- {formatCurrency(reviewPembelian.diskon)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm font-bold text-gray-500">
+                                                <span>Pajak ({reviewPembelian.persentasePajak ?? 0}%)</span>
+                                                <span className="font-black">{formatCurrency(reviewPembelian.nilaiPajak ?? 0)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm font-bold text-gray-500">
+                                                <span>Total Pembelian</span>
+                                                <span className="font-black">{formatCurrency(reviewPembelian.totalPembelian)}</span>
+                                            </div>
+                                            {(reviewPembelian.pembulatan ?? 0) !== 0 && (
+                                                <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
+                                                    <span>Pembulatan</span>
+                                                    <span>{formatCurrency(reviewPembelian.pembulatan)}</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
+                                            <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Pembelian</p>
+                                            <p className="text-4xl font-black text-green-500 tracking-tighter">
+                                                <span className="text-xl mr-1">Rp</span>
+                                                {formatCurrency(reviewPembelian.finalTotal).replace('Rp', '').trim()}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Confirmation Container */}
+                                    <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
+                                        <div className="flex items-center gap-3 mb-2">
+                                            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+                                                <CheckCircleIcon className="h-6 w-6" />
+                                            </div>
+                                            <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Status</h3>
+                                        </div>
+
+                                        <div className="space-y-4">
+                                            <div>
+                                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
+                                                <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                                    value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
+                                                    <option value="draft">⏳ Draft</option>
+                                                    <option value="lunas">✅ Lunas</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div className="border border-gray-200 rounded-lg p-3 mb-4 space-y-1.5 text-sm">
-                                    <div className="flex justify-between text-gray-600">
-                                        <span>Subtotal</span><span>{formatCurrency(reviewPembelian.subtotal)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-red-600">
-                                        <span>Diskon</span><span>- {formatCurrency(reviewPembelian.diskon)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-gray-600">
-                                        <span>Pajak ({reviewPembelian.persentasePajak}%)</span><span>{formatCurrency(reviewPembelian.nilaiPajak)}</span>
-                                    </div>
-                                    <div className="flex justify-between font-semibold text-gray-700">
-                                        <span>Total</span><span>{formatCurrency(reviewPembelian.totalPembelian)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-gray-600 italic">
-                                        <span>Pembulatan</span><span>{formatCurrency(reviewPembelian.pembulatan)}</span>
-                                    </div>
-                                    <hr />
-                                    <div className="flex justify-between font-bold text-lg">
-                                        <span>Total Pembelian</span><span className="text-green-600">{formatCurrency(reviewPembelian.finalTotal)}</span>
-                                    </div>
-                                </div>
-
-                                <div className="mb-5">
-                                    <label className="block text-sm font-semibold text-gray-700 mb-2">Status Pembelian</label>
-                                    <select className="input-field" value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
-                                        <option value="draft">Draft</option>
-                                        <option value="lunas">Lunas</option>
-                                    </select>
-                                </div>
-
-                                <div className="sticky bottom-0 bg-white pt-3 border-t border-gray-200 flex flex-col sm:flex-row justify-end gap-2">
-                                    <button onClick={() => setReviewPembelian(null)} className="btn-secondary w-full sm:w-auto" disabled={isUpdatingStatus}>
-                                        Tutup
+                                {/* Footer Actions */}
+                                <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
+                                    <button onClick={() => setReviewPembelian(null)}
+                                        className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
+                                        disabled={isUpdatingStatus}>
+                                        Nanti Saja
                                     </button>
                                     <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
-                                        className="w-full sm:w-auto px-4 py-2 rounded-lg text-white font-medium bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
-                                        {isUpdatingStatus ? 'Memperbarui...' : 'Konfirmasi Status'}
+                                        className="px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 shadow-blue-200">
+                                        {isUpdatingStatus ? (
+                                            <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Memperbarui...</>
+                                        ) : (
+                                            <>Simpan & Selesai</>
+                                        )}
                                     </button>
                                 </div>
                             </div>
@@ -1300,18 +1361,38 @@ export default function beliPage() {
                                 </div>
 
                                 <div className="space-y-4">
+                                    {/* Status Badges */}
+                                    <div className="grid grid-cols-2 gap-3 pb-4 border-b border-gray-100">
+                                        <div>
+                                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Status Pembelian</p>
+                                            <span className={`inline-block px-3 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border shadow-sm bg-white ${(editingPembelian?.statusPembelian || statusPembelian) === 'lunas' ? 'border-green-500 text-green-700' : 'border-gray-200 text-gray-600'}`}>
+                                                {editingPembelian?.statusPembelian || statusPembelian}
+                                            </span>
+                                        </div>
+                                    </div>
+
                                     <div className="flex justify-between items-center text-sm">
                                         <span className="text-gray-500 font-medium">Total Barang</span>
                                         <span className="font-bold text-gray-900">{formatCurrency(editingPembelian ? editingPembelian.subtotal : subtotalBarang)}</span>
                                     </div>
 
+                                    {/* Diskon side-by-side */}
                                     <div className="pt-2">
-                                        <div>
-                                            <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">DISKON (RP)</label>
-                                            <div className="relative">
-                                                <input type="number" min="0" value={diskon}
-                                                    onChange={e => setDiskon(parseInt(e.target.value) || 0)}
-                                                    className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 text-center focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all" placeholder="0" />
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">DISKON (%)</label>
+                                                <div className="relative">
+                                                    <input type="number" min="0" max="100" value={0} disabled
+                                                        className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-500 text-center focus:outline-none cursor-not-allowed" placeholder="0" />
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">DISKON (RP)</label>
+                                                <div className="relative">
+                                                    <input type="number" min="0" value={diskon}
+                                                        onChange={e => setDiskon(parseInt(e.target.value) || 0)}
+                                                        className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 text-center focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all" placeholder="0" />
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -1319,8 +1400,16 @@ export default function beliPage() {
                                     {editingPembelian && (
                                         <>
                                             <div className="flex justify-between text-sm items-center pt-2">
+                                                <span className="text-gray-500 font-medium">Diskon</span>
+                                                <span className="font-bold text-gray-900">{formatCurrency(editingPembelian.diskon)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm items-center">
                                                 <span className="text-gray-500 font-medium">Pajak ({editingPembelian.persentasePajak || 0}%)</span>
                                                 <span className="font-bold text-gray-900">{formatCurrency(editingPembelian.nilaiPajak || 0)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm items-center">
+                                                <span className="text-gray-500 font-medium">Total Pembelian</span>
+                                                <span className="font-bold text-gray-900">{formatCurrency(editingPembelian.totalPembelian)}</span>
                                             </div>
                                             {(editingPembelian.pembulatan ?? 0) !== 0 && (
                                                 <div className="flex justify-between text-sm items-center text-gray-500">
