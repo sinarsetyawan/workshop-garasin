@@ -39,7 +39,7 @@ interface Penjualan {
   pelangganHp: string;
   pelangganEmail: string;
   pelangganAlamat: string;
-  tanggalPenjualan: string;
+  tanggalBayar: string;
   totalPenjualan: number;
   pembulatan: number | null;
   finalTotal: number | null;
@@ -564,7 +564,7 @@ export default function JualPage() {
   // ─── Build PrintData from a Penjualan record ─────────────────────────────
   const buildPrintData = (target: Penjualan): PrintData => ({
     kode_transaksi: target.noFaktur,
-    tanggal_transaksi: target.tanggalPenjualan,
+    tanggal_transaksi: target.tanggalBayar,
     pelanggan: { nama: target.pelangganNama, no_hp: target.pelangganHp || undefined },
     items: target.details.map((b: any) => ({
       nama_barang: b.namaBarangSnapshot || b.namaBarang,
@@ -838,7 +838,7 @@ export default function JualPage() {
                           <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                             <td className="table-cell">
                               <div className="font-mono text-sm font-bold text-gray-900 group-hover:text-blue-600 uppercase">{item.noFaktur}</div>
-                              <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.tanggalPenjualan)}</div>
+                              <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(item.tanggalBayar)}</div>
                             </td>
                             <td className="table-cell">
                               <div className="text-sm font-bold text-gray-800">{item.pelangganNama}</div>
