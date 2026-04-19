@@ -550,6 +550,7 @@ export const pembelianApi = {
     details: Array<{ barangId: number; jumlah: number }>;
   }) => apiClient.post('/pembelian/update-pembelian', data),
   delete: (id: number | string) => apiClient.delete(`/pembelian/${id}`),
+  getById: (id: number | string) => apiClient.get(`/pembelian/${id}`),
 };
 
 // Penjualan API
@@ -586,6 +587,7 @@ export const penjualanApi = {
     details: Array<{ barangId: number | string; jumlah: number }>;
   }) => apiClient.post('/penjualan/update-penjualan', data),
   delete: (id: number | string) => apiClient.delete(`/penjualan/${id}`),
+  getById: (id: number | string) => apiClient.get(`/penjualan/${id}`),
 };
 
 // Jenis Kendaraan API
@@ -654,6 +656,38 @@ export const returApi = {
   },
 
   getById: (id: number) => apiClient.get(`/retur/${id}`),
+  
+  delete: (id: number | string) => apiClient.delete(`/retur/${id}`),
+
+  createNew: (data: {
+    pelangganId?: number;
+    supplierId?: number;
+    tipeRetur: string;
+    referensiId: number;
+    alasanRetur: string;
+    metodePengembalian: string;
+    potonganRetur?: number;
+    persenPotonganRetur?: number;
+    details: Array<{
+      detailId: number;
+      jumlah: number;
+      alasanRetur?: string;
+    }>;
+  }) => apiClient.post('/retur', data),
+
+  updateNew: (data: {
+    id: number;
+    alasanRetur: string;
+    metodePengembalian: string;
+    potonganRetur?: number;
+    persenPotonganRetur?: number;
+    statusRetur: string;
+    details: Array<{
+      detailId: number;
+      jumlah: number;
+      alasanRetur?: string;
+    }>;
+  }) => apiClient.post('/retur/update-retur', data),
 
   create: (data: {
     id_transaksi: number;
