@@ -637,26 +637,28 @@ export const laporanApi = {
 export const returApi = {
   getAll: (params?: {
     page?: number;
-    limit?: number;
-    status?: string;
-    jenis_retur?: string;
-    tanggal_dari?: string;
-    tanggal_sampai?: string;
+    perPage?: number;
     search?: string;
+    status?: string;
+    tipeRetur?: string;
+    startDate?: string;
+    endDate?: string;
   }) => {
     const queryParams = new URLSearchParams();
     if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== '') {
-          queryParams.append(key, value.toString());
-        }
-      });
+      if (params.page) queryParams.append('page', params.page.toString());
+      if (params.perPage) queryParams.append('perPage', params.perPage.toString());
+      if (params.search) queryParams.append('search', params.search);
+      if (params.status) queryParams.append('status', params.status);
+      if (params.tipeRetur) queryParams.append('tipeRetur', params.tipeRetur);
+      if (params.startDate) queryParams.append('startDate', params.startDate);
+      if (params.endDate) queryParams.append('endDate', params.endDate);
     }
     return apiClient.get(`/retur?${queryParams.toString()}`);
   },
 
   getById: (id: number) => apiClient.get(`/retur/${id}`),
-  
+
   delete: (id: number | string) => apiClient.delete(`/retur/${id}`),
 
   createNew: (data: {

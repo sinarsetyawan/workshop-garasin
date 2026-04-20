@@ -8,11 +8,91 @@ import {
   PlusIcon,
   TrashIcon,
   EyeIcon,
+  PencilIcon,
   CheckCircleIcon,
   ExclamationCircleIcon,
   XMarkIcon,
   MagnifyingGlassIcon
 } from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
+
+// ─── Interfaces ───────────────────────────────────────────────────────────────
+
+interface PenjualanDetail {
+  id: number;
+  barangId: number;
+  kodeBarang: string;
+  namaBarangSnapshot: string;
+  jumlah: number;
+  totalHarga: number;
+  hargaBarangSnapshot: number;
+}
+
+interface PenjualanRef {
+  id: number;
+  noFaktur: string;
+  tanggalBayar: string | null;
+  pelangganId: number;
+  pelangganNama: string;
+  pelangganHp: string;
+  pelangganEmail: string;
+  pelangganAlamat: string;
+  totalPenjualan: number;
+  subtotalPenjualan: number;
+  finalTotal: number;
+  diskon: number;
+  diskonPersen: number;
+  metodeBayar: string;
+  statusPembayaran: string;
+  createdAt: string;
+  details: PenjualanDetail[];
+}
+
+interface PembelianDetail {
+  id: number;
+  barangId: number;
+  namaBarangSnapshot: string;
+  kodeBarang: string;
+  hargaBeli: number;
+  jumlah: number;
+  subtotal: number;
+  hargaBarangSnapshot: number;
+  satuan: string;
+}
+
+interface PembelianRef {
+  id: number;
+  kodePembelian: string;
+  supplierId: number;
+  supplierNama: string;
+  tanggalPembelian: string;
+  subtotal: number;
+  diskon: number;
+  nilaiPajak: number;
+  totalPembelian: number;
+  finalTotal: number;
+  statusPembelian: string;
+  tanggalBayar: string | null;
+  createdAt: string;
+  details: PembelianDetail[];
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const formatCurrency = (n: number) =>
+  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
+
+const formatDate = (s: string | null) =>
+  s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+
+const statusColor: Record<string, string> = {
+  lunas: 'bg-green-100 text-green-700',
+  selesai: 'bg-green-100 text-green-700',
+  draft: 'bg-orange-100 text-orange-700',
+  batal: 'bg-red-100 text-red-700',
+};
+
+// ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ReturPage() {
   const [view, setView] = useState<'list' | 'form'>('list');
@@ -23,14 +103,21 @@ export default function ReturPage() {
 
   // Pagination & Filter
   const [page, setPage] = useState(1);
+  const [inputSearch, setInputSearch] = useState('');
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [tipeReturFilter, setTipeReturFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const [detailRetur, setDetailRetur] = useState<any>(null);
+  const [editingRetur, setEditingRetur] = useState<any>(null);
 
   // Form Create State
   const [tipeRetur, setTipeRetur] = useState<'pembelian' | 'penjualan'>('penjualan');
   const [listReferensi, setListReferensi] = useState<any[]>([]);
-  const [selectedRef, setSelectedRef] = useState<any>(null);
+  const [selectedRef, setSelectedRef] = useState<PenjualanRef | PembelianRef | null>(null);
   const [isLoadingReferensi, setIsLoadingReferensi] = useState(false);
   const [showReferensiModal, setShowReferensiModal] = useState(false);
   const [searchRefText, setSearchRefText] = useState('');
@@ -38,7 +125,6 @@ export default function ReturPage() {
   const [metodePengembalian, setMetodePengembalian] = useState('cash');
   const [potonganRetur, setPotonganRetur] = useState(0);
   const [persenPotonganRetur, setPersenPotonganRetur] = useState(0);
-
   const [details, setDetails] = useState<any[]>([]);
 
   // Review Modal State
@@ -47,39 +133,55 @@ export default function ReturPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 
+  // ─── Load list ─────────────────────────────────────────────────────────────
+
   const loadReturs = useCallback(async (p = 1) => {
     setIsLoading(true);
     try {
-      const res: any = await returApi.getAll({ page: p, limit: 10, search });
-      setReturList(res?.data?.data || res?.data?.content || []);
-      setTotalPages(res?.data?.totalPages || 1);
+      const res: any = await returApi.getAll({
+        page: p, perPage: 10,
+        search, status: statusFilter,
+        tipeRetur: tipeReturFilter,
+        startDate, endDate
+      });
+      const resData = res?.data;
+      setReturList(resData?.data || resData?.content || []);
+      setTotalPages(resData?.totalPages || 1);
+      setTotalItems(resData?.totalItems || 0);
       setPage(p);
     } catch (err: any) {
       setError(err.message || 'Gagal mengambil data retur');
     } finally {
       setIsLoading(false);
     }
-  }, [search]);
+  }, [search, statusFilter, tipeReturFilter, startDate, endDate]);
 
   useEffect(() => { loadReturs(1); }, [loadReturs]);
 
   useEffect(() => {
-    if (success) { setTimeout(() => setSuccess(''), 3000); }
-    if (error) { setTimeout(() => setError(''), 5000); }
+    const t = setTimeout(() => setSearch(inputSearch), 500);
+    return () => clearTimeout(t);
+  }, [inputSearch]);
+
+  useEffect(() => {
+    if (success) setTimeout(() => setSuccess(''), 3000);
+    if (error) setTimeout(() => setError(''), 5000);
   }, [success, error]);
+
+  // ─── Referensi ─────────────────────────────────────────────────────────────
 
   const loadReferensi = async (type: string, query = '') => {
     setIsLoadingReferensi(true);
     setListReferensi([]);
     try {
       if (type === 'pembelian') {
-        const res: any = await pembelianApi.getAll({ perPage: 10, search: query });
+        const res: any = await pembelianApi.getAll({ perPage: 10, search: query, status: 'lunas' });
         setListReferensi(res?.data?.data || []);
       } else {
-        const res: any = await penjualanApi.getAll({ perPage: 10, search: query });
+        const res: any = await penjualanApi.getAll({ perPage: 10, search: query, status: 'lunas' });
         setListReferensi(res?.data?.data || []);
       }
-    } catch (err) {
+    } catch {
       setError('Gagal memuat referensi ' + type);
     } finally {
       setIsLoadingReferensi(false);
@@ -97,22 +199,13 @@ export default function ReturPage() {
 
   useEffect(() => {
     if (!showReferensiModal) return;
-    const timer = setTimeout(() => {
-      loadReferensi(tipeRetur, searchRefText);
-    }, 500);
+    const timer = setTimeout(() => { loadReferensi(tipeRetur, searchRefText); }, 500);
     return () => clearTimeout(timer);
   }, [searchRefText, showReferensiModal, tipeRetur]);
 
-  const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
-
-  const handleSelectRef = (id: number) => {
-    // Cari dari listReferensi yang sudah di-load via getAll
-    const item = listReferensi.find((r: any) => r.id === id);
-    if (!item) { setError('Referensi tidak ditemukan'); return; }
-
+  const handleSelectRef = (item: any) => {
     setSelectedRef(item);
-
-    // Auto-populate details dari item yang dipilih
+    setShowReferensiModal(false);
     if (item.details && item.details.length > 0) {
       const mapped = item.details.map((d: any) => ({
         detailId: d.id,
@@ -120,7 +213,7 @@ export default function ReturPage() {
         kodeBarang: d.kodeBarang || '',
         hargaSatuan: d.hargaBeli || d.hargaBarangSnapshot || 0,
         maxJumlah: d.jumlah,
-        jumlah: d.jumlah, // default full qty
+        jumlah: d.jumlah,
         alasanRetur: ''
       }));
       setDetails(mapped);
@@ -129,34 +222,37 @@ export default function ReturPage() {
     }
   };
 
+  // ─── Computed ──────────────────────────────────────────────────────────────
+
+  const subtotalDetails = details.reduce((acc, d) => acc + (d.hargaSatuan * d.jumlah), 0);
+  const potonganNominal = persenPotonganRetur > 0
+    ? subtotalDetails * persenPotonganRetur / 100
+    : potonganRetur;
+  const baseAmount = Math.max(0, subtotalDetails - potonganNominal);
+
+  // ─── Submit ────────────────────────────────────────────────────────────────
+
   const handleDraftSubmit = async () => {
     if (!selectedRef) { setError('Pilih referensi transaksi terlebih dahulu'); return; }
     if (details.every(d => d.jumlah <= 0)) { setError('Harus ada item yang diretur dengan jumlah > 0'); return; }
-
     setIsSubmitting(true);
     try {
       const activeDetails = details.filter(d => d.jumlah > 0);
-
-      const payload = {
+      const payload: any = {
         tipeRetur,
-        pelangganId: tipeRetur === 'penjualan' ? (selectedRef.pelangganId || selectedRef.pelanggan_id) : 0,
-        supplierId: tipeRetur === 'pembelian' ? (selectedRef.supplierId || selectedRef.supplier_id) : 0,
         referensiId: selectedRef.id,
         alasanRetur,
         metodePengembalian,
         potonganRetur,
         persenPotonganRetur,
-        details: activeDetails.map(d => ({
-          detailId: d.detailId,
-          jumlah: d.jumlah,
-          alasanRetur: d.alasanRetur || alasanRetur
-        }))
+        details: activeDetails.map(d => ({ detailId: d.detailId, jumlah: d.jumlah, alasanRetur: d.alasanRetur || alasanRetur }))
       };
+      if (tipeRetur === 'penjualan') payload.pelangganId = (selectedRef as PenjualanRef).pelangganId;
+      else payload.supplierId = (selectedRef as PembelianRef).supplierId;
 
       const res: any = await returApi.createNew(payload);
-      setSuccess('Retur berhasil dikonfirmasi/draf!');
       setReviewRetur(res.data);
-      setReviewStatus('draft'); // Default status
+      setReviewStatus('draft');
     } catch (err: any) {
       setError(err.message || 'Gagal menyimpan retur');
     } finally {
@@ -177,12 +273,11 @@ export default function ReturPage() {
         persenPotonganRetur: reviewRetur.persenPotonganRetur || persenPotonganRetur,
         statusRetur: reviewStatus,
         details: activeDetails.map((d: any) => ({
-          detailId: d.detailId || d.id, // using detail id depends on api output
+          detailId: d.penjualanDetailId || d.pembelianDetailId || d.detailId,
           jumlah: d.jumlah,
           alasanRetur: d.alasanRetur || alasanRetur
         }))
       };
-
       await returApi.updateNew(payload);
       setSuccess('Status retur berhasil diperbarui menjadi ' + reviewStatus);
       setReviewRetur(null);
@@ -200,12 +295,59 @@ export default function ReturPage() {
     if (!deleteConfirmId) return;
     try {
       await returApi.delete(deleteConfirmId);
-      setSuccess('Retur berhasil dibatalkan (soft delete)');
+      setSuccess('Retur berhasil dibatalkan');
       loadReturs(page);
     } catch (err: any) {
       setError('Gagal menghapus retur: ' + err.message);
     } finally {
       setDeleteConfirmId(null);
+    }
+  };
+
+  const openEdit = (r: any) => {
+    setEditingRetur(r);
+    setTipeRetur(r.tipeRetur as 'penjualan' | 'pembelian');
+    setAlasanRetur(r.alasanRetur || '');
+    setMetodePengembalian(r.metodePengembalian || 'cash');
+    setPotonganRetur(r.potonganRetur || 0);
+    setPersenPotonganRetur(r.persenPotonganRetur || 0);
+    const mapped = (r.details || []).map((d: any) => ({
+      detailId: d.penjualanDetailId || d.pembelianDetailId,
+      namaBarang: d.namaBarangSnapshot,
+      kodeBarang: d.kodeBarang || '',
+      hargaSatuan: d.hargaSatuanSnapshot || 0,
+      maxJumlah: d.jumlah,
+      jumlah: d.jumlah,
+      alasanRetur: d.alasanRetur || ''
+    }));
+    setDetails(mapped);
+    setSelectedRef({ id: r.referensiId } as any);
+    setView('form');
+  };
+
+  const handleEditSubmit = async () => {
+    if (!editingRetur) return;
+    setIsSubmitting(true);
+    try {
+      const activeDetails = details.filter(d => d.jumlah > 0);
+      const payload = {
+        id: editingRetur.id,
+        alasanRetur,
+        metodePengembalian,
+        potonganRetur,
+        persenPotonganRetur,
+        statusRetur: editingRetur.statusRetur,
+        details: activeDetails.map(d => ({ detailId: d.detailId, jumlah: d.jumlah, alasanRetur: d.alasanRetur || alasanRetur }))
+      };
+      await returApi.updateNew(payload);
+      setSuccess('Retur berhasil diperbarui');
+      resetForm();
+      setView('list');
+      loadReturs(1);
+    } catch (err: any) {
+      setError(err.message || 'Gagal memperbarui retur');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -217,351 +359,493 @@ export default function ReturPage() {
     setMetodePengembalian('cash');
     setPotonganRetur(0);
     setPersenPotonganRetur(0);
+    setReviewRetur(null);
+    setEditingRetur(null);
   };
 
+  // ─── Toast ─────────────────────────────────────────────────────────────────
+  const Toast = () => (
+    (error || success) ? (
+      <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3">
+        {error && (
+          <div className="alert alert-error px-6 py-4 shadow-xl border-red-200 bg-white max-w-sm">
+            <ExclamationCircleIcon className="h-6 w-6 shrink-0 text-red-500" />
+            <span className="text-sm font-bold text-red-900">{error}</span>
+            <XMarkIcon className="h-5 w-5 text-red-500 cursor-pointer ml-4" onClick={() => setError('')} />
+          </div>
+        )}
+        {success && (
+          <div className="alert alert-success px-6 py-4 shadow-xl border-green-200 bg-white max-w-sm">
+            <CheckCircleIcon className="h-6 w-6 shrink-0 text-green-500" />
+            <span className="text-sm font-bold text-green-900">{success}</span>
+            <XMarkIcon className="h-5 w-5 text-green-500 cursor-pointer ml-4" onClick={() => setSuccess('')} />
+          </div>
+        )}
+      </div>
+    ) : null
+  );
+
+  // ─── LIST VIEW ─────────────────────────────────────────────────────────────
   if (view === 'list') {
     return (
       <ProtectedRoute>
         <Layout>
           <div className="space-y-6">
-            <div className="flex justify-between items-center bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+
+            {/* Header */}
+            <div className="flex justify-between items-center">
               <div>
-                <h1 className="text-3xl font-black text-gray-900 tracking-tight">Data Retur</h1>
-                <p className="text-gray-500 font-medium">Manajemen pengembalian barang penjualan dan pembelian</p>
+                <h1 className="text-2xl font-bold text-gray-900">Data Retur</h1>
+                <p className="text-gray-600">Manajemen pengembalian barang penjualan dan pembelian</p>
               </div>
-              <button onClick={() => { resetForm(); setView('form'); }} className="btn-primary shadow-lg shadow-blue-200 flex items-center justify-center">
+              <button
+                onClick={() => { resetForm(); setView('form'); }}
+                className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all"
+              >
                 <PlusIcon className="h-5 w-5 mr-2" /> Buat Retur
               </button>
             </div>
 
-            <div className="card shadow-sm border border-gray-100 w-full overflow-hidden">
-              <div className="p-4 border-b border-gray-100 flex justify-between">
-                <div className="relative w-1/3">
-                  <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input type="text" placeholder="Cari..." className="input-field pl-10 bg-gray-50/50 w-full"
-                    value={search} onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && loadReturs(1)} />
-                </div>
+            {/* Filter */}
+            <div className="card grid grid-cols-1 md:grid-cols-4 gap-3 shadow-sm border border-gray-100">
+              <div className="relative md:col-span-1">
+                <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Cari nomor faktur retur..."
+                  className="input-field pl-10 bg-gray-50/50 border-gray-200 focus:bg-white"
+                  value={inputSearch}
+                  onChange={(e) => setInputSearch(e.target.value)}
+                />
               </div>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="table-header">No. Retur</th>
-                      <th className="table-header">Tipe & Ref</th>
-                      <th className="table-header text-center">Status</th>
-                      <th className="table-header text-right">Potongan</th>
-                      <th className="table-header text-center">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-100">
-                    {isLoading ? (
-                      <tr><td colSpan={5} className="text-center py-10 text-gray-400 font-bold">Memuat...</td></tr>
-                    ) : returList.length === 0 ? (
-                      <tr><td colSpan={5} className="text-center py-10 text-gray-400">Belum ada data retur</td></tr>
-                    ) : (
-                      returList.map((r, i) => (
-                        <tr key={r.id || i} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 font-bold text-gray-900">{r.noRetur || `RET-${r.id}`}</td>
-                          <td className="px-6 py-4">
-                            <div className="uppercase font-bold text-xs text-indigo-600">{r.tipeRetur}</div>
-                            <div className="text-sm text-gray-500">Ref: {r.noReferensi || r.referensiId}</div>
-                          </td>
-                          <td className="px-6 py-4 text-center">
-                            <span className={`text-[10px] uppercase font-black px-3 py-1 rounded-full ${r.statusRetur === 'lunas' || r.statusRetur === 'selesai' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
-                              {r.statusRetur || 'Draft'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right font-bold text-red-500">
-                            {formatCurrency(r.potonganRetur || 0)}
-                          </td>
-                          <td className="px-6 py-4 text-center space-x-2">
-                            <button onClick={() => setDetailRetur(r)} className="p-2 text-gray-400 hover:text-blue-500 bg-gray-50 rounded-lg"><EyeIcon className="h-4 w-4" /></button>
-                            {r.statusRetur !== 'lunas' && r.statusRetur !== 'selesai' && r.statusRetur !== 'batal' && (
-                              <button onClick={() => setDeleteConfirmId(r.id)} className="p-2 text-gray-400 hover:text-red-500 bg-gray-50 rounded-lg"><TrashIcon className="h-4 w-4" /></button>
-                            )}
-                          </td>
+              <div className="flex flex-col md:flex-row gap-3 md:col-span-3">
+                <select className="input-field md:w-1/4 bg-gray-50/50 border-gray-200 focus:bg-white" value={tipeReturFilter} onChange={e => setTipeReturFilter(e.target.value)}>
+                  <option value="">Semua Tipe</option>
+                  <option value="penjualan">Penjualan</option>
+                  <option value="pembelian">Pembelian</option>
+                </select>
+                <select className="input-field md:w-1/4 bg-gray-50/50 border-gray-200 focus:bg-white" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+                  <option value="">Semua Status</option>
+                  <option value="draft">Draft</option>
+                  <option value="lunas">Lunas</option>
+                  <option value="batal">Batal</option>
+                </select>
+                <DateRangePicker startDate={startDate} endDate={endDate} onChange={(s, e) => { setStartDate(s); setEndDate(e); }} className="flex-1" />
+              </div>
+            </div>
+
+            {/* Table */}
+            <div className="card shadow-sm border border-gray-100">
+              {isLoading ? (
+                <div className="text-center py-12">
+                  <div className="loading-spinner mx-auto mb-4"></div>
+                  <p className="text-gray-500 text-sm font-medium">Memuat data retur...</p>
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50">
+                        <tr>
+                          <th className="table-header">No. Retur / Tanggal</th>
+                          <th className="table-header">Tipe & Pihak</th>
+                          <th className="table-header">Total Item</th>
+                          <th className="table-header">Total Pengembalian</th>
+                          <th className="table-header">Status</th>
+                          <th className="table-header">Aksi</th>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          {deleteConfirmId && (
-            <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
-              <div className="card max-w-sm" onClick={e => e.stopPropagation()}>
-                <h3 className="text-xl font-bold mb-2">Konfirmasi</h3>
-                <p className="text-gray-600 mb-6">Apakah yakin ingin membatalkan (soft delete) retur ini?</p>
-                <div className="flex justify-end gap-3">
-                  <button className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-xl font-bold transition-all" onClick={() => setDeleteConfirmId(null)}>Tutup</button>
-                  <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold transition-all shadow-md active:scale-95" onClick={handleDelete}>Batalkan Retur</button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {detailRetur && (
-            <div className="modal-overlay" onClick={() => setDetailRetur(null)}>
-              <div className="modal-content max-w-2xl max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                <h2 className="text-2xl font-bold mb-4">Detail Retur #{detailRetur.id}</h2>
-                <div className="bg-gray-50 p-6 rounded-2xl space-y-4">
-                  <p className="font-bold uppercase text-gray-500 text-xs">Informasi Umum</p>
-                  <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div><span className="text-gray-400">Tipe Retur:</span> <span className="font-bold text-gray-900 uppercase ml-2">{detailRetur.tipeRetur}</span></div>
-                    <div><span className="text-gray-400">Referensi:</span> <span className="font-bold text-gray-900 ml-2">{detailRetur.noReferensi || detailRetur.referensiId}</span></div>
-                    <div><span className="text-gray-400">Metode:</span> <span className="font-bold text-gray-900 uppercase ml-2">{detailRetur.metodePengembalian}</span></div>
-                    <div><span className="text-gray-400">Status:</span> <span className="font-bold text-gray-900 uppercase ml-2 text-indigo-600">{detailRetur.statusRetur}</span></div>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {returList.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="table-cell text-center py-12 text-gray-500">
+                              <div className="flex flex-col items-center">
+                                <MagnifyingGlassIcon className="h-10 w-10 text-gray-300 mb-2" />
+                                <p className="font-medium text-gray-500">{search ? 'Tidak ada retur ditemukan' : 'Belum ada data retur'}</p>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : returList.map((r) => (
+                          <tr key={r.id} className="hover:bg-gray-50 transition-colors">
+                            <td className="table-cell">
+                              <div className="font-mono text-sm font-bold text-gray-900 uppercase">{r.noFaktur || `RT-${r.id}`}</div>
+                              <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(r.createdAt)}</div>
+                            </td>
+                            <td className="table-cell">
+                              <span className="text-[10px] uppercase font-black px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-600">{r.tipeRetur}</span>
+                              <div className="text-sm font-bold text-gray-800 mt-1">{r.namaPelanggan || r.namaSupplier || `Ref #${r.referensiId}`}</div>
+                            </td>
+                            <td className="table-cell">
+                              <div className="font-bold text-gray-700">{r.totalJumlahRetur} item</div>
+                              <div className="text-xs text-gray-400">{r.details?.length || 0} jenis barang</div>
+                            </td>
+                            <td className="table-cell">
+                              <div className="font-bold text-green-600">{formatCurrency(r.totalPengembalian)}</div>
+                              {r.potonganRetur > 0 && (
+                                <div className="text-xs text-red-400">Potongan: {formatCurrency(r.potonganRetur)}</div>
+                              )}
+                            </td>
+                            <td className="table-cell">
+                              <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider ${statusColor[r.statusRetur] ?? 'bg-gray-100 text-gray-600'}`}>
+                                {r.statusRetur || 'Draft'}
+                              </span>
+                            </td>
+                            <td className="table-cell">
+                              <div className="flex space-x-1.5">
+                                <button onClick={() => setDetailRetur(r)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Detail">
+                                  <EyeIcon className="h-4 w-4" />
+                                </button>
+                                {r.statusRetur !== 'lunas' && r.statusRetur !== 'selesai' && r.statusRetur !== 'batal' && (
+                                  <>
+                                    <button onClick={() => openEdit(r)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit Retur">
+                                      <PencilIcon className="h-4 w-4" />
+                                    </button>
+                                    <button onClick={() => setDeleteConfirmId(r.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Batalkan">
+                                      <TrashIcon className="h-4 w-4" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  {detailRetur.alasanRetur && (
-                    <div className="p-3 bg-red-50 text-red-800 rounded-lg mt-2 text-sm italic">
-                      Alasan: {detailRetur.alasanRetur}
+
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Halaman {page} / {totalPages} · {totalItems} retur</p>
+                      <div className="flex space-x-2">
+                        <button onClick={() => loadReturs(page - 1)} disabled={page <= 1} className="px-4 py-1.5 text-xs font-bold rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-all">← Prev</button>
+                        <button onClick={() => loadReturs(page + 1)} disabled={page >= totalPages} className="px-4 py-1.5 text-xs font-bold rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50 transition-all">Next →</button>
+                      </div>
                     </div>
                   )}
-                  <p className="font-bold uppercase text-gray-500 text-xs mt-6 mb-2">Item Retur</p>
-                  {detailRetur.details && detailRetur.details.map((d: any, idx: number) => (
-                    <div key={idx} className="bg-white p-3 rounded-lg border border-gray-200 flex justify-between">
-                      <div>
-                        <p className="font-bold text-gray-900">{d.namaBarang || 'Item Detail ' + (d.detailId || d.id)}</p>
-                        <p className="text-xs text-red-500">{d.alasanRetur}</p>
-                      </div>
-                      <p className="font-black text-gray-700">{d.jumlah} Qty</p>
-                    </div>
-                  ))}
+                </>
+              )}
+            </div>
+
+            {/* Delete Confirm Modal */}
+            {deleteConfirmId !== null && (
+              <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
+                <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+                  <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Pembatalan</h2>
+                  <p className="text-gray-600 mb-6">Apakah Anda yakin ingin membatalkan retur ini?</p>
+                  <div className="flex justify-end space-x-3">
+                    <button onClick={() => setDeleteConfirmId(null)} className="btn-secondary">Batal</button>
+                    <button onClick={handleDelete} className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Batalkan Retur</button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Toast Notification */}
-          {(error || success) && (
-            <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3">
-              {error && <div className="alert alert-error px-6 py-4 shadow-xl border-red-200 bg-white">
-                <ExclamationCircleIcon className="h-6 w-6 shrink-0 text-red-500" />
-                <span className="text-sm font-bold text-red-900">{error}</span>
-                <XMarkIcon className="h-5 w-5 text-red-500 cursor-pointer ml-4" onClick={() => setError('')} />
-              </div>}
-              {success && <div className="alert alert-success px-6 py-4 shadow-xl border-green-200 bg-white">
-                <CheckCircleIcon className="h-6 w-6 shrink-0 text-green-500" />
-                <span className="text-sm font-bold text-green-900">{success}</span>
-                <XMarkIcon className="h-5 w-5 text-green-500 cursor-pointer ml-4" onClick={() => setSuccess('')} />
-              </div>}
-            </div>
-          )}
+            {/* Detail Modal */}
+            {detailRetur && (
+              <div className="modal-overlay" onClick={() => setDetailRetur(null)}>
+                <div className="modal-content max-w-2xl max-h-[85vh] overflow-y-auto p-0 rounded-2xl" onClick={e => e.stopPropagation()}>
+                  <div className="p-6 bg-gradient-to-br from-indigo-600 to-purple-700 text-white sticky top-0 z-20">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h2 className="text-xl font-bold">Detail Retur</h2>
+                        <p className="text-indigo-100 text-xs font-mono mt-1">{detailRetur.noFaktur || `RT-${detailRetur.id}`}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10">{detailRetur.statusRetur}</span>
+                        <button onClick={() => setDetailRetur(null)} className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg transition-all"><XMarkIcon className="h-5 w-5" /></button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-6 space-y-5">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-gray-50 p-3 rounded-xl">
+                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tipe Retur</p>
+                        <p className="font-bold text-gray-800 uppercase text-sm">{detailRetur.tipeRetur}</p>
+                      </div>
+                      <div className="bg-gray-50 p-3 rounded-xl">
+                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Metode Pengembalian</p>
+                        <p className="font-bold text-gray-800 uppercase text-sm">{detailRetur.metodePengembalian}</p>
+                      </div>
+                      <div className="bg-gray-50 p-3 rounded-xl">
+                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">{detailRetur.tipeRetur === 'penjualan' ? 'Pelanggan' : 'Supplier'}</p>
+                        <p className="font-bold text-gray-800 text-sm">{detailRetur.namaPelanggan || detailRetur.namaSupplier || '-'}</p>
+                      </div>
+                      <div className="bg-gray-50 p-3 rounded-xl">
+                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tanggal Retur</p>
+                        <p className="font-bold text-gray-800 text-sm">{formatDate(detailRetur.createdAt)}</p>
+                      </div>
+                    </div>
+                    {detailRetur.alasanRetur && (
+                      <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-sm italic">💬 Alasan: {detailRetur.alasanRetur}</div>
+                    )}
+                    <div>
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Item Retur</p>
+                      <div className="space-y-2">
+                        {(detailRetur.details || []).map((d: any, idx: number) => (
+                          <div key={idx} className="flex justify-between items-center text-sm p-3 bg-gray-50 border border-gray-100 rounded-xl">
+                            <div>
+                              <p className="font-bold text-gray-900 uppercase">{d.namaBarangSnapshot || `Item #${d.id}`}</p>
+                              {d.alasanRetur && <p className="text-xs text-red-500 mt-0.5">{d.alasanRetur}</p>}
+                              <p className="text-xs text-gray-400 mt-0.5">Qty: {d.jumlah} × {formatCurrency(d.hargaSatuanSnapshot || 0)}</p>
+                            </div>
+                            <span className="font-bold text-gray-700">{formatCurrency(d.subtotalSnapshot || 0)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
+                      <div className="flex justify-between text-gray-500">
+                        <span>Subtotal ({detailRetur.totalJumlahRetur} item)</span>
+                        <span className="font-medium">{formatCurrency((detailRetur.details || []).reduce((a: number, d: any) => a + (d.subtotalSnapshot || 0), 0))}</span>
+                      </div>
+                      {detailRetur.potonganRetur > 0 && (
+                        <div className="flex justify-between text-red-500 font-bold">
+                          <span>Potongan ({detailRetur.persenPotonganRetur ?? 0}%)</span>
+                          <span>- {formatCurrency(detailRetur.potonganRetur)}</span>
+                        </div>
+                      )}
+                      {detailRetur.pajakRetur > 0 && (
+                        <div className="flex justify-between text-gray-500">
+                          <span>Pajak ({detailRetur.persenPajakRetur ?? 0}%)</span>
+                          <span>{formatCurrency(detailRetur.pajakRetur)}</span>
+                        </div>
+                      )}
+                      <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
+                        <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian</span>
+                        <span className="text-2xl font-black text-green-600">{formatCurrency(detailRetur.totalPengembalian)}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <Toast />
         </Layout>
       </ProtectedRoute>
     );
   }
 
+  // ─── FORM VIEW ─────────────────────────────────────────────────────────────
+
+  const refPenjualan = tipeRetur === 'penjualan' ? selectedRef as PenjualanRef | null : null;
+  const refPembelian = tipeRetur === 'pembelian' ? selectedRef as PembelianRef | null : null;
+
   return (
     <ProtectedRoute>
       <Layout>
-        <div className="space-y-6 max-w-4xl mx-auto pb-12">
-          {/* Form Create HEADER */}
-          <div className="flex items-center gap-4 bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
-            <button
-              onClick={() => { setView('list'); resetForm(); }}
-              className="p-3 border border-gray-200 text-gray-500 hover:text-gray-800 hover:bg-gray-50 rounded-2xl transition-all shadow-sm"
-            >
+        <div className="space-y-6 pb-12">
+
+          {/* Header */}
+          <div className="flex items-center gap-4">
+            <button onClick={() => { setView('list'); resetForm(); }} className="p-3 border border-gray-200 text-gray-500 hover:text-gray-800 hover:bg-gray-50 rounded-2xl transition-all shadow-sm">
               <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
             </button>
             <div>
-              <h1 className="text-3xl font-black text-gray-900 tracking-tight">Buat Retur Baru</h1>
-              <p className="text-sm text-gray-500 font-medium">Pilih jenis referensi retur Anda</p>
+              <h1 className="text-2xl font-bold text-gray-900">
+                {editingRetur ? `Edit Retur · ${editingRetur.noFaktur || 'RT-' + editingRetur.id}` : 'Buat Retur Baru'}
+              </h1>
+              <p className="text-sm text-gray-500">
+                {editingRetur ? 'Sesuaikan jumlah dan informasi retur' : 'Pilih jenis referensi dan detail barang yang akan diretur'}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="md:col-span-2 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            {/* Left — Main Content */}
+            <div className="lg:col-span-3 space-y-6">
 
-              {/* Jenis Retur */}
-              <div className="card shadow-sm border border-indigo-100 bg-indigo-50/30">
-                <p className="text-xs font-black uppercase text-indigo-400 tracking-widest mb-4">Tipe Retur</p>
-                <div className="flex border border-indigo-100 bg-white rounded-2xl overflow-hidden p-1 shadow-inner">
-                  {(['penjualan', 'pembelian'] as const).map(tipe => (
-                    <button
-                      key={tipe}
-                      onClick={() => setTipeRetur(tipe)}
-                      className={`flex-1 py-3 text-sm font-bold uppercase tracking-widest rounded-xl transition-all ${tipeRetur === tipe ? 'bg-indigo-600 text-white shadow-md shadow-indigo-300' : 'text-gray-400 hover:bg-gray-50 hover:text-indigo-500'}`}
-                    >
-                      Retur {tipe}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pilih Referensi */}
-              <div className="card shadow-sm border border-gray-100">
-                <div className="flex justify-between items-center mb-4">
-                  <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-0">Cari Referensi {tipeRetur}</p>
-                  <button onClick={() => setShowReferensiModal(true)}
-                    className="px-4 py-2 bg-indigo-50 border border-indigo-100 text-indigo-700 hover:bg-indigo-100 rounded-xl text-xs font-bold transition-all shadow-sm">
-                    🔍 Cari Referensi
-                  </button>
-                </div>
-
-                {!selectedRef ? (
-                  <div className="text-center py-6 text-gray-400 border border-dashed border-gray-200 rounded-xl bg-gray-50/50">
-                    Klik tombol cari untuk memilih referensi
-                  </div>
-                ) : (
-                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl flex items-start justify-between gap-4">
-                    <div className="flex gap-4 items-center">
-                      <CheckCircleIcon className="w-8 h-8 text-emerald-500 shrink-0" />
-                      <div>
-                        <p className="font-bold text-emerald-900 uppercase">Referensi Terpilih</p>
-                        <p className="text-xs text-emerald-700 font-medium">{tipeRetur === 'penjualan' ? selectedRef.noFaktur : selectedRef.kodePembelian}</p>
-                      </div>
-                    </div>
-                    <button onClick={() => { setSelectedRef(null); setDetails([]); }} className="text-xs text-red-500 hover:text-red-700 font-bold p-2 bg-red-50 rounded-lg shrink-0">Ganti</button>
-                  </div>
-                )}
-              </div>
-
-              {/* Info Detail Referensi Terpilih */}
-              {selectedRef && (
-                <div className="card shadow-sm border border-gray-100">
-                  <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-4">
-                    Informasi {tipeRetur === 'penjualan' ? 'Penjualan' : 'Pembelian'}
-                  </p>
-                  <div className="grid grid-cols-2 gap-3 mb-5">
-                    {tipeRetur === 'penjualan' ? (
-                      <>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Pelanggan</p>
-                          <p className="font-bold text-gray-800 text-sm">{selectedRef.pelangganNama || '-'}</p>
-                          <p className="text-xs text-gray-500">{selectedRef.pelangganHp || '-'}</p>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Total Pembayaran</p>
-                          <p className="font-bold text-gray-800 text-sm">{formatCurrency(selectedRef.finalTotal)}</p>
-                          <p className="text-xs text-gray-500">Subtotal: {formatCurrency(selectedRef.subtotalPenjualan)}</p>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Status</p>
-                          <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${selectedRef.statusPembayaran === 'lunas' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
-                            {selectedRef.statusPembayaran || '-'}
-                          </span>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tanggal Bayar</p>
-                          <p className="font-bold text-gray-800 text-sm">
-                            {selectedRef.tanggalBayar ? new Date(selectedRef.tanggalBayar).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
-                          </p>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Supplier</p>
-                          <p className="font-bold text-gray-800 text-sm">{selectedRef.supplierNama || '-'}</p>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Total Pembelian</p>
-                          <p className="font-bold text-gray-800 text-sm">{formatCurrency(selectedRef.finalTotal)}</p>
-                          <p className="text-xs text-gray-500">Subtotal: {formatCurrency(selectedRef.subtotal)}</p>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Status</p>
-                          <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-lg ${selectedRef.statusPembelian === 'lunas' ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
-                            {selectedRef.statusPembelian || '-'}
-                          </span>
-                        </div>
-                        <div className="bg-gray-50 p-3 rounded-xl">
-                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tanggal Bayar</p>
-                          <p className="font-bold text-gray-800 text-sm">
-                            {selectedRef.tanggalBayar ? new Date(selectedRef.tanggalBayar).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-'}
-                          </p>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Histori Barang */}
-                  <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Histori Barang</p>
-                  <div className="space-y-2 mb-1">
-                    {selectedRef.details?.map((d: any, idx: number) => (
-                      <div key={idx} className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-xl px-4 py-3">
-                        <div>
-                          <p className="font-bold text-gray-800 text-sm">{d.namaBarangSnapshot}</p>
-                          <div className="flex gap-2 mt-1 flex-wrap">
-                            <span className="text-[10px] bg-gray-200 text-gray-600 px-2 py-0.5 rounded-md font-bold">{d.kodeBarang}</span>
-                            {tipeRetur === 'pembelian' && d.satuan && (
-                              <span className="text-[10px] bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-md font-bold">{d.satuan}</span>
-                            )}
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <p className="font-black text-indigo-700 text-sm">{formatCurrency(d.hargaBarangSnapshot || d.hargaBeli)}</p>
-                          <p className="text-[10px] text-gray-400 font-bold">x {d.jumlah}</p>
-                        </div>
-                      </div>
+              {/* Tipe Retur — hidden when editing */}
+              {!editingRetur && (
+                <div className="card shadow-sm border border-indigo-100 bg-indigo-50/30">
+                  <p className="text-xs font-black uppercase text-indigo-400 tracking-widest mb-4">Tipe Retur</p>
+                  <div className="flex border border-indigo-100 bg-white rounded-2xl overflow-hidden p-1 shadow-inner">
+                    {(['penjualan', 'pembelian'] as const).map(tipe => (
+                      <button key={tipe} onClick={() => setTipeRetur(tipe)}
+                        className={`flex-1 py-3 text-sm font-bold uppercase tracking-widest rounded-xl transition-all ${tipeRetur === tipe ? 'bg-indigo-600 text-white shadow-md shadow-indigo-300' : 'text-gray-400 hover:bg-gray-50 hover:text-indigo-500'}`}>
+                        Retur {tipe}
+                      </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* List Detail Barang untuk Retur (dengan Qty dan Alasan) */}
+              {/* Pilih Referensi */}
+              {!editingRetur && (
+                <div className="card shadow-sm border border-gray-100">
+                  <div className="flex justify-between items-center mb-4">
+                    <p className="text-xs font-black uppercase text-gray-400 tracking-widest">Referensi {tipeRetur}</p>
+                    <button onClick={() => setShowReferensiModal(true)}
+                      className="px-4 py-2 bg-orange-50 border border-orange-200 text-orange-700 hover:bg-orange-100 rounded-xl text-xs font-bold transition-all shadow-sm">
+                      🔍 Cari Referensi
+                    </button>
+                  </div>
+                  {!selectedRef ? (
+                    <div className="text-center py-8 text-gray-400 border border-dashed border-gray-200 rounded-xl bg-gray-50/50 font-medium">
+                      Klik tombol <span className="text-orange-500 font-bold">Cari Referensi</span> untuk memilih transaksi
+                    </div>
+                  ) : (
+                    /* ── Preview Transaksi ─────────────────────────────── */
+                    <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                      {/* Preview Header */}
+                      <div className="bg-gradient-to-r from-orange-500 to-amber-500 p-4 text-white">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-[10px] font-black uppercase tracking-widest text-orange-100 mb-1">Referensi Terpilih</p>
+                            <p className="font-black text-lg font-mono">
+                              {tipeRetur === 'penjualan' ? refPenjualan?.noFaktur : refPembelian?.kodePembelian}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20 border border-white/30`}>
+                              {tipeRetur === 'penjualan' ? refPenjualan?.statusPembayaran : refPembelian?.statusPembelian}
+                            </span>
+                            <button onClick={() => { setSelectedRef(null); setDetails([]); }}
+                              className="p-1.5 bg-white/10 hover:bg-white/25 rounded-lg transition-all text-white text-xs font-bold">
+                              <XMarkIcon className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Preview Body */}
+                      <div className="p-4 bg-amber-50/30 space-y-4">
+                        {/* Info Grid */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                          <div className="bg-white p-3 rounded-xl border border-orange-100">
+                            <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">
+                              {tipeRetur === 'penjualan' ? 'Pelanggan' : 'Supplier'}
+                            </p>
+                            <p className="font-bold text-gray-800 text-sm leading-tight">
+                              {tipeRetur === 'penjualan' ? refPenjualan?.pelangganNama : refPembelian?.supplierNama}
+                            </p>
+                          </div>
+                          <div className="bg-white p-3 rounded-xl border border-orange-100">
+                            <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Tanggal</p>
+                            <p className="font-bold text-gray-800 text-sm">{formatDate(
+                              tipeRetur === 'penjualan' ? refPenjualan?.createdAt || null : refPembelian?.createdAt || null
+                            )}</p>
+                          </div>
+                          <div className="bg-white p-3 rounded-xl border border-orange-100">
+                            <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Subtotal</p>
+                            <p className="font-bold text-gray-800 text-sm">{formatCurrency(
+                              tipeRetur === 'penjualan' ? refPenjualan?.subtotalPenjualan || 0 : refPembelian?.subtotal || 0
+                            )}</p>
+                          </div>
+                          <div className="bg-white p-3 rounded-xl border border-orange-100">
+                            <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Final Total</p>
+                            <p className="font-bold text-orange-600 text-sm">{formatCurrency(
+                              tipeRetur === 'penjualan' ? refPenjualan?.finalTotal || 0 : refPembelian?.finalTotal || 0
+                            )}</p>
+                          </div>
+                        </div>
+
+                        {/* Detail Items Preview */}
+                        <div>
+                          <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-2">Item Transaksi ({selectedRef ? (selectedRef as any).details?.length || 0 : 0} item)</p>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {(tipeRetur === 'penjualan' ? refPenjualan?.details : refPembelian?.details)?.map((d: any) => (
+                              <div key={d.id} className="bg-white border border-orange-100 rounded-xl p-3 flex justify-between items-center">
+                                <div>
+                                  <p className="font-bold text-gray-900 text-sm">{d.namaBarangSnapshot}</p>
+                                  <p className="text-[10px] text-orange-500 font-mono font-bold">{d.kodeBarang}</p>
+                                  <p className="text-xs text-gray-400 mt-0.5">Qty: {d.jumlah} × {formatCurrency(d.hargaBarangSnapshot || d.hargaBeli || 0)}</p>
+                                </div>
+                                <p className="font-black text-gray-700 text-sm">{formatCurrency(d.totalHarga || d.subtotal || 0)}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Detail Barang untuk Retur */}
               {details.length > 0 && (
                 <div className="card shadow-sm border border-gray-100">
-                  <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-4">Detail Item Retur</p>
-                  <p className="text-xs text-amber-500 italic mb-4 font-bold">Sesuaikan jumlah item yang ingin diretur. Nol (0) berarti tidak diretur.</p>
-                  <div className="space-y-4">
-                    {details.map((d, index) => (
-                      <div key={index} className="p-5 border border-gray-100 rounded-3xl bg-gray-50/50 flex flex-col gap-3">
-                        <div className="flex justify-between items-center">
-                          <p className="font-bold text-gray-900 uppercase">{d.namaBarang}</p>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-gray-400">Qty Retur:</span>
-                            <input type="number"
-                              min="0" max={d.maxJumlah}
-                              className="w-20 px-3 py-2 text-center rounded-xl border border-gray-200 text-sm font-black text-indigo-700 focus:bg-white focus:ring-2 outline-none"
-                              value={d.jumlah}
+                  <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-1">Detail Item Retur</p>
+                  <p className="text-xs text-amber-500 italic mb-4 font-bold">Sesuaikan jumlah item. Nol (0) berarti tidak diretur.</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {details.map((d, index) => {
+                      const subtotalItem = d.hargaSatuan * d.jumlah;
+                      return (
+                        <div key={index} className="p-4 border border-gray-100 rounded-2xl bg-gray-50/50 flex flex-col gap-3">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <p className="font-bold text-gray-900 uppercase text-sm">{d.namaBarang}</p>
+                              <p className="text-[10px] text-indigo-500 font-mono font-bold">{d.kodeBarang}</p>
+                              <p className="text-xs text-gray-400 mt-0.5">Harga: {formatCurrency(d.hargaSatuan)}</p>
+                            </div>
+                            <div className="flex flex-col items-end gap-1.5 shrink-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold text-gray-400">Qty:</span>
+                                <input type="number" min="0" max={d.maxJumlah}
+                                  className="w-16 px-2 py-1.5 text-center rounded-xl border border-gray-200 text-sm font-black text-indigo-700 focus:bg-white focus:ring-2 outline-none"
+                                  value={d.jumlah}
+                                  onChange={(e) => {
+                                    let val = parseInt(e.target.value) || 0;
+                                    val = Math.min(Math.max(0, val), d.maxJumlah);
+                                    const newDet = [...details];
+                                    newDet[index].jumlah = val;
+                                    setDetails(newDet);
+                                  }}
+                                />
+                                <span className="text-xs font-bold text-gray-400">/{d.maxJumlah}</span>
+                              </div>
+                              <p className="text-sm font-black text-indigo-700">{formatCurrency(subtotalItem)}</p>
+                            </div>
+                          </div>
+                          {d.jumlah > 0 && (
+                            <input type="text" placeholder="Alasan retur item ini..."
+                              className="w-full text-xs px-3 py-2 border border-gray-200 bg-white rounded-xl focus:ring-2 focus:ring-indigo-100 outline-none"
+                              value={d.alasanRetur}
                               onChange={(e) => {
-                                let val = parseInt(e.target.value) || 0;
-                                val = Math.min(Math.max(0, val), d.maxJumlah);
                                 const newDet = [...details];
-                                newDet[index].jumlah = val;
+                                newDet[index].alasanRetur = e.target.value;
                                 setDetails(newDet);
                               }}
                             />
-                            <span className="text-xs font-bold text-gray-400">/ {d.maxJumlah}</span>
-                          </div>
+                          )}
                         </div>
-                        {d.jumlah > 0 && (
-                          <input type="text" placeholder="Alasan retur spesifik item ini..."
-                            className="w-full text-xs px-4 py-2 border border-gray-200 bg-white rounded-xl focus:ring-2 focus:ring-indigo-100 outline-none mt-2"
-                            value={d.alasanRetur}
-                            onChange={(e) => {
-                              const newDet = [...details];
-                              newDet[index].alasanRetur = e.target.value;
-                              setDetails(newDet);
-                            }}
-                          />
-                        )}
+                      );
+                    })}
+                  </div>
+
+                  {/* Subtotal Summary */}
+                  <div className="mt-4 pt-4 border-t border-gray-100 space-y-1.5 text-sm">
+                    <div className="flex justify-between text-gray-500">
+                      <span>Subtotal</span>
+                      <span className="font-medium">{formatCurrency(subtotalDetails)}</span>
+                    </div>
+                    {potonganNominal > 0 && (
+                      <div className="flex justify-between text-red-500 font-bold">
+                        <span>Potongan{persenPotonganRetur > 0 ? ` (${persenPotonganRetur}%)` : ''}</span>
+                        <span>- {formatCurrency(potonganNominal)}</span>
                       </div>
-                    ))}
+                    )}
+                    <div className="flex justify-between font-black text-gray-900 text-base pt-1 border-t border-dashed border-gray-200 mt-1">
+                      <span>Estimasi Pengembalian</span>
+                      <span className="text-green-600">{formatCurrency(baseAmount)}</span>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Sidebar Kanan - Form Info Retur */}
+            {/* Right — Sidebar */}
             <div className="space-y-6">
               <div className="card shadow-sm border border-gray-100 sticky top-6">
                 <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-4">Informasi Retur</p>
                 <div className="space-y-4">
                   <div>
                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Alasan Umum</label>
-                    <textarea
-                      className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                    <textarea className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
                       rows={3} placeholder="Barang rusak / tidak sesuai..."
-                      value={alasanRetur} onChange={e => setAlasanRetur(e.target.value)}
-                    ></textarea>
+                      value={alasanRetur} onChange={e => setAlasanRetur(e.target.value)} />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Metode Pengembalian</label>
@@ -575,64 +859,130 @@ export default function ReturPage() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (Rp)</label>
-                      <input type="number" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                      <input type="number" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
                         value={potonganRetur} onChange={e => setPotonganRetur(parseInt(e.target.value) || 0)} min="0" />
                     </div>
                     <div>
                       <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (%)</label>
-                      <input type="number" className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                      <input type="number" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
                         value={persenPotonganRetur} onChange={e => setPersenPotonganRetur(parseInt(e.target.value) || 0)} min="0" max="100" />
                     </div>
                   </div>
                 </div>
-
-                <div className="mt-8 pt-4 border-t border-gray-100">
+                <div className="mt-6 pt-4 border-t border-gray-100 space-y-2">
                   <button
-                    onClick={handleDraftSubmit}
+                    onClick={editingRetur ? handleEditSubmit : handleDraftSubmit}
                     disabled={isSubmitting || !selectedRef}
                     className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-xl shadow-indigo-200 transition-all active:scale-95 flex justify-center items-center gap-2"
                   >
-                    {isSubmitting ? <><div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> Menyimpan...</> : 'Simpan Retur'}
+                    {isSubmitting
+                      ? <><div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin"></div> Menyimpan...</>
+                      : (editingRetur ? '💾 Simpan Perubahan' : 'Simpan Retur')
+                    }
                   </button>
+                  {editingRetur && (
+                    <button onClick={() => { resetForm(); setView('list'); }}
+                      className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-2xl font-bold text-xs uppercase tracking-widest transition-all">
+                      Batal
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Modal Review (Update Status to Lunas) */}
+          {/* Review Modal (after create) */}
           {reviewRetur && (
-            <div className="modal-overlay" onClick={() => setReviewRetur(null)}>
-              <div className="modal-content max-w-lg shadow-2xl p-0 overflow-hidden rounded-[2.5rem]" onClick={e => e.stopPropagation()}>
-                <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-8 text-center relative overflow-hidden">
+            <div className="modal-overlay">
+              <div className="modal-content max-w-xl shadow-2xl p-0 overflow-hidden rounded-[2rem] max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-7 text-white relative overflow-hidden">
                   <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
-                  <CheckCircleIcon className="w-16 h-16 text-white mx-auto mb-4" />
-                  <h2 className="text-2xl font-black text-white">Retur Dikonfirmasi</h2>
-                  <p className="text-indigo-100 text-sm mt-2">ID Retur: {reviewRetur.id}</p>
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <CheckCircleIcon className="w-10 h-10 text-white mb-2" />
+                      <h2 className="text-xl font-black text-white">Retur Berhasil Dibuat!</h2>
+                      <p className="text-indigo-100 text-xs font-mono mt-1">{reviewRetur.noFaktur}</p>
+                    </div>
+                    <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10 capitalize">{reviewRetur.statusRetur}</span>
+                  </div>
                 </div>
-                <div className="p-8 space-y-6 bg-slate-50">
-                  <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
-                    <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Tentukan Status Akhir</p>
-                    <select
-                      className="w-full px-4 py-3 bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl font-bold focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
-                      value={reviewStatus}
-                      onChange={(e) => setReviewStatus(e.target.value)}
-                    >
+                <div className="p-6 bg-slate-50 space-y-5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="bg-white p-3 rounded-xl border border-gray-100">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tipe Retur</p>
+                      <p className="font-bold text-gray-800 uppercase text-sm">{reviewRetur.tipeRetur}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-gray-100">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">{reviewRetur.tipeRetur === 'penjualan' ? 'Pelanggan' : 'Supplier'}</p>
+                      <p className="font-bold text-gray-800 text-sm">{reviewRetur.namaPelanggan || reviewRetur.namaSupplier || '-'}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-gray-100">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Metode</p>
+                      <p className="font-bold text-gray-800 uppercase text-sm">{reviewRetur.metodePengembalian}</p>
+                    </div>
+                    <div className="bg-white p-3 rounded-xl border border-gray-100">
+                      <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Total Item</p>
+                      <p className="font-bold text-gray-800 text-sm">{reviewRetur.totalJumlahRetur} item</p>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Item yang Diretur</p>
+                    <div className="space-y-2">
+                      {(reviewRetur.details || []).map((d: any) => (
+                        <div key={d.id} className="flex justify-between items-center text-sm p-3 bg-white border border-gray-100 rounded-xl">
+                          <div>
+                            <p className="font-bold text-gray-900 uppercase">{d.namaBarangSnapshot}</p>
+                            {d.alasanRetur && <p className="text-xs text-amber-600 mt-0.5">{d.alasanRetur}</p>}
+                            <p className="text-xs text-gray-400 mt-0.5">Qty: {d.jumlah} × {formatCurrency(d.hargaSatuanSnapshot || 0)}</p>
+                          </div>
+                          <span className="font-bold text-gray-700">{formatCurrency(d.subtotalSnapshot || 0)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-gray-100 rounded-2xl p-4 space-y-2 text-sm">
+                    <div className="flex justify-between text-gray-500">
+                      <span>Subtotal</span>
+                      <span>{formatCurrency((reviewRetur.details || []).reduce((a: number, d: any) => a + (d.subtotalSnapshot || 0), 0))}</span>
+                    </div>
+                    {reviewRetur.potonganRetur > 0 && (
+                      <div className="flex justify-between text-red-500 font-bold">
+                        <span>Potongan ({reviewRetur.persenPotonganRetur ?? 0}%)</span>
+                        <span>- {formatCurrency(reviewRetur.potonganRetur)}</span>
+                      </div>
+                    )}
+                    {reviewRetur.pajakRetur > 0 && (
+                      <div className="flex justify-between text-gray-500">
+                        <span>Pajak ({reviewRetur.persenPajakRetur ?? 0}%)</span>
+                        <span>{formatCurrency(reviewRetur.pajakRetur)}</span>
+                      </div>
+                    )}
+                    <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
+                      <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian</span>
+                      <span className="text-2xl font-black text-green-600">{formatCurrency(reviewRetur.totalPengembalian)}</span>
+                    </div>
+                  </div>
+                  <div className="bg-white border border-indigo-100 rounded-2xl p-4">
+                    <p className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-3">Tentukan Status Akhir</p>
+                    <select className="w-full px-4 py-3 bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl font-bold focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
+                      value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value)}>
                       <option value="draft">⏳ Draft / Tertunda</option>
                       <option value="lunas">✅ Lunas / Selesai</option>
                     </select>
                     {reviewStatus === 'lunas' && (
-                      <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-xl animate-fade-in">
+                      <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-xl">
                         <p className="text-xs text-green-700 font-bold uppercase">Status diset ke Lunas</p>
-                        <p className="text-[10px] text-green-600 mt-1">Transaksi retur akan diselesaikan dan laporan keuangan akan disesuaikan.</p>
+                        <p className="text-[10px] text-green-600 mt-1">Stok akan diperbarui dan laporan keuangan disesuaikan.</p>
                       </div>
                     )}
                   </div>
-
-                  <div className="flex gap-4">
-                    <button onClick={() => { setReviewRetur(null); resetForm(); setView('list'); loadReturs(1); }} className="w-1/3 py-4 bg-gray-200 text-gray-600 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-gray-300 transition-all active:scale-95">
+                  <div className="flex gap-3">
+                    <button onClick={() => { setReviewRetur(null); resetForm(); setView('list'); loadReturs(1); }}
+                      className="w-1/3 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-gray-200 transition-all active:scale-95">
                       Nanti
                     </button>
-                    <button onClick={handleReviewConfirm} disabled={isSubmitting} className="w-2/3 py-4 bg-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all active:scale-95">
+                    <button onClick={handleReviewConfirm} disabled={isSubmitting}
+                      className="w-2/3 py-4 bg-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all active:scale-95 disabled:opacity-50">
                       {isSubmitting ? 'Memproses...' : 'Konfirmasi Status'}
                     </button>
                   </div>
@@ -641,63 +991,109 @@ export default function ReturPage() {
             </div>
           )}
 
-          {/* Modal Pencarian Referensi */}
+          {/* ── Modal Pencarian Referensi ── */}
           {showReferensiModal && (
             <div className="modal-overlay" onClick={() => setShowReferensiModal(false)}>
-              <div className="modal-content max-w-2xl shadow-2xl p-6 rounded-3xl" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-xl font-black text-gray-900 uppercase tracking-tight">Cari Referensi {tipeRetur}</h2>
-                  <button onClick={() => setShowReferensiModal(false)} className="p-2 text-gray-400 hover:text-gray-800 bg-gray-100 rounded-xl"><XMarkIcon className="w-5 h-5" /></button>
+              <div className="modal-content max-w-3xl shadow-2xl p-0 rounded-3xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                {/* Orange Header */}
+                <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-6 pt-6 pb-5">
+                  <div className="flex justify-between items-center mb-4">
+                    <div>
+                      <h2 className="text-xl font-black text-white uppercase tracking-tight">
+                        {tipeRetur === 'penjualan' ? 'Pilih Transaksi Penjualan' : 'Pilih Transaksi Pembelian'}
+                      </h2>
+                      <p className="text-orange-100 text-xs mt-0.5 font-medium">Hanya menampilkan transaksi berstatus Lunas</p>
+                    </div>
+                    <button onClick={() => setShowReferensiModal(false)} className="p-2 bg-white/20 hover:bg-white/30 rounded-xl text-white transition-all">
+                      <XMarkIcon className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input type="text"
+                      placeholder={`Cari nomor faktur / kode ${tipeRetur}...`}
+                      className="w-full pl-12 pr-4 py-3.5 bg-white rounded-2xl font-bold text-gray-700 focus:ring-2 focus:ring-orange-300 outline-none shadow-md"
+                      value={searchRefText}
+                      onChange={e => setSearchRefText(e.target.value)}
+                    />
+                  </div>
                 </div>
 
-                <div className="relative mb-6">
-                  <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input type="text" placeholder={`Cari nomor faktur / kode ${tipeRetur}...`}
-                    className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl font-bold text-gray-700 focus:bg-white focus:ring-2 focus:ring-indigo-100 outline-none"
-                    value={searchRefText} onChange={e => setSearchRefText(e.target.value)} />
-                </div>
-
-                <div className="max-h-[60vh] overflow-y-auto space-y-3">
+                {/* Grid Results */}
+                <div className="p-5 max-h-[60vh] overflow-y-auto bg-gray-50">
                   {isLoadingReferensi ? (
-                    <div className="text-center py-10 font-bold text-gray-400">Sedang mencari...</div>
+                    <div className="text-center py-12 font-bold text-gray-400">
+                      <div className="loading-spinner mx-auto mb-3"></div>
+                      Sedang mencari...
+                    </div>
                   ) : listReferensi.length === 0 ? (
-                    <div className="text-center py-10 text-gray-400 font-medium bg-gray-50 rounded-2xl border border-dashed border-gray-200">Tidak ada referensi ditemukan</div>
+                    <div className="text-center py-12 text-gray-400 font-medium bg-white rounded-2xl border border-dashed border-gray-200">
+                      Tidak ada referensi ditemukan
+                    </div>
                   ) : (
-                    listReferensi.map((item: any) => (
-                      <div key={item.id}
-                        onClick={() => { handleSelectRef(item.id); setShowReferensiModal(false); }}
-                        className="p-4 border border-gray-100 rounded-2xl bg-white hover:bg-indigo-50 hover:border-indigo-100 cursor-pointer flex justify-between items-center transition-all group"
-                      >
-                        <div>
-                          <p className="font-bold text-gray-900 uppercase group-hover:text-indigo-700">
-                            {tipeRetur === 'penjualan' ? item.noFaktur : item.kodePembelian}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {listReferensi.map((item: any) => (
+                        <div key={item.id}
+                          onClick={() => handleSelectRef(item)}
+                          className="bg-white border border-gray-200 hover:border-orange-300 hover:shadow-md hover:shadow-orange-100 rounded-2xl p-4 cursor-pointer transition-all group"
+                        >
+                          {/* Card Header */}
+                          <div className="flex justify-between items-start mb-3">
+                            <div>
+                              <p className="font-mono font-black text-gray-900 group-hover:text-orange-600 transition-colors text-sm">
+                                {tipeRetur === 'penjualan' ? item.noFaktur : item.kodePembelian}
+                              </p>
+                              <p className="text-xs text-gray-500 mt-0.5">{formatDate(item.createdAt)}</p>
+                            </div>
+                            <span className="text-[10px] font-black uppercase tracking-widest text-orange-500 bg-orange-50 px-3 py-1 rounded-lg border border-orange-200">
+                              Pilih
+                            </span>
+                          </div>
+
+                          {/* Info Badges */}
+                          <div className="flex flex-wrap gap-1.5 mb-3">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-600">
+                              📦 {item.details?.length || 0} item
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-green-50 text-green-700">
+                              💰 {formatCurrency(item.finalTotal || item.totalPenjualan || item.totalPembelian || 0)}
+                            </span>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${statusColor[item.statusPembayaran || item.statusPembelian] || 'bg-gray-100 text-gray-600'}`}>
+                              {item.statusPembayaran || item.statusPembelian}
+                            </span>
+                          </div>
+
+                          {/* Pihak */}
+                          <p className="text-sm font-bold text-gray-700 truncate">
+                            {tipeRetur === 'penjualan'
+                              ? `👤 ${item.pelangganNama || '-'}`
+                              : `🏢 ${item.supplierNama || '-'}`}
                           </p>
-                          <p className="text-xs text-gray-500 mt-1">
-                            {tipeRetur === 'penjualan' ? `Pelanggan: ${item.pelangganNama || '-'}` : `Supplier: ${item.supplierNama || '-'}`}
-                            <span className="mx-2">•</span>
-                            {formatCurrency(item.finalTotal || item.totalPenjualan || item.totalPembelian)}
-                          </p>
+
+                          {/* Item preview */}
+                          {item.details && item.details.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-gray-100">
+                              {item.details.slice(0, 2).map((d: any) => (
+                                <div key={d.id} className="flex justify-between text-xs text-gray-500 py-0.5">
+                                  <span className="font-medium truncate mr-2">{d.namaBarangSnapshot} <span className="text-gray-400">×{d.jumlah}</span></span>
+                                  <span className="font-bold shrink-0">{formatCurrency(d.totalHarga || d.subtotal || 0)}</span>
+                                </div>
+                              ))}
+                              {item.details.length > 2 && (
+                                <p className="text-[10px] text-gray-400 mt-1.5">+{item.details.length - 2} item lainnya...</p>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <span className="text-[10px] font-black uppercase tracking-widest text-indigo-500 bg-indigo-50 px-3 py-1 rounded-lg">Pilih</span>
-                      </div>
-                    ))
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
             </div>
           )}
 
-          {/* Toast */}
-          {(error || success) && (
-            <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3">
-              {error && <div className="alert alert-error px-6 py-4 shadow-xl border-red-200 bg-white">
-                <ExclamationCircleIcon className="h-6 w-6 shrink-0 text-red-500" />
-                <span className="text-sm font-bold text-red-900">{error}</span>
-                <XMarkIcon className="h-5 w-5 text-red-500 cursor-pointer ml-4" onClick={() => setError('')} />
-              </div>}
-            </div>
-          )}
-
+          <Toast />
         </div>
       </Layout>
     </ProtectedRoute>
