@@ -666,6 +666,7 @@ export const returApi = {
     supplierId?: number;
     tipeRetur: string;
     referensiId: number;
+    referensiKode: string;
     alasanRetur: string;
     metodePengembalian: string;
     potonganRetur?: number;
@@ -675,7 +676,14 @@ export const returApi = {
       jumlah: number;
       alasanRetur?: string;
     }>;
-  }) => apiClient.post('/retur', data),
+  }) => {
+    const payload = {
+      pelangganId: 0,
+      supplierId: 0,
+      ...data
+    };
+    return apiClient.post('/retur', payload);
+  },
 
   updateNew: (data: {
     id: number;
@@ -689,57 +697,7 @@ export const returApi = {
       jumlah: number;
       alasanRetur?: string;
     }>;
-  }) => apiClient.post('/retur/update-retur', data),
-
-  create: (data: {
-    id_transaksi: number;
-    jenis_retur: string;
-    alasan_retur: string;
-    catatan_retur?: string;
-    metode_pengembalian: string;
-    total_retur_uang?: number;
-    barang_retur?: {
-      id_barang: number;
-      jumlah_retur: number;
-      kondisi_barang: string;
-      keterangan?: string;
-    }[];
-  }) => apiClient.post('/retur', data),
-
-  createManual: (data: {
-    jenis_retur: string;
-    alasan_retur: string;
-    catatan_retur?: string;
-    metode_pengembalian: string;
-    total_retur_uang?: number;
-    barang_retur?: {
-      id_barang: number;
-      nama_barang: string;
-      jumlah_retur: number;
-      harga_satuan: number;
-      kondisi_barang: string;
-      keterangan?: string;
-    }[];
-  }) => apiClient.post('/retur/manual', data),
-
-  approve: (id: number) => apiClient.post(`/retur/${id}/approve`, {}),
-
-  complete: (id: number) => apiClient.post(`/retur/${id}/complete`, {}),
-
-  reject: (id: number, data: { alasan_reject: string }) =>
-    apiClient.post(`/retur/${id}/reject`, data),
-
-  getLaporan: (params?: { tanggal_dari?: string; tanggal_sampai?: string }) => {
-    const queryParams = new URLSearchParams();
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== '') {
-          queryParams.append(key, value);
-        }
-      });
-    }
-    return apiClient.get(`/retur/laporan?${queryParams.toString()}`);
-  },
+  }) => apiClient.post('/retur/update-retur', data)
 };
 
 // API untuk transaksi barang

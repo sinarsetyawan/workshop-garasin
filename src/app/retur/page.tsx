@@ -189,13 +189,13 @@ export default function ReturPage() {
   };
 
   useEffect(() => {
-    if (view === 'form') {
+    if (view === 'form' && !editingRetur) {
       loadReferensi(tipeRetur, '');
       setSearchRefText('');
       setSelectedRef(null);
       setDetails([]);
     }
-  }, [view, tipeRetur]);
+  }, [view, tipeRetur, editingRetur]);
 
   useEffect(() => {
     if (!showReferensiModal) return;
@@ -241,6 +241,7 @@ export default function ReturPage() {
       const payload: any = {
         tipeRetur,
         referensiId: selectedRef.id,
+        referensiKode: tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).noFaktur : (selectedRef as PembelianRef).kodePembelian,
         alasanRetur,
         metodePengembalian,
         potonganRetur,
@@ -304,7 +305,7 @@ export default function ReturPage() {
     }
   };
 
-  const openEdit = (r: any) => {
+  const openEdit = async (r: any) => {
     setEditingRetur(r);
     setTipeRetur(r.tipeRetur as 'penjualan' | 'pembelian');
     setAlasanRetur(r.alasanRetur || '');
@@ -321,7 +322,26 @@ export default function ReturPage() {
       alasanRetur: d.alasanRetur || ''
     }));
     setDetails(mapped);
-    setSelectedRef({ id: r.referensiId } as any);
+
+    // Load referensi lengkap dari API supaya preview tampil
+    try {
+      const searchKode = r.referensiKode || '';
+      if (r.tipeRetur === 'penjualan') {
+        const res: any = await penjualanApi.getAll({ perPage: 10, search: searchKode, status: 'lunas' });
+        const items: any[] = res?.data?.data || [];
+        const match = items.find((i: any) => i.id === r.referensiId) || items[0] || null;
+        setSelectedRef(match);
+      } else {
+        const res: any = await pembelianApi.getAll({ perPage: 10, search: searchKode, status: 'lunas' });
+        const items: any[] = res?.data?.data || [];
+        const match = items.find((i: any) => i.id === r.referensiId) || items[0] || null;
+        setSelectedRef(match);
+      }
+    } catch {
+      // Fallback: set minimal ref agar tombol simpan tetap aktif
+      setSelectedRef({ id: r.referensiId } as any);
+    }
+
     setView('form');
   };
 
@@ -495,7 +515,7 @@ export default function ReturPage() {
                                 <button onClick={() => setDetailRetur(r)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Detail">
                                   <EyeIcon className="h-4 w-4" />
                                 </button>
-                                {r.statusRetur !== 'lunas' && r.statusRetur !== 'selesai' && r.statusRetur !== 'batal' && (
+                                {r.statusRetur !== 'lunas' && (
                                   <>
                                     <button onClick={() => openEdit(r)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit Retur">
                                       <PencilIcon className="h-4 w-4" />
@@ -672,8 +692,8 @@ export default function ReturPage() {
                 </div>
               )}
 
-              {/* Pilih Referensi */}
-              {!editingRetur && (
+              {/* Pilih Referensi — show when creating OR show preview when editing */}
+              {!editingRetur ? (
                 <div className="card shadow-sm border border-gray-100">
                   <div className="flex justify-between items-center mb-4">
                     <p className="text-xs font-black uppercase text-gray-400 tracking-widest">Referensi {tipeRetur}</p>
@@ -762,9 +782,57 @@ export default function ReturPage() {
                     </div>
                   )}
                 </div>
+              ) : selectedRef && (selectedRef as any).id && Object.keys(selectedRef).length > 1 && (
+                /* ── Preview Referensi saat Edit ─────────────────────── */
+                <div className="card shadow-sm border border-gray-100">
+                  <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-3">Referensi Transaksi</p>
+                  <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                    <div className="bg-gradient-to-r from-orange-500 to-amber-500 p-4 text-white">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] font-black uppercase tracking-widest text-orange-100 mb-1">Referensi {tipeRetur}</p>
+                          <p className="font-black text-lg font-mono">
+                            {tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).noFaktur : (selectedRef as PembelianRef).kodePembelian}
+                          </p>
+                        </div>
+                        <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20 border border-white/30">
+                          {tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).statusPembayaran : (selectedRef as PembelianRef).statusPembelian}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-4 bg-amber-50/30">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div className="bg-white p-3 rounded-xl border border-orange-100">
+                          <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">
+                            {tipeRetur === 'penjualan' ? 'Pelanggan' : 'Supplier'}
+                          </p>
+                          <p className="font-bold text-gray-800 text-sm leading-tight">
+                            {tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).pelangganNama : (selectedRef as PembelianRef).supplierNama}
+                          </p>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl border border-orange-100">
+                          <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Tanggal</p>
+                          <p className="font-bold text-gray-800 text-sm">
+                            {formatDate(tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).createdAt || null : (selectedRef as PembelianRef).createdAt || null)}
+                          </p>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl border border-orange-100">
+                          <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Subtotal</p>
+                          <p className="font-bold text-gray-800 text-sm">
+                            {formatCurrency(tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).subtotalPenjualan || 0 : (selectedRef as PembelianRef).subtotal || 0)}
+                          </p>
+                        </div>
+                        <div className="bg-white p-3 rounded-xl border border-orange-100">
+                          <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Final Total</p>
+                          <p className="font-bold text-orange-600 text-sm">
+                            {formatCurrency(tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).finalTotal || 0 : (selectedRef as PembelianRef).finalTotal || 0)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-
-              {/* Detail Barang untuk Retur */}
               {details.length > 0 && (
                 <div className="card shadow-sm border border-gray-100">
                   <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-1">Detail Item Retur</p>
