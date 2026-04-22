@@ -359,11 +359,10 @@ export default function ReturPage() {
         statusRetur: editingRetur.statusRetur,
         details: activeDetails.map(d => ({ detailId: d.detailId, jumlah: d.jumlah, alasanRetur: d.alasanRetur || alasanRetur }))
       };
-      await returApi.updateNew(payload);
+      const res: any = await returApi.updateNew(payload);
       setSuccess('Retur berhasil diperbarui');
-      resetForm();
-      setView('list');
-      loadReturs(1);
+      setReviewRetur(res.data);
+      setReviewStatus(editingRetur.statusRetur);
     } catch (err: any) {
       setError(err.message || 'Gagal memperbarui retur');
     } finally {
