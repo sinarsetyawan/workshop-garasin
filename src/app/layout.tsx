@@ -6,7 +6,7 @@ import SessionProvider from '@/components/SessionProvider';
 
 export const metadata: Metadata = {
   title: "Sistem Bengkel",
-  description: "Sistem manajemen bengkel motor",
+  description: "Sistem manajemen bengkel",
 };
 
 export default function RootLayout({

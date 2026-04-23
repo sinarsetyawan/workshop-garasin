@@ -799,4 +799,55 @@ export const transaksiBarangApi = {
     apiClient.get(`/transaksi-barang/search-by-kode?kode_transaksi_barang=${encodeURIComponent(kode_transaksi_barang)}`),
 };
 
+// API untuk refund
+export const refundApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    status?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('status', params?.status ?? '');
+    queryParams.append('startDate', params?.startDate ?? '');
+    queryParams.append('endDate', params?.endDate ?? '');
+    return apiClient.get(`/refund?${queryParams.toString()}`);
+  },
+
+  getById: (id: number) => apiClient.get(`/refund/${id}`),
+
+  create: (data: {
+    transaksiId: number;
+    metodePengembalian: string;
+    alasan: string;
+    totalRefundPotongan: number;
+    details: Array<{
+      tipeItem: 'barang' | 'layanan';
+      transaksiBarangId: number;
+      transaksiLayananId: number;
+      qty: number;
+    }>;
+  }) => apiClient.post('/refund', data),
+
+  update: (data: {
+    id: number;
+    metodePengembalian: string;
+    alasan: string;
+    totalRefundPotongan: number;
+    details: Array<{
+      tipeItem: 'barang' | 'layanan';
+      transaksiBarangId: number;
+      transaksiLayananId: number;
+      qty: number;
+    }>;
+  }) => apiClient.post('/refund/update-refund', data),
+
+  delete: (id: number | string) => apiClient.delete(`/refund/${id}`),
+};
+
 export default apiClient;
