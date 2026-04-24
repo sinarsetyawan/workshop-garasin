@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { refundApi, transaksiApi } from '@/lib/api';
+import { Transaksi } from '@/lib/types';
 import {
     PlusIcon,
     TrashIcon,
@@ -47,8 +48,8 @@ export default function RefundPage() {
     const [detailRefund, setDetailRefund] = useState<any>(null);
     const [editingRefund, setEditingRefund] = useState<any>(null);
 
-    const [listReferensi, setListReferensi] = useState<any[]>([]);
-    const [selectedRef, setSelectedRef] = useState<any | null>(null);
+    const [listReferensi, setListReferensi] = useState<Transaksi[]>([]);
+    const [selectedRef, setSelectedRef] = useState<Transaksi | null>(null);
     const [isLoadingReferensi, setIsLoadingReferensi] = useState(false);
     const [showReferensiModal, setShowReferensiModal] = useState(false);
     const [searchRefText, setSearchRefText] = useState('');
@@ -59,6 +60,7 @@ export default function RefundPage() {
     const [details, setDetails] = useState<any[]>([]);
 
     const [reviewRefund, setReviewRefund] = useState<any>(null);
+    const [reviewStatus, setReviewStatus] = useState('draft');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 
@@ -98,7 +100,15 @@ export default function RefundPage() {
         setIsLoadingReferensi(true);
         setListReferensi([]);
         try {
-            const res: any = await transaksiApi.getAll({ perPage: 10, search: query, status: 'lunas' });
+            const res: any = await transaksiApi.getAll({
+                page: 1,
+                perPage: 10,
+                search: query,
+                status: '',
+                startDate: '',
+                endDate: '',
+                statusPembayaran: 'lunas'
+            });
             setListReferensi(res?.data?.data || res?.data || []);
         } catch {
             setError('Gagal memuat referensi transaksi');
@@ -122,35 +132,35 @@ export default function RefundPage() {
         return () => clearTimeout(timer);
     }, [searchRefText, showReferensiModal]);
 
-    const handleSelectRef = (item: any) => {
+    const handleSelectRef = (item: Transaksi) => {
         setSelectedRef(item);
         setShowReferensiModal(false);
 
         const mapped: any[] = [];
         if (item.barang && item.barang.length > 0) {
-            item.barang.forEach((d: any) => {
+            item.barang.forEach((d) => {
                 mapped.push({
                     id: d.id,
                     transaksiBarangId: d.id,
                     transaksiLayananId: 0,
                     tipeItem: 'barang',
-                    namaItem: d.namaBarangSnapshot || d.barang?.namaBarang || 'Barang',
-                    harga: d.harga || 0,
+                    namaItem: d.namaBarang,
+                    harga: d.hargaSatuan || 0,
                     maxJumlah: d.jumlah,
                     jumlah: d.jumlah,
                 });
             });
         }
         if (item.layanan && item.layanan.length > 0) {
-            item.layanan.forEach((d: any) => {
+            item.layanan.forEach((d) => {
                 mapped.push({
                     id: d.id,
                     transaksiBarangId: 0,
                     transaksiLayananId: d.id,
                     tipeItem: 'layanan',
-                    namaItem: d.namaLayananSnapshot || d.layanan?.namaLayanan || 'Layanan',
-                    harga: d.harga || 0,
-                    maxJumlah: 1, // Biasanya layanan qty-nya 1
+                    namaItem: d.namaLayanan,
+                    harga: d.hargaLayanan || 0,
+                    maxJumlah: 1,
                     jumlah: 1,
                 });
             });
@@ -179,11 +189,9 @@ export default function RefundPage() {
                     qty: d.jumlah
                 }))
             };
-
             const res: any = await refundApi.create(payload);
-            setSuccess('Refund berhasil dibuat');
             setReviewRefund(res.data);
-            loadRefunds(1);
+            setReviewStatus('draft');
         } catch (err: any) {
             setError(err.message || 'Gagal menyimpan refund');
         } finally {
@@ -209,11 +217,41 @@ export default function RefundPage() {
                 }))
             };
             const res: any = await refundApi.update(payload);
-            setSuccess('Refund berhasil diperbarui');
             setReviewRefund(res.data);
-            loadRefunds(1);
+            setReviewStatus(editingRefund.status || 'draft');
         } catch (err: any) {
             setError(err.message || 'Gagal memperbarui refund');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleReviewConfirm = async () => {
+        if (!reviewRefund) return;
+        setIsSubmitting(true);
+        try {
+            const activeDetails = reviewRefund.details || details.filter(d => d.jumlah > 0);
+            const payload = {
+                id: reviewRefund.id,
+                alasan: reviewRefund.alasan || alasan,
+                metodePengembalian: reviewRefund.metodePengembalian || metodePengembalian,
+                totalRefundPotongan: reviewRefund.totalRefundPotongan ?? totalRefundPotongan,
+                status: reviewStatus,
+                details: activeDetails.map((d: any) => ({
+                    tipeItem: d.tipeItem,
+                    transaksiBarangId: d.transaksiBarangId || 0,
+                    transaksiLayananId: d.transaksiLayananId || 0,
+                    qty: d.qty || d.jumlah
+                }))
+            };
+            await refundApi.update(payload);
+            setSuccess('Status refund berhasil diperbarui menjadi ' + reviewStatus);
+            setReviewRefund(null);
+            resetForm();
+            setView('list');
+            loadRefunds(1);
+        } catch (err: any) {
+            setError(err.message || 'Gagal mengupdate refund');
         } finally {
             setIsSubmitting(false);
         }
@@ -252,7 +290,15 @@ export default function RefundPage() {
 
         try {
             const searchKode = r.kodeTransaksi || '';
-            const res: any = await transaksiApi.getAll({ perPage: 10, search: searchKode });
+            const res: any = await transaksiApi.getAll({
+                page: 1,
+                perPage: 10,
+                search: searchKode,
+                status: '',
+                startDate: '',
+                endDate: '',
+                statusPembayaran: 'lunas'
+            });
             const items: any[] = res?.data?.data || res?.data || [];
             const match = items.find((i: any) => i.id === r.transaksiId) || items[0] || null;
             setSelectedRef(match);
@@ -270,6 +316,7 @@ export default function RefundPage() {
         setMetodePengembalian('cash');
         setTotalRefundPotongan(0);
         setReviewRefund(null);
+        setReviewStatus('draft');
         setEditingRefund(null);
     };
 
@@ -280,19 +327,21 @@ export default function RefundPage() {
                     <div className="alert alert-error px-6 py-4 shadow-xl border-red-200 bg-white max-w-sm">
                         <ExclamationCircleIcon className="h-6 w-6 shrink-0 text-red-500" />
                         <span className="text-sm font-bold text-red-900">{error}</span>
-                        <XMarkIcon className="h-5 w-5 text-red-500 cursor-pointer ml-4" onClick={() => setError('')} />
+                        <button onClick={() => setError('')} className="ml-4"><XMarkIcon className="h-5 w-5 text-red-500" /></button>
                     </div>
                 )}
                 {success && (
                     <div className="alert alert-success px-6 py-4 shadow-xl border-green-200 bg-white max-w-sm">
                         <CheckCircleIcon className="h-6 w-6 shrink-0 text-green-500" />
                         <span className="text-sm font-bold text-green-900">{success}</span>
-                        <XMarkIcon className="h-5 w-5 text-green-500 cursor-pointer ml-4" onClick={() => setSuccess('')} />
+                        <button onClick={() => setSuccess('')} className="ml-4"><XMarkIcon className="h-5 w-5 text-green-500" /></button>
                     </div>
                 )}
             </div>
         ) : null
     );
+
+    // ─── LIST VIEW ─────────────────────────────────────────────────────────────
 
     if (view === 'list') {
         return (
@@ -370,7 +419,8 @@ export default function RefundPage() {
                                                             <div className="text-xs text-gray-500 mt-0.5 font-medium">{formatDate(r.createdAt)}</div>
                                                         </td>
                                                         <td className="table-cell">
-                                                            <div className="text-sm font-bold text-gray-800 mt-1">{r.kodeTransaksi}</div>
+                                                            <div className="text-sm font-bold text-gray-800">{r.kodeTransaksi}</div>
+                                                            {r.namaPelanggan && <div className="text-xs text-gray-500 mt-0.5">{r.namaPelanggan}</div>}
                                                         </td>
                                                         <td className="table-cell">
                                                             <div className="font-bold text-green-600">{formatCurrency(r.totalRefund)}</div>
@@ -419,6 +469,7 @@ export default function RefundPage() {
                             )}
                         </div>
 
+                        {/* Delete Confirm Modal */}
                         {deleteConfirmId !== null && (
                             <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
                                 <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
@@ -432,6 +483,7 @@ export default function RefundPage() {
                             </div>
                         )}
 
+                        {/* Detail Modal */}
                         {detailRefund && (
                             <div className="modal-overlay" onClick={() => setDetailRefund(null)}>
                                 <div className="modal-content max-w-2xl max-h-[85vh] overflow-y-auto p-0 rounded-2xl" onClick={e => e.stopPropagation()}>
@@ -456,6 +508,10 @@ export default function RefundPage() {
                                             <div className="bg-gray-50 p-3 rounded-xl">
                                                 <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Transaksi</p>
                                                 <p className="font-bold text-gray-800 text-sm">{detailRefund.kodeTransaksi}</p>
+                                            </div>
+                                            <div className="bg-gray-50 p-3 rounded-xl">
+                                                <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Pelanggan</p>
+                                                <p className="font-bold text-gray-800 text-sm">{detailRefund.namaPelanggan || '-'}</p>
                                             </div>
                                             <div className="bg-gray-50 p-3 rounded-xl">
                                                 <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Tanggal Refund</p>
@@ -519,10 +575,14 @@ export default function RefundPage() {
         );
     }
 
+    // ─── FORM VIEW ─────────────────────────────────────────────────────────────
+
     return (
         <ProtectedRoute>
             <Layout>
                 <div className="space-y-6 pb-12">
+
+                    {/* Header */}
                     <div className="flex items-center gap-4">
                         <button onClick={() => { setView('list'); resetForm(); }} className="p-3 border border-gray-200 text-gray-500 hover:text-gray-800 hover:bg-gray-50 rounded-2xl transition-all shadow-sm">
                             <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -540,7 +600,10 @@ export default function RefundPage() {
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                        {/* Left — Main Content */}
                         <div className="lg:col-span-3 space-y-6">
+
+                            {/* Referensi Transaksi */}
                             {!editingRefund ? (
                                 <div className="card shadow-sm border border-gray-100">
                                     <div className="flex justify-between items-center mb-4">
@@ -556,15 +619,17 @@ export default function RefundPage() {
                                         </div>
                                     ) : (
                                         <div className="rounded-2xl border border-gray-100 overflow-hidden">
+                                            {/* Preview Header */}
                                             <div className="bg-gradient-to-r from-orange-500 to-amber-500 p-4 text-white">
                                                 <div className="flex items-center justify-between">
                                                     <div>
                                                         <p className="text-[10px] font-black uppercase tracking-widest text-orange-100 mb-1">Referensi Terpilih</p>
-                                                        <p className="font-black text-lg font-mono">
-                                                            {selectedRef?.kode_transaksi || selectedRef?.kodeTransaksi}
-                                                        </p>
+                                                        <p className="font-black text-lg font-mono">{selectedRef.kodeTransaksi}</p>
                                                     </div>
                                                     <div className="flex items-center gap-3">
+                                                        <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20 border border-white/30">
+                                                            {selectedRef.statusPembayaran}
+                                                        </span>
                                                         <button onClick={() => { setSelectedRef(null); setDetails([]); }}
                                                             className="p-1.5 bg-white/10 hover:bg-white/25 rounded-lg transition-all text-white text-xs font-bold">
                                                             <XMarkIcon className="h-4 w-4" />
@@ -572,10 +637,66 @@ export default function RefundPage() {
                                                     </div>
                                                 </div>
                                             </div>
+
+                                            {/* Preview Body */}
+                                            <div className="p-4 bg-amber-50/30 space-y-4">
+                                                {/* Info Grid */}
+                                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                    <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                        <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Pelanggan</p>
+                                                        <p className="font-bold text-gray-800 text-sm leading-tight">{selectedRef.namaPelanggan}</p>
+                                                    </div>
+                                                    <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                        <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Kendaraan</p>
+                                                        <p className="font-bold text-gray-800 text-sm">{selectedRef.nomorPolisi}</p>
+                                                        <p className="text-xs text-gray-500 mt-0.5">{selectedRef.merkKendaraan} {selectedRef.tipeKendaraan}</p>
+                                                    </div>
+                                                    <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                        <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Tanggal Servis</p>
+                                                        <p className="font-bold text-gray-800 text-sm">{formatDate(selectedRef.tanggalServis)}</p>
+                                                    </div>
+                                                    <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                        <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Total Biaya</p>
+                                                        <p className="font-bold text-orange-600 text-sm">{formatCurrency(selectedRef.totalBiaya)}</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Item Preview */}
+                                                {(selectedRef.layanan?.length > 0 || selectedRef.barang?.length > 0) && (
+                                                    <div>
+                                                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-2">
+                                                            Item Transaksi ({(selectedRef.layanan?.length || 0) + (selectedRef.barang?.length || 0)} item)
+                                                        </p>
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                                            {selectedRef.layanan?.map((l) => (
+                                                                <div key={l.id} className="bg-white border border-orange-100 rounded-xl p-3 flex justify-between items-center">
+                                                                    <div>
+                                                                        <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                                                                        <p className="text-[10px] text-indigo-500 font-mono font-bold uppercase">Layanan</p>
+                                                                        <p className="text-xs text-gray-400 mt-0.5">1 × {formatCurrency(l.hargaLayanan || 0)}</p>
+                                                                    </div>
+                                                                    <p className="font-black text-gray-700 text-sm">{formatCurrency(l.hargaLayanan || 0)}</p>
+                                                                </div>
+                                                            ))}
+                                                            {selectedRef.barang?.map((b) => (
+                                                                <div key={b.id} className="bg-white border border-orange-100 rounded-xl p-3 flex justify-between items-center">
+                                                                    <div>
+                                                                        <p className="font-bold text-gray-900 text-sm">{b.namaBarang}</p>
+                                                                        <p className="text-[10px] text-purple-500 font-mono font-bold uppercase">Barang</p>
+                                                                        <p className="text-xs text-gray-400 mt-0.5">{b.jumlah} × {formatCurrency(b.hargaSatuan || 0)}</p>
+                                                                    </div>
+                                                                    <p className="font-black text-gray-700 text-sm">{formatCurrency(b.subtotal || 0)}</p>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     )}
                                 </div>
                             ) : selectedRef && (
+                                /* Preview Referensi saat Edit */
                                 <div className="card shadow-sm border border-gray-100">
                                     <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-3">Referensi Transaksi</p>
                                     <div className="rounded-2xl border border-gray-100 overflow-hidden">
@@ -583,9 +704,31 @@ export default function RefundPage() {
                                             <div className="flex items-center justify-between">
                                                 <div>
                                                     <p className="text-[10px] font-black uppercase tracking-widest text-orange-100 mb-1">Referensi</p>
-                                                    <p className="font-black text-lg font-mono">
-                                                        {editingRefund.kodeTransaksi}
-                                                    </p>
+                                                    <p className="font-black text-lg font-mono">{editingRefund.kodeTransaksi}</p>
+                                                </div>
+                                                <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/20 border border-white/30">
+                                                    {(selectedRef as Transaksi).statusPembayaran}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div className="p-4 bg-amber-50/30">
+                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                                <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                    <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Pelanggan</p>
+                                                    <p className="font-bold text-gray-800 text-sm leading-tight">{(selectedRef as Transaksi).namaPelanggan}</p>
+                                                </div>
+                                                <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                    <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Kendaraan</p>
+                                                    <p className="font-bold text-gray-800 text-sm">{(selectedRef as Transaksi).nomorPolisi}</p>
+                                                    <p className="text-xs text-gray-500 mt-0.5">{(selectedRef as Transaksi).merkKendaraan}</p>
+                                                </div>
+                                                <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                    <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Tanggal Servis</p>
+                                                    <p className="font-bold text-gray-800 text-sm">{formatDate((selectedRef as Transaksi).tanggalServis)}</p>
+                                                </div>
+                                                <div className="bg-white p-3 rounded-xl border border-orange-100">
+                                                    <p className="text-[10px] font-black uppercase text-orange-400 tracking-widest mb-1">Total Biaya</p>
+                                                    <p className="font-bold text-orange-600 text-sm">{formatCurrency((selectedRef as Transaksi).totalBiaya)}</p>
                                                 </div>
                                             </div>
                                         </div>
@@ -593,6 +736,7 @@ export default function RefundPage() {
                                 </div>
                             )}
 
+                            {/* Detail Item Refund */}
                             {details.length > 0 && (
                                 <div className="card shadow-sm border border-gray-100">
                                     <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-1">Detail Item Refund</p>
@@ -632,6 +776,7 @@ export default function RefundPage() {
                                         })}
                                     </div>
 
+                                    {/* Subtotal Summary */}
                                     <div className="mt-4 pt-4 border-t border-gray-100 space-y-1.5 text-sm">
                                         <div className="flex justify-between text-gray-500">
                                             <span>Subtotal</span>
@@ -652,6 +797,7 @@ export default function RefundPage() {
                             )}
                         </div>
 
+                        {/* Right — Sidebar */}
                         <div className="space-y-6">
                             <div className="card shadow-sm border border-gray-100 sticky top-6">
                                 <p className="text-xs font-black uppercase text-gray-400 tracking-widest mb-4">Informasi Refund</p>
@@ -699,6 +845,124 @@ export default function RefundPage() {
                         </div>
                     </div>
 
+                    {/* Review Modal (after create / edit) */}
+                    {reviewRefund && (
+                        <div className="modal-overlay">
+                            <div className="modal-content max-w-xl shadow-2xl p-0 overflow-hidden rounded-[2rem] max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                                <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-7 text-white relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
+                                    <div className="flex items-start justify-between">
+                                        <div>
+                                            <CheckCircleIcon className="w-10 h-10 text-white mb-2" />
+                                            <h2 className="text-xl font-black text-white">
+                                                {editingRefund ? 'Refund Berhasil Diperbarui!' : 'Refund Berhasil Dibuat!'}
+                                            </h2>
+                                            <p className="text-indigo-100 text-xs font-mono mt-1">{reviewRefund.kodeRefund || `RF-${reviewRefund.id}`}</p>
+                                        </div>
+                                        <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10 capitalize">{reviewRefund.status}</span>
+                                    </div>
+                                </div>
+                                <div className="p-6 bg-slate-50 space-y-5">
+                                    {/* Info Grid */}
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="bg-white p-3 rounded-xl border border-gray-100">
+                                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Metode</p>
+                                            <p className="font-bold text-gray-800 uppercase text-sm">{reviewRefund.metodePengembalian}</p>
+                                        </div>
+                                        <div className="bg-white p-3 rounded-xl border border-gray-100">
+                                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Transaksi</p>
+                                            <p className="font-bold text-gray-800 text-sm">{reviewRefund.kodeTransaksi}</p>
+                                        </div>
+                                        <div className="bg-white p-3 rounded-xl border border-gray-100">
+                                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Pelanggan</p>
+                                            <p className="font-bold text-gray-800 text-sm">{reviewRefund.namaPelanggan || '-'}</p>
+                                        </div>
+                                        <div className="bg-white p-3 rounded-xl border border-gray-100">
+                                            <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-1">Total Item</p>
+                                            <p className="font-bold text-gray-800 text-sm">{reviewRefund.details?.length || 0} item</p>
+                                        </div>
+                                    </div>
+
+                                    {/* Item List */}
+                                    <div>
+                                        <p className="text-[10px] font-black uppercase text-gray-400 tracking-widest mb-3">Item yang Direfund</p>
+                                        <div className="space-y-2">
+                                            {(reviewRefund.details || []).map((d: any, idx: number) => (
+                                                <div key={idx} className="flex justify-between items-center text-sm p-3 bg-white border border-gray-100 rounded-xl">
+                                                    <div>
+                                                        <p className="font-bold text-gray-900 uppercase">{d.namaItem}</p>
+                                                        <p className="text-[10px] text-gray-500 uppercase">{d.tipeItem}</p>
+                                                        <p className="text-xs text-gray-400 mt-0.5">Qty: {d.qty} × {formatCurrency(d.harga || 0)}</p>
+                                                    </div>
+                                                    <span className="font-bold text-gray-700">{formatCurrency(d.subtotal || 0)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Total Summary */}
+                                    <div className="bg-white border border-gray-100 rounded-2xl p-4 space-y-2 text-sm">
+                                        <div className="flex justify-between text-gray-500">
+                                            <span>Subtotal</span>
+                                            <span>{formatCurrency(reviewRefund.subTotalRefund || 0)}</span>
+                                        </div>
+                                        {reviewRefund.totalRefundPotongan > 0 && (
+                                            <div className="flex justify-between text-red-500 font-bold">
+                                                <span>Potongan</span>
+                                                <span>- {formatCurrency(reviewRefund.totalRefundPotongan)}</span>
+                                            </div>
+                                        )}
+                                        {reviewRefund.totalDiskonRefund > 0 && (
+                                            <div className="flex justify-between text-red-500 font-bold">
+                                                <span>Diskon</span>
+                                                <span>- {formatCurrency(reviewRefund.totalDiskonRefund)}</span>
+                                            </div>
+                                        )}
+                                        {reviewRefund.totalPajakRefund > 0 && (
+                                            <div className="flex justify-between text-gray-500">
+                                                <span>Pajak</span>
+                                                <span>{formatCurrency(reviewRefund.totalPajakRefund)}</span>
+                                            </div>
+                                        )}
+                                        <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
+                                            <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian</span>
+                                            <span className="text-2xl font-black text-green-600">{formatCurrency(reviewRefund.totalRefund)}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Status Selector */}
+                                    <div className="bg-white border border-indigo-100 rounded-2xl p-4">
+                                        <p className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-3">Tentukan Status Akhir</p>
+                                        <select className="w-full px-4 py-3 bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl font-bold focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
+                                            value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value)}>
+                                            <option value="draft">⏳ Draft / Tertunda</option>
+                                            <option value="lunas">✅ Lunas / Selesai</option>
+                                        </select>
+                                        {reviewStatus === 'lunas' && (
+                                            <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-xl">
+                                                <p className="text-xs text-green-700 font-bold uppercase">Status diset ke Lunas</p>
+                                                <p className="text-[10px] text-green-600 mt-1">Laporan keuangan akan disesuaikan.</p>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Buttons */}
+                                    <div className="flex gap-3">
+                                        <button onClick={() => { setReviewRefund(null); resetForm(); setView('list'); loadRefunds(1); }}
+                                            className="w-1/3 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-gray-200 transition-all active:scale-95">
+                                            Nanti
+                                        </button>
+                                        <button onClick={handleReviewConfirm} disabled={isSubmitting}
+                                            className="w-2/3 py-4 bg-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all active:scale-95 disabled:opacity-50">
+                                            {isSubmitting ? 'Memproses...' : 'Konfirmasi Status'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Modal Pencarian Referensi */}
                     {showReferensiModal && (
                         <div className="modal-overlay" onClick={() => setShowReferensiModal(false)}>
                             <div className="modal-content max-w-3xl shadow-2xl p-0 rounded-3xl overflow-hidden" onClick={e => e.stopPropagation()}>
@@ -715,7 +979,7 @@ export default function RefundPage() {
                                     <div className="relative">
                                         <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
                                         <input type="text"
-                                            placeholder="Cari kode transaksi..."
+                                            placeholder="Cari kode transaksi / pelanggan..."
                                             className="w-full pl-12 pr-4 py-3.5 bg-white rounded-2xl font-bold text-gray-700 focus:ring-2 focus:ring-orange-300 outline-none shadow-md"
                                             value={searchRefText}
                                             onChange={e => setSearchRefText(e.target.value)}
@@ -743,9 +1007,9 @@ export default function RefundPage() {
                                                     <div className="flex justify-between items-start mb-3">
                                                         <div>
                                                             <p className="font-mono font-black text-gray-900 group-hover:text-orange-600 transition-colors text-sm">
-                                                                {item.kode_transaksi || item.kodeTransaksi}
+                                                                {item.kodeTransaksi}
                                                             </p>
-                                                            <p className="text-xs text-gray-500 mt-0.5">{formatDate(item.createdAt || item.tanggal_transaksi)}</p>
+                                                            <p className="text-xs text-gray-500 mt-0.5">{formatDate(item.createdAt)}</p>
                                                         </div>
                                                         <span className="text-[10px] font-black uppercase tracking-widest text-orange-500 bg-orange-50 px-3 py-1 rounded-lg border border-orange-200">
                                                             Pilih
@@ -757,25 +1021,38 @@ export default function RefundPage() {
                                                             📦 {(item.barang?.length || 0) + (item.layanan?.length || 0)} item
                                                         </span>
                                                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-green-50 text-green-700">
-                                                            💰 {formatCurrency(item.total_bayar || item.total_tagihan || 0)}
+                                                            💰 {formatCurrency(item.totalBiaya || item.total_bayar || 0)}
+                                                        </span>
+                                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${statusColor[item.statusPembayaran] || 'bg-gray-100 text-gray-600'}`}>
+                                                            {item.statusPembayaran}
                                                         </span>
                                                     </div>
+
+                                                    <p className="text-sm font-bold text-gray-700 truncate">
+                                                        👤 {item.namaPelanggan || '-'}
+                                                    </p>
+
+                                                    {(item.barang?.length > 0 || item.layanan?.length > 0) && (
+                                                        <div className="mt-3 pt-3 border-t border-gray-100">
+                                                            {[...(item.layanan || []), ...(item.barang || [])].slice(0, 2).map((d: any) => (
+                                                                <div key={d.id} className="flex justify-between text-xs text-gray-500 py-0.5">
+                                                                    <span className="font-medium truncate mr-2">
+                                                                        {d.namaLayanan || d.namaBarang}
+                                                                        <span className="text-gray-400"> ×{d.jumlah || 1}</span>
+                                                                    </span>
+                                                                    <span className="font-bold shrink-0">{formatCurrency(d.hargaLayanan || d.subtotal || 0)}</span>
+                                                                </div>
+                                                            ))}
+                                                            {(item.barang?.length || 0) + (item.layanan?.length || 0) > 2 && (
+                                                                <p className="text-[10px] text-gray-400 mt-1.5">+{(item.barang?.length || 0) + (item.layanan?.length || 0) - 2} item lainnya...</p>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ))}
                                         </div>
                                     )}
                                 </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {reviewRefund && (
-                        <div className="modal-overlay" onClick={() => { setReviewRefund(null); setView('list'); }}>
-                            <div className="modal-content max-w-sm text-center">
-                                <CheckCircleIcon className="w-16 h-16 text-green-500 mx-auto mb-4" />
-                                <h2 className="text-2xl font-bold text-gray-900 mb-2">Berhasil!</h2>
-                                <p className="text-gray-600 mb-6">Refund telah berhasil disimpan dengan kode {reviewRefund.kodeRefund || reviewRefund.id}.</p>
-                                <button onClick={() => { setReviewRefund(null); setView('list'); }} className="btn-primary w-full">Tutup</button>
                             </div>
                         </div>
                     )}

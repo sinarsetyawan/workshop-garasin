@@ -437,7 +437,7 @@ export const mekanikApi = {
 
 // Transaksi API
 export const transaksiApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string; statusPembayaran?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
@@ -445,6 +445,7 @@ export const transaksiApi = {
     queryParams.append('status', params?.status ?? '');
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
+    if (params?.statusPembayaran) queryParams.append('statusPembayaran', params.statusPembayaran);
     return apiClient.get(`/transaksi?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/transaksi/${id}`),
@@ -839,6 +840,7 @@ export const refundApi = {
     metodePengembalian: string;
     alasan: string;
     totalRefundPotongan: number;
+    status?: string;
     details: Array<{
       tipeItem: 'barang' | 'layanan';
       transaksiBarangId: number;
