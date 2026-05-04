@@ -559,9 +559,15 @@ export default function RefundPage() {
                                                     <span>{formatCurrency(detailRefund.totalPajakRefund)}</span>
                                                 </div>
                                             )}
+                                            {detailRefund.selisihPembulatan > 0 && (
+                                                <div className="flex justify-between text-amber-500 text-sm">
+                                                    <span>Selisih Pembulatan</span>
+                                                    <span className="font-medium">{formatCurrency(detailRefund.selisihPembulatan)}</span>
+                                                </div>
+                                            )}
                                             <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-                                                <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian</span>
-                                                <span className="text-2xl font-black text-green-600">{formatCurrency(detailRefund.totalRefund)}</span>
+                                                <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian (Final)</span>
+                                                <span className="text-2xl font-black text-green-600">{formatCurrency(detailRefund.totalBiayaFinal || detailRefund.totalRefund)}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -792,6 +798,7 @@ export default function RefundPage() {
                                             <span>Estimasi Pengembalian</span>
                                             <span className="text-green-600">{formatCurrency(baseAmount)}</span>
                                         </div>
+                                        <p className="text-[10px] text-gray-400 italic mt-2">*Final cost akan dihitung setelah pajak dibulati ke bawah</p>
                                     </div>
                                 </div>
                             )}
@@ -924,9 +931,15 @@ export default function RefundPage() {
                                                 <span>{formatCurrency(reviewRefund.totalPajakRefund)}</span>
                                             </div>
                                         )}
+                                        {reviewRefund.selisihPembulatan > 0 && (
+                                            <div className="flex justify-between text-amber-500 text-sm">
+                                                <span>Selisih Pembulatan</span>
+                                                <span className="font-medium">{formatCurrency(reviewRefund.selisihPembulatan)}</span>
+                                            </div>
+                                        )}
                                         <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-                                            <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian</span>
-                                            <span className="text-2xl font-black text-green-600">{formatCurrency(reviewRefund.totalRefund)}</span>
+                                            <span className="font-bold text-gray-900 uppercase tracking-wider">Total Pengembalian (Final)</span>
+                                            <span className="text-2xl font-black text-green-600">{formatCurrency(reviewRefund.totalBiayaFinal || reviewRefund.totalRefund)}</span>
                                         </div>
                                     </div>
 
