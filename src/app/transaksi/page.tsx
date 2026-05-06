@@ -137,6 +137,7 @@ interface PaginationInfo {
 
 // Form item types
 interface FormLayanan {
+  type: 'master' | 'manual';
   layananId: number;
   namaLayanan: string;
   hargaLayanan: number;
@@ -210,6 +211,11 @@ export default function TransaksiPage() {
   // Modal state
   const [showPelangganModal, setShowPelangganModal] = useState(false);
   const [showLayananModal, setShowLayananModal] = useState(false);
+  const [layananModalType, setLayananModalType] = useState<'master' | 'manual'>('master');
+  const [manualNama, setManualNama] = useState('');
+  const [manualHarga, setManualHarga] = useState(0);
+  const [manualMekanikId, setManualMekanikId] = useState(0);
+  const [manualKeterangan, setManualKeterangan] = useState('');
   const [showBarangModal, setShowBarangModal] = useState(false);
   const [pelangganSearch, setPelangganSearch] = useState('');
   const [layananSearch, setLayananSearch] = useState('');
@@ -384,7 +390,8 @@ export default function TransaksiPage() {
     setKmServis(item.kmServis?.toString() || '');
     // Restore layanan
     setFormLayanan(item.layanan.map(l => ({
-      layananId: l.layananId, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan,
+      type: (l.layananId ? 'master' : 'manual') as 'master' | 'manual',
+      layananId: l.layananId || 0, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan,
       mekanikId: l.mekanikId, namaMekanik: l.namaMekanik, keterangan: l.keterangan || '',
     })));
     // Restore barang
@@ -413,7 +420,14 @@ export default function TransaksiPage() {
       const payload = {
         pelangganId: editingTransaksi?.pelangganId ?? selectedPelanggan!.id,
         kendaraanId: editingTransaksi?.kendaraanId ?? selectedKendaraan!.id,
-        layanan: formLayanan.map(l => ({ layananId: l.layananId, mekanikId: l.mekanikId, keterangan: l.keterangan })),
+        layanan: formLayanan.map(l => ({
+          type: l.type,
+          layananId: l.type === 'master' ? l.layananId : undefined,
+          namaLayanan: l.type === 'manual' ? l.namaLayanan : undefined,
+          harga: l.hargaLayanan,
+          mekanikId: l.mekanikId,
+          keterangan: l.keterangan,
+        })),
         barang: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
         diskon, diskonPersen, metodeBayar, nominalDiterima,
         statusServis, statusPembayaran, keterangan, kmServis: parseInt(kmServis) || 0, keluhan,
@@ -475,7 +489,14 @@ export default function TransaksiPage() {
         id: reviewTransaksi.id,
         pelangganId: reviewTransaksi.pelangganId,
         kendaraanId: reviewTransaksi.kendaraanId,
-        layanan: reviewTransaksi.layanan.map(l => ({ layananId: l.layananId, mekanikId: l.mekanikId, keterangan: l.keterangan })),
+        layanan: reviewTransaksi.layanan.map(l => ({
+          type: l.layananId ? 'master' : 'manual',
+          layananId: l.layananId || undefined,
+          namaLayanan: l.layananId ? undefined : l.namaLayanan,
+          harga: l.hargaLayanan,
+          mekanikId: l.mekanikId,
+          keterangan: l.keterangan,
+        })),
         barang: reviewTransaksi.barang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
         diskon: reviewTransaksi.diskon,
         diskonPersen: 0,
@@ -1601,8 +1622,13 @@ export default function TransaksiPage() {
                             <svg className="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                           </div>
                           <div>
-                            <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
-                            <div className="flex items-center gap-2 mt-2">
+                            <div className="flex items-center gap-2 mb-1">
+                              <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
+                              <span className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${l.type === 'manual' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>
+                                {l.type === 'manual' ? '✏ Manual' : '⚙ Master'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 mt-1">
                               <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md uppercase tracking-wider">{l.namaMekanik}</span>
                               {l.keterangan && <span className="text-[10px] text-gray-500 italic bg-gray-50 px-2 py-0.5 rounded-md border border-gray-100">{l.keterangan}</span>}
                             </div>
@@ -1986,58 +2012,126 @@ export default function TransaksiPage() {
             <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
               <div className="sticky top-0 bg-white z-10 p-5 border-b border-gray-100">
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-base font-bold text-gray-900">Pilih Layanan</h2>
+                  <h2 className="text-base font-bold text-gray-900">Tambah Layanan</h2>
                   <button onClick={() => setShowLayananModal(false)} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg"><XMarkIcon className="h-4 w-4" /></button>
                 </div>
-                <div className="relative">
-                  <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <input type="text" placeholder="Cari layanan..." className="input-field pl-10 text-sm bg-gray-50 border-gray-200 focus:bg-white"
-                    value={layananSearch} onChange={e => setLayananSearch(e.target.value)} />
+                {/* Tab Toggle */}
+                <div className="flex gap-2 p-1 bg-gray-100 rounded-xl mb-3">
+                  <button
+                    onClick={() => setLayananModalType('master')}
+                    className={`flex-1 py-2 text-xs font-black rounded-lg uppercase tracking-widest transition-all ${layananModalType === 'master' ? 'bg-white shadow text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+                  >⚙ Master Layanan</button>
+                  <button
+                    onClick={() => setLayananModalType('manual')}
+                    className={`flex-1 py-2 text-xs font-black rounded-lg uppercase tracking-widest transition-all ${layananModalType === 'manual' ? 'bg-white shadow text-amber-600' : 'text-gray-500 hover:text-gray-700'}`}
+                  >✏ Input Manual</button>
                 </div>
-              </div>
-              <div className="p-4 space-y-2">
-                {layananLoading ? (
-                  <div className="flex flex-col items-center justify-center py-10">
-                    <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-2" />
-                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari layanan...</p>
+                {layananModalType === 'master' && (
+                  <div className="relative">
+                    <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <input type="text" placeholder="Cari layanan..." className="input-field pl-10 text-sm bg-gray-50 border-gray-200 focus:bg-white"
+                      value={layananSearch} onChange={e => setLayananSearch(e.target.value)} />
                   </div>
-                ) : filteredLayanan.length === 0 ? (
-                  <p className="text-center py-8 text-gray-400 text-sm">Tidak ada layanan ditemukan</p>
-                ) : (
-                  filteredLayanan.map(l => {
-                    const alreadyAdded = formLayanan.some(fl => fl.layananId === l.id);
-                    return (
-                      <div key={l.id} className={`p-4 border rounded-xl transition-all ${alreadyAdded ? 'border-green-200 bg-green-50' : 'border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30'}`}>
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
-                            <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
-                          </div>
-                          {alreadyAdded && <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase">✓ Ditambahkan</span>}
+                )}
+              </div>
+
+              <div className="p-4">
+                {layananModalType === 'manual' ? (
+                  /* ── Form Manual ── */
+                  <div className="space-y-4">
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                      <p className="text-xs font-bold text-amber-700 mb-3 uppercase tracking-widest">Definisikan layanan secara bebas</p>
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Nama Layanan *</label>
+                          <input type="text" placeholder="Contoh: Tune Up Karburator" className="input-field text-sm bg-white border-gray-200"
+                            value={manualNama} onChange={e => setManualNama(e.target.value)} />
                         </div>
-                        {!alreadyAdded && (
-                          <div className="mt-3 space-y-2">
-                            <select id={`mek-${l.id}`} className="input-field text-sm bg-gray-50 border-gray-200 focus:bg-white" defaultValue="">
-                              <option value="">Pilih Mekanik</option>
-                              {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
-                            </select>
-                            <div className="flex gap-2">
-                              <input type="text" placeholder="Keterangan (opsional)" className="input-field text-sm flex-1 bg-gray-50 border-gray-200 focus:bg-white" id={`ket-${l.id}`} />
-                              <button onClick={() => {
-                                const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
-                                const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
-                                const mekId = parseInt(mekEl?.value);
-                                if (!mekId) { setError('Pilih mekanik terlebih dahulu'); return; }
-                                const mek = mekanikMaster.find(m => m.id === mekId);
-                                setFormLayanan(prev => [...prev, { layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
-                                setError('');
-                              }} className="btn-primary text-sm px-4">Tambah</button>
-                            </div>
-                          </div>
-                        )}
+                        <div>
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Harga (Rp) *</label>
+                          <input type="number" min={0} placeholder="0" className="input-field text-sm bg-white border-gray-200"
+                            value={manualHarga || ''} onChange={e => setManualHarga(parseInt(e.target.value) || 0)} />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Mekanik *</label>
+                          <select className="input-field text-sm bg-white border-gray-200"
+                            value={manualMekanikId || ''} onChange={e => setManualMekanikId(parseInt(e.target.value) || 0)}>
+                            <option value="">Pilih Mekanik</option>
+                            {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Keterangan (opsional)</label>
+                          <input type="text" placeholder="Catatan tambahan..." className="input-field text-sm bg-white border-gray-200"
+                            value={manualKeterangan} onChange={e => setManualKeterangan(e.target.value)} />
+                        </div>
+                        <button
+                          onClick={() => {
+                            if (!manualNama.trim()) { setError('Nama layanan wajib diisi'); return; }
+                            if (manualHarga <= 0) { setError('Harga harus lebih dari 0'); return; }
+                            if (!manualMekanikId) { setError('Pilih mekanik terlebih dahulu'); return; }
+                            const mek = mekanikMaster.find(m => m.id === manualMekanikId);
+                            setFormLayanan(prev => [...prev, {
+                              type: 'manual', layananId: 0,
+                              namaLayanan: manualNama.trim(), hargaLayanan: manualHarga,
+                              mekanikId: manualMekanikId, namaMekanik: mek?.nama ?? '',
+                              keterangan: manualKeterangan,
+                            }]);
+                            setManualNama(''); setManualHarga(0); setManualMekanikId(0); setManualKeterangan('');
+                            setError(''); setShowLayananModal(false);
+                          }}
+                          className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
+                        >+ Tambah Layanan Manual</button>
                       </div>
-                    );
-                  })
+                    </div>
+                  </div>
+                ) : (
+                  /* ── Master List ── */
+                  <div className="space-y-2">
+                    {layananLoading ? (
+                      <div className="flex flex-col items-center justify-center py-10">
+                        <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-2" />
+                        <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari layanan...</p>
+                      </div>
+                    ) : filteredLayanan.length === 0 ? (
+                      <p className="text-center py-8 text-gray-400 text-sm">Tidak ada layanan ditemukan</p>
+                    ) : (
+                      filteredLayanan.map(l => {
+                        const alreadyAdded = formLayanan.some(fl => fl.type === 'master' && fl.layananId === l.id);
+                        return (
+                          <div key={l.id} className={`p-4 border rounded-xl transition-all ${alreadyAdded ? 'border-green-200 bg-green-50' : 'border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30'}`}>
+                            <div className="flex justify-between items-start mb-2">
+                              <div>
+                                <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                                <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
+                              </div>
+                              {alreadyAdded && <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase">✓ Ditambahkan</span>}
+                            </div>
+                            {!alreadyAdded && (
+                              <div className="mt-3 space-y-2">
+                                <select id={`mek-${l.id}`} className="input-field text-sm bg-gray-50 border-gray-200 focus:bg-white" defaultValue="">
+                                  <option value="">Pilih Mekanik</option>
+                                  {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
+                                </select>
+                                <div className="flex gap-2">
+                                  <input type="text" placeholder="Keterangan (opsional)" className="input-field text-sm flex-1 bg-gray-50 border-gray-200 focus:bg-white" id={`ket-${l.id}`} />
+                                  <button onClick={() => {
+                                    const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
+                                    const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
+                                    const mekId = parseInt(mekEl?.value);
+                                    if (!mekId) { setError('Pilih mekanik terlebih dahulu'); return; }
+                                    const mek = mekanikMaster.find(m => m.id === mekId);
+                                    setFormLayanan(prev => [...prev, { type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
+                                    setError('');
+                                  }} className="btn-primary text-sm px-4">Tambah</button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 )}
               </div>
             </div>
