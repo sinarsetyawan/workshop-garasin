@@ -308,11 +308,28 @@ export const supplierApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
-    queryParams.append('perPage', (params?.perPage ?? 100).toString());
-    queryParams.append('search', params?.search ?? '');
-    queryParams.append('status', params?.status ?? '');
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
     return apiClient.get(`/supplier?${queryParams.toString()}`);
   },
+  create: (data: {
+    namaSupplier: string;
+    noHp?: string;
+    email?: string;
+    alamat: string;
+    namaKontak?: string;
+  }) => apiClient.post('/supplier', data),
+  update: (data: {
+    id: number;
+    namaSupplier: string;
+    noHp?: string;
+    email?: string;
+    alamat: string;
+    namaKontak?: string;
+    status?: string;
+  }) => apiClient.post('/supplier/update-supplier', data),
+  delete: (id: number) => apiClient.delete(`/supplier/${id}`),
 };
 
 // Barang API
