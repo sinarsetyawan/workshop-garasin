@@ -159,15 +159,15 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         </svg>
       )
     },
-    // {
-    //   title: 'Refund',
-    //   href: '/refund',
-    //   icon: (
-    //     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    //       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-    //     </svg>
-    //   )
-    // }
+    {
+      title: 'Antrian',
+      href: '/antrian',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
+        </svg>
+      )
+    }
   ];
 
   return (

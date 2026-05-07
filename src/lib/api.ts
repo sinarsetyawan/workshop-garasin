@@ -452,6 +452,32 @@ export const mekanikApi = {
   delete: (id: number) => apiClient.delete(`/mekanik/${id}`),
 };
 
+// Antrian API
+export const antrianApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    status?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
+    return apiClient.get(`/antrian?${queryParams.toString()}`);
+  },
+  create: (data: { pelangganId: number; statusAntrian?: string }) =>
+    apiClient.post('/antrian', data),
+  update: (data: { id: number; pelangganId: number; statusAntrian?: string }) =>
+    apiClient.post('/antrian/update-antrian', data),
+  delete: (id: number) => apiClient.delete(`/antrian/${id}`),
+};
+
 // Transaksi API
 export const transaksiApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string; statusPembayaran?: string }) => {
