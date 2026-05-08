@@ -1,0 +1,697 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import ProtectedRoute from '@/components/ProtectedRoute';
+import Layout from '@/components/Layout';
+import { tagihanPlatformApi } from '@/lib/api';
+import {
+  EyeIcon,
+  PencilIcon,
+  TrashIcon,
+} from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+interface TagihanPlatform {
+  id: number;
+  perusahaanId: number | null;
+  periodeBulan: number;
+  periodeTahun: number;
+  totalTransaksi: number;
+  totalFeePlatform: number | string;
+  status: string; // pending | paid | overdue
+  invoiceNumber: string | null;
+  ipaymuReference: string | null;
+  paymentUrl: string | null;
+  jatuhTempo: string | null;
+  createdAt: string | null;
+  paidAt: string | null;
+  createdBy: number | null;
+  updatedBy: number | null;
+}
+
+interface PaginationInfo {
+  currentPage: number;
+  perPage: number;
+  totalPages: number;
+  totalItems: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+const STATUS_OPTIONS = ['pending', 'paid', 'overdue'];
+
+const NAMA_BULAN = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const formatCurrency = (n: number | string | null | undefined) => {
+  const num = typeof n === 'string' ? parseFloat(n) : (n ?? 0);
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: 0,
+  }).format(isNaN(num as number) ? 0 : (num as number));
+};
+
+const formatDate = (s: string | null) =>
+  s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+
+const formatDateTime = (s: string | null) =>
+  s
+    ? new Date(s).toLocaleString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '-';
+
+const formatPeriode = (bulan: number, tahun: number) => {
+  const namaBulan = NAMA_BULAN[bulan - 1] || `Bulan ${bulan}`;
+  return `${namaBulan} ${tahun}`;
+};
+
+const statusBadgeClass = (status: string) => {
+  switch (status?.toLowerCase()) {
+    case 'paid':
+      return 'bg-green-100 text-green-700';
+    case 'pending':
+      return 'bg-amber-100 text-amber-700';
+    case 'overdue':
+      return 'bg-red-100 text-red-700';
+    default:
+      return 'bg-gray-100 text-gray-600';
+  }
+};
+
+const statusLabel = (status: string) => {
+  switch (status?.toLowerCase()) {
+    case 'paid':
+      return 'Lunas';
+    case 'pending':
+      return 'Menunggu';
+    case 'overdue':
+      return 'Jatuh Tempo';
+    default:
+      return status || '-';
+  }
+};
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function TagihanPlatformPage() {
+  const [list, setList] = useState<TagihanPlatform[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [periodeBulan, setPeriodeBulan] = useState<string>('');
+  const [periodeTahun, setPeriodeTahun] = useState<string>('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    currentPage: 1,
+    perPage: 10,
+    totalPages: 1,
+    totalItems: 0,
+    hasNext: false,
+    hasPrevious: false,
+  });
+
+  const [detailItem, setDetailItem] = useState<TagihanPlatform | null>(null);
+
+  const [editingItem, setEditingItem] = useState<TagihanPlatform | null>(null);
+  const [formData, setFormData] = useState({
+    status: 'pending',
+    ipaymuReference: '',
+    paymentUrl: '',
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const tahunSekarang = new Date().getFullYear();
+  const tahunOptions = Array.from({ length: 6 }, (_, i) => tahunSekarang - i);
+
+  // ─── Load Data ─────────────────────────────────────────────────────────────
+
+  const loadTagihan = useCallback(async (page = 1) => {
+    try {
+      setIsLoading(true);
+      setError('');
+      const res = await tagihanPlatformApi.getAll({
+        page,
+        perPage: pagination.perPage,
+        status: statusFilter || undefined,
+        periodeBulan: periodeBulan ? Number(periodeBulan) : undefined,
+        periodeTahun: periodeTahun ? Number(periodeTahun) : undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
+      const resData = (res as any)?.data;
+      const items: TagihanPlatform[] = resData?.data ?? [];
+      setList(items);
+      setPagination({
+        currentPage: resData?.currentPage ?? page,
+        perPage: resData?.perPage ?? 10,
+        totalPages: resData?.totalPages ?? 1,
+        totalItems: resData?.totalItems ?? items.length,
+        hasNext: resData?.hasNext ?? false,
+        hasPrevious: resData?.hasPrevious ?? false,
+      });
+    } catch (err: any) {
+      console.error('Error loading tagihan platform:', err);
+      setError(err.message || 'Gagal memuat data tagihan platform');
+    } finally {
+      setIsLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, periodeBulan, periodeTahun, startDate, endDate, pagination.perPage]);
+
+  useEffect(() => {
+    loadTagihan(1);
+  }, [loadTagihan]);
+
+  // Auto-hide success
+  useEffect(() => {
+    if (!success) return;
+    const t = setTimeout(() => setSuccess(''), 3000);
+    return () => clearTimeout(t);
+  }, [success]);
+
+  // ─── Edit ───────────────────────────────────────────────────────────────────
+
+  const openEdit = (item: TagihanPlatform) => {
+    if (item.status?.toLowerCase() === 'paid') {
+      setError('Tagihan yang sudah lunas tidak dapat diubah');
+      return;
+    }
+    setEditingItem(item);
+    setFormData({
+      status: item.status || 'pending',
+      ipaymuReference: item.ipaymuReference || '',
+      paymentUrl: item.paymentUrl || '',
+    });
+    setError('');
+  };
+
+  const closeEdit = () => {
+    setEditingItem(null);
+    setFormData({ status: 'pending', ipaymuReference: '', paymentUrl: '' });
+    setError('');
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    if (!formData.status.trim()) {
+      setError('Status wajib diisi');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await tagihanPlatformApi.update(editingItem.id, {
+        status: formData.status,
+        ipaymuReference: formData.ipaymuReference.trim() || undefined,
+        paymentUrl: formData.paymentUrl.trim() || undefined,
+      });
+      setSuccess('Tagihan berhasil diperbarui');
+      closeEdit();
+      await loadTagihan(pagination.currentPage);
+    } catch (err: any) {
+      setError(err.message || 'Terjadi kesalahan');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // ─── Delete ─────────────────────────────────────────────────────────────────
+
+  const handleDeleteConfirm = async () => {
+    if (deleteConfirmId === null) return;
+    setIsDeleting(true);
+    setError('');
+    try {
+      await tagihanPlatformApi.delete(deleteConfirmId);
+      setSuccess('Tagihan berhasil dihapus');
+      setDeleteConfirmId(null);
+      const newPage =
+        list.length === 1 && pagination.currentPage > 1
+          ? pagination.currentPage - 1
+          : pagination.currentPage;
+      await loadTagihan(newPage);
+    } catch (err: any) {
+      setError(err.message || 'Gagal menghapus tagihan');
+      setDeleteConfirmId(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // ─── Render ─────────────────────────────────────────────────────────────────
+
+  return (
+    <ProtectedRoute>
+      <Layout>
+        <div className="space-y-6">
+
+          {/* Header */}
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Tagihan Platform</h1>
+              <p className="text-gray-600">Kelola tagihan fee platform per periode bulan/tahun.</p>
+            </div>
+          </div>
+
+          {/* Alerts */}
+          {error && <div className="alert-error">{error}</div>}
+          {success && <div className="alert-success">{success}</div>}
+
+          {/* Filter */}
+          <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
+            <select
+              className="input-field"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+            >
+              <option value="">Semua Status</option>
+              {STATUS_OPTIONS.map(s => (
+                <option key={s} value={s}>{statusLabel(s)}</option>
+              ))}
+            </select>
+            <select
+              className="input-field"
+              value={periodeBulan}
+              onChange={e => setPeriodeBulan(e.target.value)}
+            >
+              <option value="">Semua Bulan</option>
+              {NAMA_BULAN.map((nama, i) => (
+                <option key={i + 1} value={i + 1}>{nama}</option>
+              ))}
+            </select>
+            <select
+              className="input-field"
+              value={periodeTahun}
+              onChange={e => setPeriodeTahun(e.target.value)}
+            >
+              <option value="">Semua Tahun</option>
+              {tahunOptions.map(t => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+            <DateRangePicker
+              startDate={startDate}
+              endDate={endDate}
+              onChange={(start, end) => {
+                setStartDate(start);
+                setEndDate(end);
+              }}
+            />
+          </div>
+
+          {/* Table */}
+          <div className="card">
+            {isLoading ? (
+              <div className="text-center py-8">
+                <div className="loading-spinner mx-auto mb-4"></div>
+                <p className="text-gray-600">Memuat data...</p>
+              </div>
+            ) : (
+              <>
+                {/* Desktop view */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="table-header">Invoice</th>
+                        <th className="table-header">Periode</th>
+                        <th className="table-header text-right">Total Transaksi</th>
+                        <th className="table-header text-right">Total Fee</th>
+                        <th className="table-header">Jatuh Tempo</th>
+                        <th className="table-header">Status</th>
+                        <th className="table-header">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {list.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                            Belum ada data tagihan platform
+                          </td>
+                        </tr>
+                      ) : (
+                        list.map((item) => {
+                          const isPaid = item.status?.toLowerCase() === 'paid';
+                          return (
+                            <tr key={item.id} className="hover:bg-gray-50">
+                              <td className="table-cell">
+                                <div className="text-sm font-medium text-gray-900">{item.invoiceNumber || '-'}</div>
+                              </td>
+                              <td className="table-cell text-sm text-gray-700">
+                                {formatPeriode(item.periodeBulan, item.periodeTahun)}
+                              </td>
+                              <td className="table-cell text-sm text-right text-gray-700 tabular-nums">
+                                {item.totalTransaksi || 0}
+                              </td>
+                              <td className="table-cell text-sm text-right font-medium text-gray-900 tabular-nums">
+                                {formatCurrency(item.totalFeePlatform)}
+                              </td>
+                              <td className="table-cell text-sm text-gray-600">{formatDate(item.jatuhTempo)}</td>
+                              <td className="table-cell">
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.status)}`}>
+                                  {statusLabel(item.status)}
+                                </span>
+                              </td>
+                              <td className="table-cell">
+                                <div className="flex space-x-1">
+                                  <button
+                                    onClick={() => setDetailItem(item)}
+                                    className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                    title="Detail"
+                                  >
+                                    <EyeIcon className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => openEdit(item)}
+                                    disabled={isPaid}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                                    title={isPaid ? 'Tagihan lunas tidak dapat diubah' : 'Edit'}
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    disabled={isPaid}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                                    title={isPaid ? 'Tagihan lunas tidak dapat dihapus' : 'Hapus'}
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile view */}
+                <div className="lg:hidden space-y-4">
+                  {list.length === 0 ? (
+                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
+                      Belum ada data tagihan platform
+                    </div>
+                  ) : (
+                    list.map((item) => {
+                      const isPaid = item.status?.toLowerCase() === 'paid';
+                      return (
+                        <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <h4 className="text-sm font-medium text-gray-900">{item.invoiceNumber || '-'}</h4>
+                              <p className="text-xs text-gray-500">{formatPeriode(item.periodeBulan, item.periodeTahun)}</p>
+                            </div>
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.status)}`}>
+                              {statusLabel(item.status)}
+                            </span>
+                          </div>
+                          <div className="space-y-2 mt-2 pt-2 border-t border-gray-50">
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Total Transaksi:</span>
+                              <span className="text-xs text-gray-900 font-medium tabular-nums">{item.totalTransaksi || 0}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Total Fee:</span>
+                              <span className="text-xs text-gray-900 font-medium tabular-nums">{formatCurrency(item.totalFeePlatform)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Jatuh Tempo:</span>
+                              <span className="text-xs text-gray-900">{formatDate(item.jatuhTempo)}</span>
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                            <button
+                              onClick={() => setDetailItem(item)}
+                              className="text-gray-600 hover:bg-gray-100 rounded-lg p-2 transition-colors"
+                            >
+                              <EyeIcon className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => openEdit(item)}
+                              disabled={isPaid}
+                              className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors disabled:text-gray-300"
+                            >
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                            <button
+                              onClick={() => setDeleteConfirmId(item.id)}
+                              disabled={isPaid}
+                              className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors disabled:text-gray-300"
+                            >
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Pagination */}
+                {pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                    <p className="text-sm text-gray-600">
+                      Halaman {pagination.currentPage} dari {pagination.totalPages}
+                      {' '}({pagination.totalItems} item)
+                    </p>
+                    <div className="flex space-x-2">
+                      <button
+                        onClick={() => loadTagihan(pagination.currentPage - 1)}
+                        disabled={!pagination.hasPrevious}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        ← Prev
+                      </button>
+                      <button
+                        onClick={() => loadTagihan(pagination.currentPage + 1)}
+                        disabled={!pagination.hasNext}
+                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                      >
+                        Next →
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* ── Modal Detail ── */}
+        {detailItem && (
+          <div className="modal-overlay" onClick={() => setDetailItem(null)}>
+            <div className="modal-content max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center pb-4 border-b border-gray-200 mb-4">
+                <h2 className="text-xl font-bold text-gray-900">Detail Tagihan</h2>
+                <button
+                  type="button"
+                  onClick={() => setDetailItem(null)}
+                  className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-between"><span className="text-gray-500">Invoice</span><span className="font-medium">{detailItem.invoiceNumber || '-'}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Periode</span><span>{formatPeriode(detailItem.periodeBulan, detailItem.periodeTahun)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Total Transaksi</span><span className="tabular-nums">{detailItem.totalTransaksi || 0}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Total Fee Platform</span><span className="font-medium tabular-nums">{formatCurrency(detailItem.totalFeePlatform)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Status</span>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(detailItem.status)}`}>
+                    {statusLabel(detailItem.status)}
+                  </span>
+                </div>
+                <div className="flex justify-between"><span className="text-gray-500">Jatuh Tempo</span><span>{formatDate(detailItem.jatuhTempo)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Dibuat</span><span>{formatDateTime(detailItem.createdAt)}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500">Dilunasi</span><span>{formatDateTime(detailItem.paidAt)}</span></div>
+
+                {detailItem.ipaymuReference && (
+                  <div className="pt-2 border-t border-gray-100">
+                    <div className="text-xs text-gray-500 mb-1">Referensi iPaymu</div>
+                    <div className="text-xs font-mono break-all">{detailItem.ipaymuReference}</div>
+                  </div>
+                )}
+                {detailItem.paymentUrl && (
+                  <div className="pt-2 border-t border-gray-100">
+                    <div className="text-xs text-gray-500 mb-1">URL Pembayaran</div>
+                    <a
+                      href={detailItem.paymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-blue-600 hover:underline break-all"
+                    >
+                      {detailItem.paymentUrl}
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end pt-4 mt-4 border-t border-gray-200">
+                <button onClick={() => setDetailItem(null)} className="btn-secondary">Tutup</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Edit ── */}
+        {editingItem && (
+          <div className="modal-overlay" onClick={closeEdit}>
+            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center pb-4 border-b border-gray-200 mb-4">
+                <h2 className="text-xl font-bold text-gray-900">Update Tagihan</h2>
+                <button
+                  type="button"
+                  onClick={closeEdit}
+                  className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {error && (
+                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
+                  <p className="text-sm text-red-700 flex-1">{error}</p>
+                  <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+
+              <div className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-200 mb-4">
+                <div className="text-xs text-gray-500">Invoice</div>
+                <div className="text-sm font-medium text-gray-800">{editingItem.invoiceNumber || '-'}</div>
+                <div className="text-xs text-gray-500 mt-1">
+                  {formatPeriode(editingItem.periodeBulan, editingItem.periodeTahun)} ·
+                  {' '}{formatCurrency(editingItem.totalFeePlatform)}
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="status" className="block text-sm font-medium text-gray-700 mb-1">
+                    Status <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="status"
+                    name="status"
+                    className="input-field"
+                    value={formData.status}
+                    onChange={e => setFormData(prev => ({ ...prev, status: e.target.value }))}
+                    required
+                  >
+                    {STATUS_OPTIONS.map(s => (
+                      <option key={s} value={s}>{statusLabel(s)}</option>
+                    ))}
+                  </select>
+                  {formData.status === 'paid' && (
+                    <p className="text-xs text-amber-600 mt-1">
+                      Setelah disimpan sebagai &quot;Lunas&quot;, tagihan tidak dapat diubah/hapus lagi.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="ipaymuReference" className="block text-sm font-medium text-gray-700 mb-1">
+                    Referensi iPaymu
+                  </label>
+                  <input
+                    type="text"
+                    id="ipaymuReference"
+                    name="ipaymuReference"
+                    className="input-field"
+                    placeholder="ipaymu-ref-..."
+                    value={formData.ipaymuReference}
+                    onChange={e => setFormData(prev => ({ ...prev, ipaymuReference: e.target.value }))}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="paymentUrl" className="block text-sm font-medium text-gray-700 mb-1">
+                    URL Pembayaran
+                  </label>
+                  <input
+                    type="url"
+                    id="paymentUrl"
+                    name="paymentUrl"
+                    className="input-field"
+                    placeholder="https://payment.ipaymu.com/..."
+                    value={formData.paymentUrl}
+                    onChange={e => setFormData(prev => ({ ...prev, paymentUrl: e.target.value }))}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-3 pt-2">
+                  <button type="button" onClick={closeEdit} className="btn-secondary" disabled={isSubmitting}>
+                    Batal
+                  </button>
+                  <button type="submit" className="btn-primary" disabled={isSubmitting}>
+                    {isSubmitting ? 'Menyimpan...' : 'Simpan'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Konfirmasi Hapus ── */}
+        {deleteConfirmId !== null && (
+          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+              <p className="text-gray-600 mb-6">
+                Apakah Anda yakin ingin menghapus tagihan ini? Tindakan ini tidak dapat dibatalkan.
+              </p>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setDeleteConfirmId(null)}
+                  className="btn-secondary"
+                  disabled={isDeleting}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleDeleteConfirm}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Menghapus...' : 'Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Layout>
+    </ProtectedRoute>
+  );
+}

@@ -10,6 +10,7 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
 } from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -42,6 +43,8 @@ export default function SupplierPage() {
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | '0' | '1'>('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -80,6 +83,8 @@ export default function SupplierPage() {
         perPage: pagination.perPage,
         search: searchTerm || undefined,
         status: statusFilter || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
       });
       const resData = (res as any)?.data;
       const items: Supplier[] = resData?.data ?? [];
@@ -99,7 +104,7 @@ export default function SupplierPage() {
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, statusFilter, pagination.perPage]);
+  }, [searchTerm, statusFilter, startDate, endDate, pagination.perPage]);
 
   useEffect(() => {
     loadSupplier(1);
@@ -242,7 +247,7 @@ export default function SupplierPage() {
           {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
-          <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
             <div className="relative md:col-span-2">
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
@@ -253,9 +258,9 @@ export default function SupplierPage() {
                 onChange={e => setInputSearch(e.target.value)}
               />
             </div>
-            <div>
+            <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
               <select
-                className="input-field"
+                className="input-field md:w-1/3"
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
               >
@@ -263,6 +268,15 @@ export default function SupplierPage() {
                 <option value="1">Aktif</option>
                 <option value="0">Non-aktif</option>
               </select>
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onChange={(start, end) => {
+                  setStartDate(start);
+                  setEndDate(end);
+                }}
+                className="flex-1"
+              />
             </div>
           </div>
 

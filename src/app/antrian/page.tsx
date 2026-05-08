@@ -10,6 +10,7 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
 } from '@/components/Icons';
+import DateRangePicker from '@/components/DateRangePicker';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -268,9 +269,9 @@ export default function AntrianPage() {
                 onChange={e => setInputSearch(e.target.value)}
               />
             </div>
-            <div>
+            <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
               <select
-                className="input-field"
+                className="input-field md:w-1/3"
                 value={statusFilter}
                 onChange={e => { setStatusFilter(e.target.value as '' | '0' | '1'); }}
               >
@@ -278,21 +279,14 @@ export default function AntrianPage() {
                 <option value="1">Aktif</option>
                 <option value="0">Tidak Aktif</option>
               </select>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="date"
-                className="input-field flex-1"
-                value={startDate}
-                onChange={e => setStartDate(e.target.value)}
-                title="Dari tanggal"
-              />
-              <input
-                type="date"
-                className="input-field flex-1"
-                value={endDate}
-                onChange={e => setEndDate(e.target.value)}
-                title="Sampai tanggal"
+              <DateRangePicker
+                startDate={startDate}
+                endDate={endDate}
+                onChange={(start, end) => {
+                  setStartDate(start);
+                  setEndDate(end);
+                }}
+                className="flex-1"
               />
             </div>
           </div>

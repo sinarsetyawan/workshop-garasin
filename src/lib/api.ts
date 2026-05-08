@@ -305,12 +305,14 @@ export const kategoriBarangApi = {
 
 // Supplier API
 export const supplierApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     if (params?.search) queryParams.append('search', params.search);
     if (params?.status) queryParams.append('status', params.status);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
     return apiClient.get(`/supplier?${queryParams.toString()}`);
   },
   create: (data: {
@@ -476,6 +478,50 @@ export const antrianApi = {
   update: (data: { id: number; pelangganId: number; statusAntrian?: string }) =>
     apiClient.post('/antrian/update-antrian', data),
   delete: (id: number) => apiClient.delete(`/antrian/${id}`),
+};
+
+// Cabang API
+export const cabangApi = {
+  getAll: (params?: { page?: number; limit?: number; search?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('limit', (params?.limit ?? 100).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    return apiClient.get(`/cabang?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get(`/cabang/${id}`),
+};
+
+// Booking Service API
+export const bookingApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
+    return apiClient.get(`/booking-service?${queryParams.toString()}`);
+  },
+  create: (data: {
+    pelangganId: number;
+    cabangId: number;
+    antrianId?: number;
+    tanggalBooking?: string;
+    statusBooking?: string;
+    waktuMulai?: string;
+    waktuSelesai?: string;
+  }) => apiClient.post('/booking-service', data),
+  update: (data: {
+    id: number;
+    antrianId: number;
+    tanggalBooking?: string;
+    statusBooking?: string;
+    waktuMulai?: string;
+    waktuSelesai?: string;
+  }) => apiClient.post('/booking-service/update-booking', data),
+  delete: (id: number) => apiClient.delete(`/booking-service/${id}`),
 };
 
 // Transaksi API
@@ -893,6 +939,35 @@ export const refundApi = {
   }) => apiClient.post('/refund/update-refund', data),
 
   delete: (id: number | string) => apiClient.delete(`/refund/${id}`),
+};
+
+// Tagihan Platform API
+export const tagihanPlatformApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    status?: string;
+    periodeBulan?: number;
+    periodeTahun?: number;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.periodeBulan) queryParams.append('periodeBulan', params.periodeBulan.toString());
+    if (params?.periodeTahun) queryParams.append('periodeTahun', params.periodeTahun.toString());
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
+    return apiClient.get(`/tagihan-platform?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get(`/tagihan-platform/${id}`),
+  update: (
+    id: number,
+    data: { status: string; ipaymuReference?: string; paymentUrl?: string }
+  ) => apiClient.post(`/tagihan-platform/update-tagihan/${id}`, data),
+  delete: (id: number) => apiClient.delete(`/tagihan-platform/${id}`),
 };
 
 export default apiClient;
