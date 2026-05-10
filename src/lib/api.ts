@@ -506,8 +506,6 @@ export const bookingApi = {
   },
   create: (data: {
     pelangganId: number;
-    cabangId: number;
-    antrianId?: number;
     tanggalBooking?: string;
     statusBooking?: string;
     waktuMulai?: string;

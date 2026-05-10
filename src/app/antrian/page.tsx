@@ -9,6 +9,7 @@ import {
   PencilIcon,
   TrashIcon,
   MagnifyingGlassIcon,
+  PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 
@@ -22,6 +23,11 @@ interface Antrian {
   pelangganId: number;
   namaPelanggan: string;
   noHpPelanggan: string;
+  cabangId: number | null;
+  kodeCabang: string | null;
+  namaCabang: string | null;
+  alamatCabang: string | null;
+  teleponCabang: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -30,6 +36,8 @@ interface Pelanggan {
   id: number;
   nama_pelanggan: string;
   no_hp: string;
+  email?: string;
+  alamat?: string;
 }
 
 interface PaginationInfo {
@@ -211,6 +219,82 @@ export default function AntrianPage() {
     }
   };
 
+  // ─── Print ──────────────────────────────────────────────────────────────────
+
+  const handlePrint = (item: Antrian) => {
+    const w = window.open('', '_blank', 'width=400,height=600');
+    if (!w) {
+      setError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+      return;
+    }
+
+    const tgl = formatTanggal(item.tanggalAntrian);
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Antrian ${item.nomorAntrian}</title>
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Courier New', monospace;
+      width: 72mm;
+      margin: 0 auto;
+      padding: 8px 4px;
+      color: #000;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: bold; }
+    .uppercase { text-transform: uppercase; }
+    hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+    .nomor {
+      font-size: 56px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      margin: 8px 0;
+      line-height: 1;
+    }
+    .label { font-size: 10px; color: #555; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+    .row span:last-child { text-align: right; word-break: break-word; }
+    .footer { margin-top: 10px; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="center bold uppercase">${item.namaCabang || 'Cabang'}</div>
+  ${item.kodeCabang ? `<div class="center label">Kode: ${item.kodeCabang}</div>` : ''}
+  ${item.alamatCabang ? `<div class="center label">${item.alamatCabang}</div>` : ''}
+  ${item.teleponCabang ? `<div class="center label">Telp: ${item.teleponCabang}</div>` : ''}
+  <hr />
+  <div class="center label">NOMOR ANTRIAN</div>
+  <div class="center nomor">${item.nomorAntrian}</div>
+  <hr />
+  <div class="row"><span>Pelanggan</span><span class="bold">${item.namaPelanggan || '-'}</span></div>
+  ${item.noHpPelanggan ? `<div class="row"><span>No. HP</span><span>${item.noHpPelanggan}</span></div>` : ''}
+  <div class="row"><span>Tanggal</span><span>${tgl}</span></div>
+  <div class="row"><span>Status</span><span>${item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}</span></div>
+  <hr />
+  <div class="center footer">Mohon menunggu hingga<br/>nomor antrian Anda dipanggil.</div>
+  <div class="center footer bold" style="margin-top:6px">Terima kasih</div>
+  <script>
+    window.onload = function() {
+      window.focus();
+      window.print();
+      setTimeout(function(){ window.close(); }, 300);
+    };
+  </script>
+</body>
+</html>`;
+
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+  };
+
   // ─── Delete ─────────────────────────────────────────────────────────────────
 
   const handleDeleteConfirm = async () => {
@@ -308,7 +392,9 @@ export default function AntrianPage() {
                         <th className="table-header">No. Antrian</th>
                         <th className="table-header">Pelanggan</th>
                         <th className="table-header">No. HP</th>
+                        <th className="table-header">Cabang</th>
                         <th className="table-header">Tanggal</th>
+                        <th className="table-header">Dibuat</th>
                         <th className="table-header">Status</th>
                         <th className="table-header">Aksi</th>
                       </tr>
@@ -316,7 +402,7 @@ export default function AntrianPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {antrianList.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada antrian yang ditemukan' : 'Belum ada data antrian'}
                           </td>
                         </tr>
@@ -332,7 +418,24 @@ export default function AntrianPage() {
                               <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
                             </td>
                             <td className="table-cell text-sm text-gray-600">{item.noHpPelanggan || '-'}</td>
+                            <td className="table-cell text-sm text-gray-600">
+                              {item.namaCabang ? (
+                                <div>
+                                  <div className="font-medium text-gray-800">{item.namaCabang}</div>
+                                  {item.kodeCabang && (
+                                    <div className="text-[10px] text-gray-400 font-mono">{item.kodeCabang}</div>
+                                  )}
+                                  {item.alamatCabang && (
+                                    <div className="text-[10px] text-gray-500 truncate max-w-[160px]">{item.alamatCabang}</div>
+                                  )}
+                                  {item.teleponCabang && (
+                                    <div className="text-[10px] text-gray-500">{item.teleponCabang}</div>
+                                  )}
+                                </div>
+                              ) : '-'}
+                            </td>
                             <td className="table-cell text-sm text-gray-600">{formatTanggal(item.tanggalAntrian)}</td>
+                            <td className="table-cell text-sm text-gray-600">{formatTanggal(item.createdAt)}</td>
                             <td className="table-cell">
                               <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                                 item.statusAntrian === '1'
@@ -344,6 +447,13 @@ export default function AntrianPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
+                                <button
+                                  onClick={() => handlePrint(item)}
+                                  className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                  title="Cetak Antrian"
+                                >
+                                  <PrinterIcon className="h-4 w-4" />
+                                </button>
                                 <button
                                   onClick={() => handleEdit(item)}
                                   className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -387,6 +497,9 @@ export default function AntrianPage() {
                             </div>
                           </div>
                           <div className="flex space-x-1">
+                            <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
+                              <PrinterIcon className="h-4 w-4" />
+                            </button>
                             <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
                               <PencilIcon className="h-4 w-4" />
                             </button>
@@ -395,13 +508,43 @@ export default function AntrianPage() {
                             </button>
                           </div>
                         </div>
-                        <div className="flex items-center justify-between pt-2 border-t border-gray-50">
-                          <span className="text-xs text-gray-500">{formatTanggal(item.tanggalAntrian)}</span>
-                          <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${
-                            item.statusAntrian === '1' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-                          }`}>
-                            {item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}
-                          </span>
+                        <div className="pt-2 border-t border-gray-50 space-y-1">
+                          {item.namaCabang && (
+                            <div className="flex justify-between text-xs text-gray-500">
+                              <span>Cabang:</span>
+                              <span className="text-gray-700 font-medium text-right">
+                                {item.namaCabang}
+                                {item.kodeCabang && <span className="text-gray-400 ml-1">({item.kodeCabang})</span>}
+                              </span>
+                            </div>
+                          )}
+                          {item.alamatCabang && (
+                            <div className="flex justify-between text-xs text-gray-500 gap-2">
+                              <span>Alamat:</span>
+                              <span className="text-gray-600 text-right truncate max-w-[60%]">{item.alamatCabang}</span>
+                            </div>
+                          )}
+                          {item.teleponCabang && (
+                            <div className="flex justify-between text-xs text-gray-500">
+                              <span>Telp:</span>
+                              <span className="text-gray-600">{item.teleponCabang}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between text-xs text-gray-500">
+                            <span>Tanggal:</span>
+                            <span>{formatTanggal(item.tanggalAntrian)}</span>
+                          </div>
+                          <div className="flex justify-between text-xs text-gray-500">
+                            <span>Dibuat:</span>
+                            <span>{formatTanggal(item.createdAt)}</span>
+                          </div>
+                          <div className="flex justify-end pt-1">
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${
+                              item.statusAntrian === '1' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
+                            }`}>
+                              {item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     ))
@@ -441,23 +584,56 @@ export default function AntrianPage() {
         {/* ── Modal Tambah / Edit ── */}
         {showModal && (
           <div className="modal-overlay" onClick={resetForm}>
-            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden flex flex-col max-h-[90vh]"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* ── Header biru ── */}
+              <div className="bg-indigo-600 px-6 pt-6 pb-5 flex-shrink-0">
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex items-center gap-2">
+                    <svg className="h-5 w-5 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    <span className="text-xs font-semibold text-indigo-200 tracking-widest uppercase">
+                      {editingAntrian ? 'Edit Antrian' : 'Database Pelanggan'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="bg-indigo-500/50 hover:bg-indigo-500/80 text-white rounded-full p-1.5 transition-colors"
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
 
-              {/* Header */}
-              <div className="flex justify-between items-center pb-4 border-b border-gray-200 mb-4">
-                <h2 className="text-xl font-bold text-gray-900">
-                  {editingAntrian ? 'Edit Antrian' : 'Tambah Antrian'}
+                <h2 className="text-2xl font-bold text-white">
+                  {editingAntrian ? `No. ${editingAntrian.nomorAntrian}` : 'Cari Pelanggan'}
                 </h2>
-                <button type="button" onClick={resetForm} className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors">
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
+
+                {/* Search (hanya mode tambah) */}
+                {!editingAntrian && (
+                  <div className="mt-4 relative">
+                    <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Masukkan nama, nomor HP, atau email..."
+                      className="w-full pl-11 pr-4 py-3 rounded-2xl border-0 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white shadow-sm"
+                      value={pelangganSearch}
+                      onChange={e => setPelangganSearch(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+                )}
               </div>
 
+              {/* ── Error ── */}
               {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
-                  <svg className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div className="mx-4 mt-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2 flex-shrink-0">
+                  <svg className="h-4 w-4 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                   <p className="text-sm text-red-700 flex-1">{error}</p>
@@ -469,64 +645,180 @@ export default function AntrianPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Pilih Pelanggan */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Pelanggan <span className="text-red-500">*</span>
-                  </label>
-                  {/* Search pelanggan */}
-                  <input
-                    type="text"
-                    placeholder="Ketik untuk cari pelanggan..."
-                    className="input-field mb-2"
-                    value={pelangganSearch}
-                    onChange={e => setPelangganSearch(e.target.value)}
-                  />
-                  <select
-                    className="input-field"
-                    value={formData.pelangganId}
-                    onChange={e => setFormData(prev => ({ ...prev, pelangganId: e.target.value }))}
-                    required
-                    size={pelangganList.length > 0 ? Math.min(pelangganList.length + 1, 6) : 3}
-                  >
-                    <option value="">-- Pilih Pelanggan --</option>
-                    {pelangganList.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.nama_pelanggan} {p.no_hp ? `(${p.no_hp})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {/* ── Body ── */}
+              <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
 
-                {/* Status — hanya tampil saat edit */}
-                {editingAntrian && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
-                    <select
-                      className="input-field"
-                      value={formData.statusAntrian}
-                      onChange={e => setFormData(prev => ({ ...prev, statusAntrian: e.target.value }))}
-                    >
-                      <option value="1">Aktif</option>
-                      <option value="0">Tidak Aktif</option>
-                    </select>
+                {/* ── Mode Tambah: list pelanggan ── */}
+                {!editingAntrian && (
+                  <div className="flex-1 overflow-y-auto">
+                    {/* Count */}
+                    {pelangganList.length > 0 && (
+                      <div className="px-5 pt-4 pb-2">
+                        <span className="text-xs font-bold text-gray-400 tracking-widest uppercase">
+                          {pelangganList.length} Pelanggan Ditemukan
+                        </span>
+                      </div>
+                    )}
+
+                    {pelangganList.length === 0 ? (
+                      <div className="text-center py-12 text-gray-400 text-sm">
+                        {pelangganSearch ? 'Pelanggan tidak ditemukan' : 'Memuat daftar pelanggan...'}
+                      </div>
+                    ) : (
+                      <div className="px-4 pb-4 space-y-2">
+                        {pelangganList.map(p => {
+                          const selected = formData.pelangganId === p.id.toString();
+                          const initial = p.nama_pelanggan?.charAt(0)?.toUpperCase() || '?';
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, pelangganId: p.id.toString() }))}
+                              className={`w-full text-left rounded-2xl border-2 p-4 transition-all flex items-center gap-4 ${
+                                selected
+                                  ? 'border-indigo-500 bg-indigo-50 shadow-md'
+                                  : 'border-gray-100 bg-white hover:border-indigo-200 hover:bg-gray-50 shadow-sm'
+                              }`}
+                            >
+                              {/* Avatar */}
+                              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-bold flex-shrink-0 ${
+                                selected ? 'bg-indigo-200 text-indigo-700' : 'bg-indigo-100 text-indigo-500'
+                              }`}>
+                                {initial}
+                              </div>
+
+                              {/* Info */}
+                              <div className="flex-1 min-w-0">
+                                <div className={`font-bold text-sm leading-tight uppercase ${
+                                  selected ? 'text-indigo-700' : 'text-gray-900'
+                                }`}>
+                                  {p.nama_pelanggan}
+                                </div>
+                                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
+                                  {p.no_hp && (
+                                    <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                                      <svg className="h-3 w-3 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                                      </svg>
+                                      {p.no_hp}
+                                    </span>
+                                  )}
+                                  {p.email && (
+                                    <span className="inline-flex items-center gap-1 text-xs text-gray-500 truncate max-w-[160px]">
+                                      <svg className="h-3 w-3 text-indigo-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                      </svg>
+                                      {p.email}
+                                    </span>
+                                  )}
+                                </div>
+                                {p.alamat && (
+                                  <div className="mt-1 flex items-center gap-1 text-xs text-gray-400 truncate">
+                                    <svg className="h-3 w-3 text-indigo-300 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    {p.alamat}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Chevron saat terpilih */}
+                              {selected && (
+                                <div className="flex-shrink-0 w-8 h-8 bg-indigo-100 rounded-xl flex items-center justify-center">
+                                  <svg className="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+                                  </svg>
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Info generate nomor antrian */}
+                    {pelangganList.length > 0 && (
+                      <div className="px-4 pb-4">
+                        <p className="text-xs text-gray-500 bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-100">
+                          Nomor antrian akan di-generate otomatis secara urut untuk hari ini.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Info nomor antrian */}
-                {!editingAntrian && (
-                  <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
-                    Nomor antrian akan di-generate otomatis secara urut untuk hari ini.
-                  </p>
+                {/* ── Mode Edit: info pelanggan & status ── */}
+                {editingAntrian && (
+                  <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+                    {/* Card pelanggan terpilih */}
+                    <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50 p-4 flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-200 text-indigo-700 flex items-center justify-center text-lg font-bold flex-shrink-0">
+                        {editingAntrian.namaPelanggan?.charAt(0)?.toUpperCase() || '?'}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-sm text-indigo-700 uppercase">{editingAntrian.namaPelanggan || '-'}</div>
+                        {editingAntrian.noHpPelanggan && (
+                          <div className="mt-1 flex items-center gap-1 text-xs text-gray-500">
+                            <svg className="h-3 w-3 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                            </svg>
+                            {editingAntrian.noHpPelanggan}
+                          </div>
+                        )}
+                        <div className="mt-1.5 flex items-center gap-1 text-xs text-gray-400">
+                          <svg className="h-3 w-3 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          {formatTanggal(editingAntrian.tanggalAntrian)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Status toggle */}
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
+                        Status Antrian
+                      </label>
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          { val: '1', label: 'Aktif', activeClass: 'border-indigo-500 bg-indigo-50 text-indigo-700' },
+                          { val: '0', label: 'Tidak Aktif', activeClass: 'border-gray-400 bg-gray-100 text-gray-700' },
+                        ].map(opt => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => setFormData(prev => ({ ...prev, statusAntrian: opt.val }))}
+                            className={`py-3 rounded-2xl border-2 text-sm font-bold transition-all ${
+                              formData.statusAntrian === opt.val
+                                ? opt.activeClass
+                                : 'border-gray-200 bg-white text-gray-400 hover:border-gray-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 )}
 
-                <div className="flex justify-end gap-3 pt-2">
-                  <button type="button" onClick={resetForm} className="btn-secondary" disabled={isSubmitting}>
+                {/* ── Footer ── */}
+                <div className="px-4 pb-4 pt-3 border-t border-gray-100 flex-shrink-0 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    disabled={isSubmitting}
+                    className="flex-1 py-3 rounded-2xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                  >
                     Batal
                   </button>
-                  <button type="submit" className="btn-primary" disabled={isSubmitting}>
-                    {isSubmitting ? 'Menyimpan...' : editingAntrian ? 'Perbarui' : 'Simpan'}
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || (!editingAntrian && !formData.pelangganId)}
+                    className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {isSubmitting ? 'Menyimpan...' : editingAntrian ? 'Perbarui' : 'Buat Antrian'}
                   </button>
                 </div>
               </form>

@@ -3,14 +3,22 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { bookingApi, pelangganApi, cabangApi } from '@/lib/api';
+import { bookingApi, pelangganApi } from '@/lib/api';
 import {
   PlusIcon,
   PencilIcon,
   TrashIcon,
   MagnifyingGlassIcon,
+  CalendarIcon,
+  XMarkIcon,
+  UserCircleIcon,
+  PhoneIcon,
+  ClockIcon,
+  PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -20,22 +28,21 @@ interface Booking {
   nomorAntrian: string | null;
   tanggalBooking: string | null;
   statusBooking: string;
+  // Time-only string from backend (LocalTime), e.g. "08:30:00" or "08:30"
   waktuMulai: string | null;
   waktuSelesai: string | null;
   createdAt: string;
   updatedAt: string | null;
+  namaCabang: string | null;
+  kodeCabang: string | null;
+  alamatCabang: string | null;
+  teleponCabang: string | null;
 }
 
 interface Pelanggan {
   id: number;
   nama_pelanggan: string;
   no_hp: string;
-}
-
-interface Cabang {
-  id: number;
-  namaCabang: string;
-  kodeCabang: string;
 }
 
 interface PaginationInfo {
@@ -47,7 +54,7 @@ interface PaginationInfo {
   hasPrevious: boolean;
 }
 
-const STATUS_OPTIONS = ['Booked', 'InProgress', 'Done', 'Cancelled'];
+const STATUS_OPTIONS = ['Booked', 'Selesai', 'Batal'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -63,7 +70,7 @@ function formatTanggal(iso: string | null) {
   });
 }
 
-// Convert ISO/server datetime string to value usable in <input type="datetime-local">
+// Convert ISO/server datetime string to internal "YYYY-MM-DDTHH:mm" string
 function toInputDateTime(iso: string | null | undefined) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -75,19 +82,67 @@ function toInputDateTime(iso: string | null | undefined) {
 // Convert datetime-local input to ISO-ish format the backend (LocalDateTime) accepts
 function fromInputDateTime(value: string) {
   if (!value) return undefined;
-  // datetime-local already returns "YYYY-MM-DDTHH:mm", append seconds
   return value.length === 16 ? `${value}:00` : value;
+}
+
+// Convert internal "YYYY-MM-DDTHH:mm" string to Date (for react-datepicker)
+function stringToDate(value: string): Date | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// Convert Date (from react-datepicker) back to internal "YYYY-MM-DDTHH:mm" string
+function dateToString(d: Date | null): string {
+  if (!d) return '';
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// ─── Time-only helpers (LocalTime) ──────────────────────────────────────────
+
+// Backend LocalTime ("HH:mm" / "HH:mm:ss") → "HH:mm"
+function toInputTime(value: string | null | undefined) {
+  if (!value) return '';
+  const m = /^(\d{2}):(\d{2})/.exec(value);
+  return m ? `${m[1]}:${m[2]}` : '';
+}
+
+// "HH:mm" → "HH:mm:00" (LocalTime payload). Empty → undefined to omit field.
+function fromInputTime(value: string) {
+  if (!value) return undefined;
+  return value.length === 5 ? `${value}:00` : value;
+}
+
+// "HH:mm" → Date today with that time (for react-datepicker selected value)
+function timeStringToDate(value: string): Date | null {
+  if (!value) return null;
+  const m = /^(\d{2}):(\d{2})/.exec(value);
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d;
+}
+
+// Date → "HH:mm"
+function dateToTimeString(d: Date | null): string {
+  if (!d) return '';
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Display jam saja (untuk tabel)
+function formatJam(value: string | null) {
+  return toInputTime(value) || '-';
 }
 
 function statusBadgeClass(status: string) {
   switch (status) {
     case 'Booked':
       return 'bg-blue-100 text-blue-700';
-    case 'InProgress':
-      return 'bg-amber-100 text-amber-700';
-    case 'Done':
+    case 'Selesai':
       return 'bg-green-100 text-green-700';
-    case 'Cancelled':
+    case 'Batal':
       return 'bg-gray-100 text-gray-600';
     default:
       return 'bg-gray-100 text-gray-600';
@@ -99,7 +154,6 @@ function statusBadgeClass(status: string) {
 export default function BookingPage() {
   const [bookingList, setBookingList] = useState<Booking[]>([]);
   const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
-  const [cabangList, setCabangList] = useState<Cabang[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -119,7 +173,6 @@ export default function BookingPage() {
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
   const [formData, setFormData] = useState({
     pelangganId: '',
-    cabangId: '',
     tanggalBooking: '',
     waktuMulai: '',
     waktuSelesai: '',
@@ -146,26 +199,9 @@ export default function BookingPage() {
     }
   }, []);
 
-  const loadCabang = useCallback(async () => {
-    try {
-      const res = await cabangApi.getAll({ limit: 100 });
-      const items = (res as any)?.data?.data ?? (res as any)?.data ?? [];
-      const list: Cabang[] = Array.isArray(items) ? items : [];
-      setCabangList(list);
-      setFormData(prev =>
-        prev.cabangId === '' && list.length > 0
-          ? { ...prev, cabangId: list[0].id.toString() }
-          : prev
-      );
-    } catch {
-      // silently ignore
-    }
-  }, []);
-
   useEffect(() => {
     loadPelanggan();
-    loadCabang();
-  }, [loadPelanggan, loadCabang]);
+  }, [loadPelanggan]);
 
   useEffect(() => {
     const t = setTimeout(() => loadPelanggan(pelangganSearch), 400);
@@ -228,7 +264,6 @@ export default function BookingPage() {
   const resetForm = () => {
     setFormData({
       pelangganId: '',
-      cabangId: cabangList.length > 0 ? cabangList[0].id.toString() : '',
       tanggalBooking: '',
       waktuMulai: '',
       waktuSelesai: '',
@@ -244,10 +279,9 @@ export default function BookingPage() {
     setEditingBooking(item);
     setFormData({
       pelangganId: '',
-      cabangId: '',
       tanggalBooking: toInputDateTime(item.tanggalBooking),
-      waktuMulai: toInputDateTime(item.waktuMulai),
-      waktuSelesai: toInputDateTime(item.waktuSelesai),
+      waktuMulai: toInputTime(item.waktuMulai),
+      waktuSelesai: toInputTime(item.waktuSelesai),
       statusBooking: item.statusBooking || 'Booked',
     });
     setShowModal(true);
@@ -260,10 +294,6 @@ export default function BookingPage() {
     if (!editingBooking) {
       if (!formData.pelangganId) {
         setError('Pelanggan wajib dipilih');
-        return;
-      }
-      if (!formData.cabangId) {
-        setError('Cabang wajib dipilih');
         return;
       }
     }
@@ -286,18 +316,17 @@ export default function BookingPage() {
           id: editingBooking.id,
           antrianId: editingBooking.antrianId,
           tanggalBooking: fromInputDateTime(formData.tanggalBooking),
-          waktuMulai: fromInputDateTime(formData.waktuMulai),
-          waktuSelesai: fromInputDateTime(formData.waktuSelesai),
+          waktuMulai: fromInputTime(formData.waktuMulai),
+          waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
         });
         setSuccess('Booking berhasil diperbarui');
       } else {
         await bookingApi.create({
           pelangganId: Number(formData.pelangganId),
-          cabangId: Number(formData.cabangId),
           tanggalBooking: fromInputDateTime(formData.tanggalBooking),
-          waktuMulai: fromInputDateTime(formData.waktuMulai),
-          waktuSelesai: fromInputDateTime(formData.waktuSelesai),
+          waktuMulai: fromInputTime(formData.waktuMulai),
+          waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
         });
         setSuccess('Booking berhasil ditambahkan. Antrian otomatis dibuat.');
@@ -309,6 +338,81 @@ export default function BookingPage() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  // ─── Print ──────────────────────────────────────────────────────────────────
+
+  const handlePrint = (item: Booking) => {
+    const w = window.open('', '_blank', 'width=400,height=600');
+    if (!w) {
+      setError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+      return;
+    }
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Booking ${item.nomorAntrian || item.id}</title>
+  <style>
+    @page { size: 80mm auto; margin: 4mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Courier New', monospace;
+      width: 72mm;
+      margin: 0 auto;
+      padding: 8px 4px;
+      color: #000;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: bold; }
+    .uppercase { text-transform: uppercase; }
+    hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+    .nomor {
+      font-size: 56px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      margin: 8px 0;
+      line-height: 1;
+    }
+    .label { font-size: 10px; color: #555; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
+    .row span:last-child { text-align: right; word-break: break-word; }
+    .footer { margin-top: 10px; font-size: 10px; }
+  </style>
+</head>
+<body>
+  <div class="center bold uppercase">${item.namaCabang || 'Booking Service'}</div>
+  ${item.kodeCabang ? `<div class="center label">Kode: ${item.kodeCabang}</div>` : ''}
+  ${item.alamatCabang ? `<div class="center label">${item.alamatCabang}</div>` : ''}
+  ${item.teleponCabang ? `<div class="center label">Telp: ${item.teleponCabang}</div>` : ''}
+  <hr />
+  <div class="center label">NOMOR ANTRIAN</div>
+  <div class="center nomor">${item.nomorAntrian || '-'}</div>
+  <hr />
+  <div class="row"><span>Tanggal Booking</span><span class="bold">${formatTanggal(item.tanggalBooking)}</span></div>
+  ${item.waktuMulai ? `<div class="row"><span>Jam Mulai</span><span>${formatJam(item.waktuMulai)}</span></div>` : ''}
+  ${item.waktuSelesai ? `<div class="row"><span>Jam Selesai</span><span>${formatJam(item.waktuSelesai)}</span></div>` : ''}
+  <div class="row"><span>Status</span><span>${item.statusBooking}</span></div>
+  <hr />
+  <div class="center footer">Mohon hadir sesuai jadwal<br/>booking yang telah ditentukan.</div>
+  <div class="center footer bold" style="margin-top:6px">Terima kasih</div>
+  <script>
+    window.onload = function() {
+      window.focus();
+      window.print();
+      setTimeout(function(){ window.close(); }, 300);
+    };
+  </script>
+</body>
+</html>`;
+
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
   };
 
   // ─── Delete ─────────────────────────────────────────────────────────────────
@@ -354,7 +458,6 @@ export default function BookingPage() {
                 setEditingBooking(null);
                 setFormData({
                   pelangganId: '',
-                  cabangId: cabangList.length > 0 ? cabangList[0].id.toString() : '',
                   tanggalBooking: '',
                   waktuMulai: '',
                   waktuSelesai: '',
@@ -422,6 +525,7 @@ export default function BookingPage() {
                       <tr>
                         <th className="table-header">No. Antrian</th>
                         <th className="table-header">Tanggal Booking</th>
+                        <th className="table-header">Dibuat</th>
                         <th className="table-header">Waktu Mulai</th>
                         <th className="table-header">Waktu Selesai</th>
                         <th className="table-header">Status</th>
@@ -446,11 +550,14 @@ export default function BookingPage() {
                             <td className="table-cell text-sm text-gray-600">
                               {formatTanggal(item.tanggalBooking)}
                             </td>
-                            <td className="table-cell text-sm text-gray-600">
-                              {formatTanggal(item.waktuMulai)}
+                            <td className="table-cell text-sm text-gray-600 tabular-nums">
+                              {formatTanggal(item.createdAt)}
                             </td>
-                            <td className="table-cell text-sm text-gray-600">
-                              {formatTanggal(item.waktuSelesai)}
+                            <td className="table-cell text-sm text-gray-600 tabular-nums">
+                              {formatJam(item.waktuMulai)}
+                            </td>
+                            <td className="table-cell text-sm text-gray-600 tabular-nums">
+                              {formatJam(item.waktuSelesai)}
                             </td>
                             <td className="table-cell">
                               <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.statusBooking)}`}>
@@ -460,19 +567,28 @@ export default function BookingPage() {
                             <td className="table-cell">
                               <div className="flex space-x-2">
                                 <button
+                                  onClick={() => handlePrint(item)}
+                                  className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                  title="Cetak Booking"
+                                >
+                                  <PrinterIcon className="h-4 w-4" />
+                                </button>
+                                <button
                                   onClick={() => handleEdit(item)}
                                   className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                   title="Edit"
                                 >
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                {item.statusBooking !== 'Batal' && (
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Batalkan"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -501,24 +617,29 @@ export default function BookingPage() {
                               <div className="text-sm font-medium text-gray-900">{formatTanggal(item.tanggalBooking)}</div>
                             </div>
                           </div>
-                          <div className="flex space-x-2">
+                          <div className="flex space-x-1">
+                            <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
+                              <PrinterIcon className="h-4 w-4" />
+                            </button>
                             <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
                               <PencilIcon className="h-4 w-4" />
                             </button>
-                            <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors">
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
+                            {item.statusBooking !== 'Batal' && (
+                              <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors" title="Batalkan">
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
 
                         <div className="space-y-2 mt-2 pt-2 border-t border-gray-50">
                           <div className="flex justify-between">
                             <span className="text-xs text-gray-500">Mulai:</span>
-                            <span className="text-xs text-gray-900">{formatTanggal(item.waktuMulai)}</span>
+                            <span className="text-xs text-gray-900 tabular-nums">{formatJam(item.waktuMulai)}</span>
                           </div>
                           <div className="flex justify-between">
                             <span className="text-xs text-gray-500">Selesai:</span>
-                            <span className="text-xs text-gray-900">{formatTanggal(item.waktuSelesai)}</span>
+                            <span className="text-xs text-gray-900 tabular-nums">{formatJam(item.waktuSelesai)}</span>
                           </div>
                           <div className="pt-2">
                             <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.statusBooking)}`}>
@@ -564,183 +685,296 @@ export default function BookingPage() {
         {/* ── Modal Tambah / Edit ── */}
         {showModal && (
           <div className="modal-overlay" onClick={resetForm}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-
-              {/* Sticky Header */}
-              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
-                <div className="flex justify-between items-center">
-                  <h2 className="text-xl font-bold text-gray-900">
-                    {editingBooking ? 'Edit Booking' : 'Tambah Booking'}
-                  </h2>
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* ── Header (purple) ───────────────────────────────────── */}
+              <div className="bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white px-6 pt-5 pb-7 relative">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-[11px] uppercase tracking-[0.18em] font-semibold opacity-90">
+                    <CalendarIcon className="h-4 w-4" />
+                    Booking Service
+                  </div>
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                    className="p-1.5 hover:bg-white/20 rounded-full transition-colors"
+                    aria-label="Tutup"
                   >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+                    <XMarkIcon className="h-5 w-5" />
                   </button>
                 </div>
+                <h2 className="text-2xl sm:text-3xl font-bold mt-4">
+                  {editingBooking ? 'Edit Booking' : 'Tambah Booking'}
+                </h2>
+                <p className="text-sm text-indigo-100/90 mt-1">
+                  {editingBooking
+                    ? 'Perbarui jadwal & status booking pelanggan.'
+                    : 'Sistem akan otomatis membuat nomor antrian baru.'}
+                </p>
+              </div>
 
+              {/* ── Body ─────────────────────────────────────────────── */}
+              <div className="flex-1 overflow-y-auto px-6 py-5">
                 {error && (
-                  <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
                     <svg className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
                     </svg>
                     <p className="text-sm text-red-700 flex-1">{error}</p>
                     <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
+                      <XMarkIcon className="h-4 w-4" />
                     </button>
                   </div>
                 )}
-              </div>
 
-              <div className="px-1">
-                <form onSubmit={handleSubmit} className="space-y-4">
-
-                  {/* Info antrian */}
-                  {!editingBooking && (
-                    <p className="text-xs text-blue-700 bg-blue-50 rounded-lg px-3 py-2 border border-blue-100">
-                      Saat booking dibuat, sistem akan otomatis men-generate nomor antrian baru untuk pelanggan & cabang yang dipilih.
-                    </p>
-                  )}
-
+                <form id="booking-form" onSubmit={handleSubmit} className="space-y-5">
+                  {/* Info nomor antrian terkait (edit mode) */}
                   {editingBooking && editingBooking.nomorAntrian && (
-                    <div className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-200">
-                      <div className="text-xs text-gray-500">Nomor Antrian Terkait</div>
-                      <div className="text-lg font-bold text-gray-800 tabular-nums">{editingBooking.nomorAntrian}</div>
+                    <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-3 flex items-center justify-between">
+                      <div>
+                        <div className="text-[11px] uppercase tracking-wider text-indigo-500 font-semibold">
+                          Nomor Antrian Terkait
+                        </div>
+                        <div className="text-xl font-bold text-indigo-800 tabular-nums">
+                          {editingBooking.nomorAntrian}
+                        </div>
+                      </div>
+                      <ClockIcon className="h-7 w-7 text-indigo-300" />
                     </div>
                   )}
 
-                  {/* Pilih Pelanggan & Cabang — hanya saat tambah */}
+                  {/* Pelanggan & Cabang — hanya saat tambah */}
                   {!editingBooking && (
                     <>
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                        <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
+                          <UserCircleIcon className="h-4 w-4 text-indigo-500" />
                           Pelanggan <span className="text-red-500">*</span>
                         </label>
-                        <input
-                          type="text"
-                          placeholder="Ketik untuk cari pelanggan..."
-                          className="input-field mb-2"
-                          value={pelangganSearch}
-                          onChange={e => setPelangganSearch(e.target.value)}
-                        />
-                        <select
-                          className="input-field"
-                          value={formData.pelangganId}
-                          onChange={e => setFormData(prev => ({ ...prev, pelangganId: e.target.value }))}
-                          required
-                          size={pelangganList.length > 0 ? Math.min(pelangganList.length + 1, 6) : 3}
-                        >
-                          <option value="">-- Pilih Pelanggan --</option>
-                          {pelangganList.map(p => (
-                            <option key={p.id} value={p.id}>
-                              {p.nama_pelanggan} {p.no_hp ? `(${p.no_hp})` : ''}
-                            </option>
-                          ))}
-                        </select>
+
+                        <div className="relative mb-2">
+                          <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                          <input
+                            type="text"
+                            placeholder="Cari nama atau nomor HP pelanggan..."
+                            className="input-field pl-10"
+                            value={pelangganSearch}
+                            onChange={e => setPelangganSearch(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="border border-gray-200 rounded-xl divide-y divide-gray-100 max-h-56 overflow-y-auto bg-white">
+                          {pelangganList.length === 0 ? (
+                            <div className="text-center text-sm text-gray-500 py-6">
+                              Tidak ada pelanggan ditemukan
+                            </div>
+                          ) : (
+                            pelangganList.map(p => {
+                              const selected = formData.pelangganId === p.id.toString();
+                              return (
+                                <button
+                                  type="button"
+                                  key={p.id}
+                                  onClick={() =>
+                                    setFormData(prev => ({ ...prev, pelangganId: p.id.toString() }))
+                                  }
+                                  className={`w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors ${selected
+                                    ? 'bg-indigo-50 hover:bg-indigo-50'
+                                    : 'hover:bg-gray-50'
+                                    }`}
+                                >
+                                  <div
+                                    className={`h-9 w-9 rounded-lg flex items-center justify-center font-bold text-sm ${selected
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'bg-indigo-100 text-indigo-600'
+                                      }`}
+                                  >
+                                    {p.nama_pelanggan?.charAt(0).toUpperCase() || '?'}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-sm font-semibold text-gray-900 truncate">
+                                      {p.nama_pelanggan}
+                                    </div>
+                                    {p.no_hp && (
+                                      <div className="text-xs text-gray-500 flex items-center gap-1">
+                                        <PhoneIcon className="h-3 w-3" />
+                                        {p.no_hp}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {selected && (
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider bg-indigo-600 text-white px-2 py-0.5 rounded-full">
+                                      Dipilih
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
                       </div>
 
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                          Cabang <span className="text-red-500">*</span>
-                        </label>
-                        <select
-                          className="input-field"
-                          value={formData.cabangId}
-                          onChange={e => setFormData(prev => ({ ...prev, cabangId: e.target.value }))}
-                          required
-                        >
-                          <option value="">-- Pilih Cabang --</option>
-                          {cabangList.map(c => (
-                            <option key={c.id} value={c.id}>
-                              {c.namaCabang} {c.kodeCabang ? `(${c.kodeCabang})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
                     </>
                   )}
 
                   {/* Tanggal Booking */}
                   <div>
-                    <label htmlFor="tanggalBooking" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
+                      <CalendarIcon className="h-4 w-4 text-indigo-500" />
                       Tanggal Booking
                     </label>
-                    <input
-                      type="datetime-local"
-                      id="tanggalBooking"
-                      name="tanggalBooking"
-                      className="input-field"
-                      value={formData.tanggalBooking}
-                      onChange={e => setFormData(prev => ({ ...prev, tanggalBooking: e.target.value }))}
-                    />
-                    <p className="text-xs text-gray-500 mt-1">Kosongkan untuk memakai waktu saat ini.</p>
+                    {editingBooking ? (
+                      <div className="input-field pl-10 w-full bg-gray-50 text-gray-500 cursor-not-allowed relative flex items-center">
+                        <CalendarIcon className="absolute left-3 h-4 w-4 text-gray-400" />
+                        <span className="pl-3">{formatTanggal(editingBooking.tanggalBooking)}</span>
+                      </div>
+                    ) : (
+                      <div className="relative group">
+                        <CalendarIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-indigo-500 transition-colors z-10" />
+                        <DatePicker
+                          selected={stringToDate(formData.tanggalBooking)}
+                          onChange={(date: Date | null) =>
+                            setFormData(prev => ({ ...prev, tanggalBooking: dateToString(date) }))
+                          }
+                          showTimeSelect
+                          timeIntervals={15}
+                          timeCaption="Jam"
+                          dateFormat="dd MMM yyyy, HH:mm"
+                          placeholderText="Pilih tanggal & jam booking"
+                          isClearable
+                          className="input-field pl-10 w-full bg-white border-gray-200 hover:border-indigo-400 focus:border-indigo-500 transition-all shadow-sm"
+                          wrapperClassName="w-full"
+                        />
+                      </div>
+                    )}
+                    {!editingBooking && (
+                      <p className="text-xs text-gray-500 mt-1.5">
+                        Kosongkan untuk memakai waktu saat ini.
+                      </p>
+                    )}
+                    {editingBooking && (
+                      <p className="text-xs text-amber-600 mt-1.5">
+                        Tanggal booking tidak dapat diubah karena nomor antrian sudah dibuat.
+                      </p>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="waktuMulai" className="block text-sm font-medium text-gray-700 mb-1">
-                        Waktu Mulai
-                      </label>
-                      <input
-                        type="datetime-local"
-                        id="waktuMulai"
-                        name="waktuMulai"
-                        className="input-field"
-                        value={formData.waktuMulai}
-                        onChange={e => setFormData(prev => ({ ...prev, waktuMulai: e.target.value }))}
-                      />
-                    </div>
+                  {/* Waktu Mulai & Selesai */}
+                  <div>
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
+                      <ClockIcon className="h-4 w-4 text-indigo-500" />
+                      Estimasi Pengerjaan
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <label className="absolute -top-2 left-2 px-1 bg-white text-[10px] font-semibold text-gray-500 z-10 uppercase tracking-wider">
+                          Mulai
+                        </label>
+                        <div className="relative group">
+                          <ClockIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-indigo-500 transition-colors z-10" />
+                          <DatePicker
+                            selected={timeStringToDate(formData.waktuMulai)}
+                            onChange={(date: Date | null) =>
+                              setFormData(prev => ({ ...prev, waktuMulai: dateToTimeString(date) }))
+                            }
+                            showTimeSelect
+                            showTimeSelectOnly
+                            timeIntervals={15}
+                            timeCaption="Jam"
+                            dateFormat="HH:mm"
+                            placeholderText="Jam mulai"
+                            isClearable
+                            className="input-field pl-10 w-full text-xs md:text-sm bg-white border-gray-200 hover:border-indigo-400 focus:border-indigo-500 transition-all shadow-sm"
+                            wrapperClassName="w-full"
+                          />
+                        </div>
+                      </div>
 
-                    <div>
-                      <label htmlFor="waktuSelesai" className="block text-sm font-medium text-gray-700 mb-1">
-                        Waktu Selesai
-                      </label>
-                      <input
-                        type="datetime-local"
-                        id="waktuSelesai"
-                        name="waktuSelesai"
-                        className="input-field"
-                        value={formData.waktuSelesai}
-                        onChange={e => setFormData(prev => ({ ...prev, waktuSelesai: e.target.value }))}
-                      />
+                      <div className="text-gray-400 font-medium">
+                        <div className="h-[1px] w-3 bg-gray-300"></div>
+                      </div>
+
+                      <div className="relative flex-1">
+                        <label className="absolute -top-2 left-2 px-1 bg-white text-[10px] font-semibold text-gray-500 z-10 uppercase tracking-wider">
+                          Selesai
+                        </label>
+                        <div className="relative group">
+                          <ClockIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-focus-within:text-indigo-500 transition-colors z-10" />
+                          <DatePicker
+                            selected={timeStringToDate(formData.waktuSelesai)}
+                            onChange={(date: Date | null) =>
+                              setFormData(prev => ({ ...prev, waktuSelesai: dateToTimeString(date) }))
+                            }
+                            showTimeSelect
+                            showTimeSelectOnly
+                            timeIntervals={15}
+                            timeCaption="Jam"
+                            dateFormat="HH:mm"
+                            placeholderText="Jam selesai"
+                            isClearable
+                            className="input-field pl-10 w-full text-xs md:text-sm bg-white border-gray-200 hover:border-indigo-400 focus:border-indigo-500 transition-all shadow-sm"
+                            wrapperClassName="w-full"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
 
                   {/* Status */}
                   <div>
-                    <label htmlFor="statusBooking" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
                       Status Booking
                     </label>
-                    <select
-                      id="statusBooking"
-                      name="statusBooking"
-                      className="input-field"
-                      value={formData.statusBooking}
-                      onChange={e => setFormData(prev => ({ ...prev, statusBooking: e.target.value }))}
-                    >
-                      {STATUS_OPTIONS.map(s => (
-                        <option key={s} value={s}>{s}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
-                    <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
-                      <button type="button" onClick={resetForm} className="btn-secondary w-full sm:w-auto" disabled={isSubmitting}>
-                        Batal
-                      </button>
-                      <button type="submit" className="btn-primary w-full sm:w-auto" disabled={isSubmitting}>
-                        {isSubmitting ? 'Menyimpan...' : editingBooking ? 'Perbarui' : 'Simpan'}
-                      </button>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {STATUS_OPTIONS.map(s => {
+                        const selected = formData.statusBooking === s;
+                        return (
+                          <button
+                            type="button"
+                            key={s}
+                            onClick={() =>
+                              setFormData(prev => ({ ...prev, statusBooking: s }))
+                            }
+                            className={`px-3 py-2 rounded-xl border text-sm font-medium transition-all ${selected
+                              ? `${statusBadgeClass(s)} border-current ring-2 ring-offset-1 ring-current/30`
+                              : 'border-gray-200 text-gray-600 hover:border-indigo-300'
+                              }`}
+                          >
+                            {s}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </form>
+              </div>
+
+              {/* ── Footer ───────────────────────────────────────────── */}
+              <div className="border-t border-gray-200 bg-gray-50 px-6 py-4">
+                <div className="flex flex-col sm:flex-row justify-end gap-2 sm:gap-3">
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="btn-secondary w-full sm:w-auto"
+                    disabled={isSubmitting}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    form="booking-form"
+                    className="btn-primary w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting
+                      ? 'Menyimpan...'
+                      : editingBooking
+                        ? 'Perbarui Booking'
+                        : 'Buat Booking'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
