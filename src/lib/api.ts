@@ -420,6 +420,29 @@ export const stokApi = {
   },
 };
 
+// Stok Log API
+export const stokLogApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    barangId?: number;
+    tipe?: string;
+    referensiTipe?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.barangId) queryParams.append('barangId', params.barangId.toString());
+    if (params?.tipe) queryParams.append('tipe', params.tipe);
+    if (params?.referensiTipe) queryParams.append('referensiTipe', params.referensiTipe);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
+    return apiClient.get(`/stok-log?${queryParams.toString()}`);
+  },
+};
+
 // Mekanik API
 export const mekanikApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {

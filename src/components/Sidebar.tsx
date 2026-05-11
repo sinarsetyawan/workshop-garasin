@@ -92,12 +92,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
           href: '/barang'
         },
         {
-          title: 'Stok Masuk',
-          href: '/barang/stok-masuk'
-        },
-        {
-          title: 'Stok Keluar',
-          href: '/barang/stok-keluar'
+          title: 'Stok Log',
+          href: '/barang/stok-log'
         }
       ],
       icon: (

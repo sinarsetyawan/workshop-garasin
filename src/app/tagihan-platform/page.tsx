@@ -13,6 +13,18 @@ import DateRangePicker from '@/components/DateRangePicker';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+interface TagihanPlatformDetail {
+  id: number;
+  cabangId: number | null;
+  kodeCabang: string | null;
+  namaCabang: string | null;
+  statusTransaksi: string | null;
+  jumlahTransaksi: number;
+  totalPembayaran: number | string;
+  feePlatform: number | string;
+  createdAt: string | null;
+}
+
 interface TagihanPlatform {
   id: number;
   perusahaanId: number | null;
@@ -29,6 +41,7 @@ interface TagihanPlatform {
   paidAt: string | null;
   createdBy: number | null;
   updatedBy: number | null;
+  details?: TagihanPlatformDetail[];
 }
 
 interface PaginationInfo {
@@ -64,12 +77,12 @@ const formatDate = (s: string | null) =>
 const formatDateTime = (s: string | null) =>
   s
     ? new Date(s).toLocaleString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
     : '-';
 
 const formatPeriode = (bulan: number, tahun: number) => {
@@ -123,6 +136,7 @@ export default function TagihanPlatformPage() {
   });
 
   const [detailItem, setDetailItem] = useState<TagihanPlatform | null>(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
   const [editingItem, setEditingItem] = useState<TagihanPlatform | null>(null);
   const [formData, setFormData] = useState({
@@ -260,6 +274,24 @@ export default function TagihanPlatformPage() {
     }
   };
 
+  // ─── Detail ─────────────────────────────────────────────────────────────────
+
+  const openDetail = async (item: TagihanPlatform) => {
+    setDetailItem(item);
+    setIsLoadingDetail(true);
+    try {
+      const res = await tagihanPlatformApi.getById(item.id);
+      const data = (res as any)?.data;
+      if (data) {
+        setDetailItem(data);
+      }
+    } catch (err: any) {
+      console.error('Error loading detail tagihan:', err);
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  };
+
   // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -341,6 +373,7 @@ export default function TagihanPlatformPage() {
                         <th className="table-header text-right">Total Fee</th>
                         <th className="table-header">Jatuh Tempo</th>
                         <th className="table-header">Status</th>
+                        <th className="table-header">Dibuat</th>
                         <th className="table-header">Aksi</th>
                       </tr>
                     </thead>
@@ -374,10 +407,11 @@ export default function TagihanPlatformPage() {
                                   {statusLabel(item.status)}
                                 </span>
                               </td>
+                              <td className="table-cell text-sm text-gray-600">{formatDate(item.createdAt)}</td>
                               <td className="table-cell">
                                 <div className="flex space-x-1">
                                   <button
-                                    onClick={() => setDetailItem(item)}
+                                    onClick={() => openDetail(item)}
                                     className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                                     title="Detail"
                                   >
@@ -445,7 +479,7 @@ export default function TagihanPlatformPage() {
                           </div>
                           <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
                             <button
-                              onClick={() => setDetailItem(item)}
+                              onClick={() => openDetail(item)}
                               className="text-gray-600 hover:bg-gray-100 rounded-lg p-2 transition-colors"
                             >
                               <EyeIcon className="h-4 w-4" />
@@ -504,7 +538,7 @@ export default function TagihanPlatformPage() {
         {/* ── Modal Detail ── */}
         {detailItem && (
           <div className="modal-overlay" onClick={() => setDetailItem(null)}>
-            <div className="modal-content max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="modal-content max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
               <div className="flex justify-between items-center pb-4 border-b border-gray-200 mb-4">
                 <h2 className="text-xl font-bold text-gray-900">Detail Tagihan</h2>
                 <button
@@ -549,6 +583,107 @@ export default function TagihanPlatformPage() {
                     >
                       {detailItem.paymentUrl}
                     </a>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Detail Per Cabang ── */}
+              <div className="mt-5 pt-4 border-t border-gray-200">
+                <h3 className="text-sm font-semibold text-gray-800 mb-3">Rincian Per Cabang</h3>
+                {isLoadingDetail ? (
+                  <div className="text-center py-6">
+                    <div className="loading-spinner mx-auto mb-2"></div>
+                    <p className="text-xs text-gray-500">Memuat detail...</p>
+                  </div>
+                ) : detailItem.details && detailItem.details.length > 0 ? (
+                  <>
+                    {/* Desktop table */}
+                    <div className="hidden sm:block overflow-x-auto rounded-lg border border-gray-200">
+                      <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cabang</th>
+                            <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                            <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Jml Transaksi</th>
+                            <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total Pembayaran</th>
+                            <th className="px-3 py-2 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Fee Platform</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-100">
+                          {detailItem.details.map((d) => (
+                            <tr key={d.id} className="hover:bg-gray-50 transition-colors">
+                              <td className="px-3 py-2 text-sm">
+                                <div className="font-medium text-gray-900">{d.namaCabang || '-'}</div>
+                                <div className="text-xs text-gray-400">{d.kodeCabang || ''}</div>
+                              </td>
+                              <td className="px-3 py-2 text-sm">
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(d.statusTransaksi || '')}`}>
+                                  {statusLabel(d.statusTransaksi || '-')}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-700">{d.jumlahTransaksi ?? 0}</td>
+                              <td className="px-3 py-2 text-sm text-right tabular-nums text-gray-700">{formatCurrency(d.totalPembayaran)}</td>
+                              <td className="px-3 py-2 text-sm text-right tabular-nums font-medium text-gray-900">{formatCurrency(d.feePlatform)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="bg-gray-50">
+                          <tr>
+                            <td colSpan={2} className="px-3 py-2 text-xs font-semibold text-gray-700 uppercase">Total</td>
+                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                              {detailItem.details.reduce((sum, d) => sum + (d.jumlahTransaksi ?? 0), 0)}
+                            </td>
+                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                              {formatCurrency(detailItem.details.reduce((sum, d) => {
+                                const v = typeof d.totalPembayaran === 'string' ? parseFloat(d.totalPembayaran) : (d.totalPembayaran ?? 0);
+                                return sum + (isNaN(v) ? 0 : v);
+                              }, 0))}
+                            </td>
+                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                              {formatCurrency(detailItem.details.reduce((sum, d) => {
+                                const v = typeof d.feePlatform === 'string' ? parseFloat(d.feePlatform) : (d.feePlatform ?? 0);
+                                return sum + (isNaN(v) ? 0 : v);
+                              }, 0))}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+
+                    {/* Mobile cards */}
+                    <div className="sm:hidden space-y-3">
+                      {detailItem.details.map((d) => (
+                        <div key={d.id} className="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                          <div className="flex items-start justify-between mb-2">
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">{d.namaCabang || '-'}</div>
+                              <div className="text-xs text-gray-400">{d.kodeCabang || ''}</div>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(d.statusTransaksi || '')}`}>
+                              {statusLabel(d.statusTransaksi || '-')}
+                            </span>
+                          </div>
+                          <div className="space-y-1 pt-2 border-t border-gray-200">
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Jml Transaksi:</span>
+                              <span className="text-xs font-medium tabular-nums">{d.jumlahTransaksi ?? 0}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Total Pembayaran:</span>
+                              <span className="text-xs font-medium tabular-nums">{formatCurrency(d.totalPembayaran)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Fee Platform:</span>
+                              <span className="text-xs font-semibold tabular-nums">{formatCurrency(d.feePlatform)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-center py-4 text-xs text-gray-400 bg-gray-50 rounded-lg border border-gray-200">
+                    Tidak ada data detail untuk tagihan ini
                   </div>
                 )}
               </div>
