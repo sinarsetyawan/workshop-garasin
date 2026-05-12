@@ -19,6 +19,7 @@ interface StokLog {
   stokSesudah: number;
   createdAt: string | null;
   createdBy: number | null;
+  createdByNama: string | null;
   barangId: number | null;
   kodeBarang: string | null;
   namaBarang: string | null;
@@ -34,7 +35,7 @@ interface PaginationInfo {
 }
 
 const TIPE_OPTIONS = ['IN', 'OUT'];
-const REFERENSI_TIPE_OPTIONS = ['STOK_MASUK', 'TRANSAKSI', 'PEMBELIAN', 'PENJUALAN', 'RETUR', 'REFUND', 'CANCEL'];
+const REFERENSI_TIPE_OPTIONS = ['PENAMBAHAN_PEMBELIAN', 'RETUR_PENJUALAN', 'REFUND', 'RETUR_PEMBELIAN', 'STOK_AWAL', 'PENGURANGAN_SERVIS', 'PENGURANGAN_PENJUALAN', 'ADJUSTMENT'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -74,13 +75,14 @@ const tipeLabel = (tipe: string) => {
 const referensiTipeLabel = (ref: string | null) => {
   if (!ref) return '-';
   switch (ref.toUpperCase()) {
-    case 'STOK_MASUK': return 'Stok Masuk';
-    case 'TRANSAKSI': return 'Transaksi';
-    case 'PEMBELIAN': return 'Pembelian';
-    case 'PENJUALAN': return 'Penjualan';
-    case 'RETUR': return 'Retur';
+    case 'PENAMBAHAN_PEMBELIAN': return 'Penambahan Pembelian';
+    case 'RETUR_PENJUALAN': return 'Retur Penjualan';
     case 'REFUND': return 'Refund';
-    case 'CANCEL': return 'Pembatalan';
+    case 'RETUR_PEMBELIAN': return 'Retur Pembelian';
+    case 'STOK_AWAL': return 'Stok Awal';
+    case 'PENGURANGAN_SERVIS': return 'Pengurangan Servis';
+    case 'PENGURANGAN_PENJUALAN': return 'Pengurangan Penjualan';
+    case 'ADJUSTMENT': return 'Penyesuaian';
     default: return ref;
   }
 };
@@ -116,7 +118,7 @@ export default function StokLogPage() {
       const res = await stokLogApi.getAll({
         page,
         perPage: pagination.perPage,
-        barangId: searchTerm ? Number(searchTerm) || undefined : undefined,
+        kodeBarang: searchTerm || undefined,
         tipe: tipeFilter || undefined,
         referensiTipe: referensiTipeFilter || undefined,
         startDate: startDate || undefined,
@@ -174,7 +176,7 @@ export default function StokLogPage() {
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Cari ID barang..."
+                placeholder="Cari kode barang..."
                 className="input-field pl-10"
                 value={inputSearch}
                 onChange={e => setInputSearch(e.target.value)}
@@ -233,12 +235,13 @@ export default function StokLogPage() {
                         <th className="table-header text-right">Jumlah</th>
                         <th className="table-header text-right">Stok Sebelum</th>
                         <th className="table-header text-right">Stok Sesudah</th>
+                        <th className="table-header">Dibuat Oleh</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {list.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
                             Belum ada data stok log
                           </td>
                         </tr>
@@ -270,6 +273,7 @@ export default function StokLogPage() {
                             </td>
                             <td className="table-cell text-sm text-right tabular-nums text-gray-700">{item.stokSebelum ?? '-'}</td>
                             <td className="table-cell text-sm text-right tabular-nums text-gray-700">{item.stokSesudah ?? '-'}</td>
+                            <td className="table-cell text-sm text-gray-700">{item.createdByNama || '-'}</td>
                           </tr>
                         ))
                       )}
@@ -322,6 +326,10 @@ export default function StokLogPage() {
                           <div className="flex justify-between text-xs text-gray-500">
                             <span>Tanggal:</span>
                             <span>{formatDateTime(item.createdAt)}</span>
+                          </div>
+                          <div className="flex justify-between text-xs text-gray-500">
+                            <span>Dibuat Oleh:</span>
+                            <span className="text-gray-700">{item.createdByNama || '-'}</span>
                           </div>
                         </div>
                       </div>

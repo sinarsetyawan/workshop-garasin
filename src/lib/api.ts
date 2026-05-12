@@ -425,7 +425,7 @@ export const stokLogApi = {
   getAll: (params?: {
     page?: number;
     perPage?: number;
-    barangId?: number;
+    kodeBarang?: string;
     tipe?: string;
     referensiTipe?: string;
     startDate?: string;
@@ -434,7 +434,7 @@ export const stokLogApi = {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
-    if (params?.barangId) queryParams.append('barangId', params.barangId.toString());
+    if (params?.kodeBarang) queryParams.append('kodeBarang', params.kodeBarang);
     if (params?.tipe) queryParams.append('tipe', params.tipe);
     if (params?.referensiTipe) queryParams.append('referensiTipe', params.referensiTipe);
     if (params?.startDate) queryParams.append('startDate', params.startDate);
@@ -508,11 +508,17 @@ export const cabangApi = {
   getAll: (params?: { page?: number; limit?: number; search?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
-    queryParams.append('limit', (params?.limit ?? 100).toString());
+    queryParams.append('limit', (params?.limit ?? 10).toString());
     if (params?.search) queryParams.append('search', params.search);
     return apiClient.get(`/cabang?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/cabang/${id}`),
+  create: (data: { nama_cabang: string; alamat?: string; telepon?: string }) =>
+    apiClient.post('/cabang', data),
+  update: (id: number, data: { nama_cabang: string; alamat?: string; telepon?: string }) =>
+    apiClient.put(`/cabang/${id}`, data),
+  delete: (id: number) => apiClient.delete(`/cabang/${id}`),
+  search: (keyword: string) => apiClient.get(`/cabang/search?keyword=${encodeURIComponent(keyword)}`),
 };
 
 // Booking Service API
