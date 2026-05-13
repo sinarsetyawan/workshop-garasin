@@ -2,23 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useSession } from 'next-auth/react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import GoogleDashboard from '@/components/GoogleDashboard';
 import { dashboardApi } from '@/lib/api';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { 
-  Users, 
-  DollarSign, 
-  ShoppingCart, 
+import {
+  Users,
+  DollarSign,
   Package,
   TrendingUp,
-  AlertTriangle,
-  Calendar,
-  Settings,
-  Plus,
   FileText,
   Wrench
 } from 'lucide-react';
@@ -38,7 +29,6 @@ interface DashboardStats {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { data: session, status } = useSession();
   const [stats, setStats] = useState<DashboardStats>({
     totalTransaksi: 0,
     totalPendapatan: 0,
@@ -48,17 +38,6 @@ export default function DashboardPage() {
     transaksiHariIni: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
-
-  // If user is authenticated with Google, use GoogleDashboard
-  if (session?.user && status === 'authenticated') {
-    return (
-      <ProtectedRoute>
-        <Layout>
-          <GoogleDashboard />
-        </Layout>
-      </ProtectedRoute>
-    );
-  }
 
   useEffect(() => {
     const loadStats = async () => {
@@ -163,7 +142,7 @@ export default function DashboardPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-gray-600">
-              Selamat datang kembali, {user?.nama_pemilik}! Berikut ringkasan bengkel Anda.
+              Selamat datang kembali, {user?.nama}! Berikut ringkasan bengkel Anda.
             </p>
           </div>
 
@@ -216,7 +195,7 @@ export default function DashboardPage() {
                   <p className="text-sm text-blue-600">Buat transaksi servis</p>
                 </div>
               </a>
-              
+
               <a
                 href="/pelanggan/create"
                 className="flex items-center p-4 bg-green-50 rounded-lg hover:bg-green-100 transition-colors"
@@ -227,7 +206,7 @@ export default function DashboardPage() {
                   <p className="text-sm text-green-600">Tambah pelanggan</p>
                 </div>
               </a>
-              
+
               <a
                 href="/layanan/create"
                 className="flex items-center p-4 bg-purple-50 rounded-lg hover:bg-purple-100 transition-colors"
@@ -238,7 +217,7 @@ export default function DashboardPage() {
                   <p className="text-sm text-purple-600">Tambah layanan</p>
                 </div>
               </a>
-              
+
               <a
                 href="/barang/create"
                 className="flex items-center p-4 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors"
