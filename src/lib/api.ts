@@ -504,6 +504,109 @@ export const antrianApi = {
 };
 
 // Cabang API
+// User Management API
+type UserCreatePayload = {
+  email: string;
+  password: string;
+  nama: string;
+  noTelepon?: string;
+  alamat?: string;
+  roleId?: number;
+  cabangId?: number;
+  perusahaanId?: number;
+  status?: string;
+};
+
+type UserUpdatePayload = {
+  nama?: string;
+  noTelepon?: string;
+  alamat?: string;
+  status?: string;
+  roleId?: number;
+  cabangId?: number | null;
+  newPassword?: string;
+};
+
+const buildUserListQuery = (params?: {
+  page?: number;
+  perPage?: number;
+  search?: string;
+  status?: string;
+  roleId?: number;
+  cabangId?: number;
+  perusahaanId?: number;
+}) => {
+  const q = new URLSearchParams();
+  q.append('page', (params?.page ?? 1).toString());
+  q.append('perPage', (params?.perPage ?? 10).toString());
+  if (params?.search) q.append('search', params.search);
+  if (params?.status) q.append('status', params.status);
+  if (params?.roleId != null) q.append('roleId', params.roleId.toString());
+  if (params?.cabangId != null) q.append('cabangId', params.cabangId.toString());
+  if (params?.perusahaanId != null) q.append('perusahaanId', params.perusahaanId.toString());
+  return q.toString();
+};
+
+export const userApi = {
+  getById: (id: number) => apiClient.get(`/users/${id}`),
+
+  admin: {
+    getAll: (params?: {
+      page?: number;
+      perPage?: number;
+      search?: string;
+      status?: string;
+      roleId?: number;
+      cabangId?: number;
+      perusahaanId?: number;
+    }) => apiClient.get(`/users/admin?${buildUserListQuery(params)}`),
+    create: (data: UserCreatePayload) => apiClient.post('/users/admin', data),
+    update: (id: number, data: UserUpdatePayload) =>
+      apiClient.post(`/users/admin/update-user/${id}`, data),
+    deactivate: (id: number) => apiClient.delete(`/users/admin/${id}`),
+  },
+
+  cabang: {
+    getAll: (params?: {
+      page?: number;
+      perPage?: number;
+      search?: string;
+      status?: string;
+      roleId?: number;
+      cabangId?: number;
+    }) => apiClient.get(`/users/cabang?${buildUserListQuery(params)}`),
+    create: (data: UserCreatePayload) => apiClient.post('/users/cabang', data),
+    update: (id: number, data: UserUpdatePayload) =>
+      apiClient.post(`/users/cabang/update-user/${id}`, data),
+    deactivate: (id: number) => apiClient.delete(`/users/cabang/${id}`),
+  },
+};
+
+// Perusahaan Management API (admin-only)
+type PerusahaanPayload = {
+  nama_perusahaan: string;
+  alamat?: string;
+  telepon?: string;
+  email_owner?: string;
+};
+
+export const perusahaanApi = {
+  admin: {
+    getAll: (params?: { page?: number; perPage?: number; search?: string }) => {
+      const q = new URLSearchParams();
+      q.append('page', (params?.page ?? 1).toString());
+      q.append('perPage', (params?.perPage ?? 10).toString());
+      if (params?.search) q.append('search', params.search);
+      return apiClient.get(`/perusahaan/admin?${q.toString()}`);
+    },
+    create: (data: PerusahaanPayload) => apiClient.post('/perusahaan/admin', data),
+    update: (id: number, data: PerusahaanPayload) =>
+      apiClient.post(`/perusahaan/admin/update-perusahaan/${id}`, data),
+    deactivate: (id: number) => apiClient.delete(`/perusahaan/admin/${id}`),
+  },
+  getById: (id: number) => apiClient.get(`/perusahaan/${id}`),
+};
+
 export const cabangApi = {
   getAll: (params?: { page?: number; limit?: number; search?: string }) => {
     const queryParams = new URLSearchParams();

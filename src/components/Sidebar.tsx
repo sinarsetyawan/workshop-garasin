@@ -33,6 +33,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/barang')) {
       setOpenSubmenus(prev => prev.includes('Barang') ? prev : [...prev, 'Barang']);
     }
+    if (pathname.startsWith('/user')) {
+      setOpenSubmenus(prev => prev.includes('Management User') ? prev : [...prev, 'Management User']);
+    }
     if (pathname.startsWith('/transaksi')) {
       setOpenSubmenus(prev => prev.includes('Transaksi') ? prev : [...prev, 'Transaksi']);
     }
@@ -147,6 +150,26 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       )
     },
     {
+      title: 'Master',
+      href: '/master',
+      hasSubmenu: true,
+      submenu: [
+        {
+          title: 'Kategori Barang',
+          href: '/master/kategori-barang'
+        },
+        {
+          title: 'Daftar Kendaraan',
+          href: '/master/daftar-kendaraan'
+        }
+      ],
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+        </svg>
+      )
+    },
+    {
       title: 'Supplier',
       href: '/supplier',
       icon: (
@@ -191,6 +214,36 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         </svg>
       )
     },
+    {
+      title: 'Perusahaan',
+      href: '/perusahaan',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      )
+    },
+    {
+      title: 'Management User',
+      href: '/user',
+      hasSubmenu: true,
+      submenu: [
+        {
+          title: 'Cabang',
+          href: '/user/cabang'
+        },
+        {
+          title: 'Admin',
+          href: '/user/admin'
+        }
+      ],
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+        </svg>
+      )
+    },
+
     // {
     //   title: 'Laporan',
     //   href: '/laporan',
