@@ -1,39 +1,29 @@
 'use client';
 
-import { useSession } from 'next-auth/react';
-import { useAuth } from '@/contexts/AuthContext';
+// NOTE: Auth token sekarang disimpan di HttpOnly cookie dan tidak bisa dibaca via JS.
+// Hook ini sekarang hanya return default headers + CSRF header untuk non-GET.
+// `Authorization: Bearer ...` tidak lagi dipakai — request harus selalu pakai
+// `credentials: 'include'` agar cookie ikut terkirim.
+
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(
+    new RegExp('(?:^|;\\s*)' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]*)')
+  );
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
 export const useAuthHeaders = () => {
-  const { data: session, status } = useSession();
-  const { token } = useAuth();
-
-  const getAuthHeaders = (): HeadersInit => {
-    const baseHeaders: HeadersInit = {
+  const getAuthHeaders = (method: string = 'GET'): HeadersInit => {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
     };
-
-    // If user is authenticated with Google
-    if (session?.user && status === 'authenticated') {
-      // For Google users, we'll create a mock JWT token for demo purposes
-      // In production, you would exchange the Google token with your backend
-      const mockJwtToken = `google-mock-jwt-${session.user.email}`;
-      return {
-        ...baseHeaders,
-        Authorization: `Bearer ${mockJwtToken}`,
-      };
+    if (method.toUpperCase() !== 'GET') {
+      const csrf = getCookie('XSRF-TOKEN');
+      if (csrf) headers['X-XSRF-TOKEN'] = csrf;
     }
-
-    // If user is authenticated with regular login
-    const storedToken = localStorage.getItem('access_token');
-    if (storedToken) {
-      return {
-        ...baseHeaders,
-        Authorization: `Bearer ${storedToken}`,
-      };
-    }
-
-    return baseHeaders;
+    return headers;
   };
 
   return { getAuthHeaders };

@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8082/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
 interface ApiResponse<T = any> {
   status: boolean;
@@ -7,81 +7,69 @@ interface ApiResponse<T = any> {
   errors?: Record<string, string[]>;
 }
 
+// Baca cookie dengan nama tertentu (dipakai untuk CSRF token).
+function getCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(
+    new RegExp('(?:^|;\\s*)' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]*)')
+  );
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+const NON_GET_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
 class ApiClient {
   private isRefreshing = false;
-  private refreshPromise: Promise<string | null> | null = null;
+  private refreshPromise: Promise<boolean> | null = null;
 
-  private getAuthHeaders(): HeadersInit {
-    const token = localStorage.getItem('access_token');
-    return {
+  private buildHeaders(method: string): HeadersInit {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      ...(token && { Authorization: `Bearer ${token}` }),
     };
+    // CSRF: double-submit cookie pattern. Browser kirim cookie XSRF-TOKEN
+    // otomatis, kita echo nilainya di header X-XSRF-TOKEN untuk non-GET.
+    if (NON_GET_METHODS.has(method.toUpperCase())) {
+      const csrf = getCookie('XSRF-TOKEN');
+      if (csrf) headers['X-XSRF-TOKEN'] = csrf;
+    }
+    return headers;
   }
 
-  private async refreshAccessToken(): Promise<string | null> {
-    const refreshToken = localStorage.getItem('refresh_token');
-    if (!refreshToken) {
-      return null;
-    }
-
+  private async refreshAccessToken(): Promise<boolean> {
     try {
       const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ refresh_token: refreshToken }),
+        credentials: 'include',
+        headers: this.buildHeaders('POST'),
       });
-
-      const data = await response.json();
-
-      if (response.ok && data.status && data.data?.access_token) {
-        const newAccessToken = data.data.access_token;
-        localStorage.setItem('access_token', newAccessToken);
-        return newAccessToken;
-      } else {
-        // Refresh token juga expired, hapus tokens dan redirect ke login
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        window.location.href = '/auth/login';
-        return null;
-      }
+      return response.ok;
     } catch (error) {
       console.error('Token refresh failed:', error);
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('refresh_token');
-      window.location.href = '/auth/login';
-      return null;
+      return false;
     }
   }
 
   private async handleResponse<T>(response: Response, originalRequest?: () => Promise<Response>): Promise<ApiResponse<T>> {
-    // Jika response 401 dan ada refresh token, coba refresh
-    if (response.status === 401 && localStorage.getItem('refresh_token') && originalRequest) {
-      if (this.isRefreshing) {
-        // Jika sudah ada proses refresh, tunggu hasilnya
-        const newToken = await this.refreshPromise;
-        if (newToken) {
-          // Retry request dengan token baru
-          const retryResponse = await originalRequest();
-          return this.handleResponse<T>(retryResponse);
-        }
+    // 401 → coba silent refresh sekali, lalu retry request asli.
+    if (response.status === 401 && originalRequest) {
+      let refreshed: boolean;
+      if (this.isRefreshing && this.refreshPromise) {
+        refreshed = await this.refreshPromise;
       } else {
-        // Mulai proses refresh
         this.isRefreshing = true;
         this.refreshPromise = this.refreshAccessToken();
-
-        const newToken = await this.refreshPromise;
+        refreshed = await this.refreshPromise;
         this.isRefreshing = false;
         this.refreshPromise = null;
-
-        if (newToken) {
-          // Retry request dengan token baru
-          const retryResponse = await originalRequest();
-          return this.handleResponse<T>(retryResponse);
-        }
+      }
+      if (refreshed) {
+        const retryResponse = await originalRequest();
+        return this.handleResponse<T>(retryResponse);
+      }
+      // Refresh gagal → cookie sudah expired/tidak valid → redirect ke login.
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+        window.location.href = '/login';
       }
     }
 
@@ -91,8 +79,7 @@ class ApiClient {
     if (text) {
       try {
         parsed = JSON.parse(text);
-      } catch (e) {
-        // bukan JSON valid, biarkan sebagai teks
+      } catch {
         parsed = text;
       }
     }
@@ -102,80 +89,60 @@ class ApiClient {
         || (typeof parsed === 'string' && parsed)
         || response.statusText
         || 'Something went wrong';
-      // Sertakan status code agar mudah di-handle di UI (mis. mendeteksi 401)
       const errText = `${response.status} ${message}`;
       throw new Error(errText);
     }
 
-    // Jika JSON valid, kembalikan apa adanya
     if (parsed && typeof parsed === 'object') {
       return parsed as ApiResponse<T>;
     }
 
-    // Jika server balas string (mis. ""), balikan response default agar tidak crash di caller
     return {
       status: true,
       message: typeof parsed === 'string' ? parsed : (response.statusText || 'OK'),
     } as ApiResponse<T>;
   }
 
-  async get<T>(endpoint: string): Promise<ApiResponse<T>> {
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'GET',
-      headers: this.getAuthHeaders(),
-    });
-
+  private async request<T>(method: string, endpoint: string, body?: any): Promise<ApiResponse<T>> {
+    const init: RequestInit = {
+      method,
+      credentials: 'include',
+      headers: this.buildHeaders(method),
+    };
+    if (body !== undefined) {
+      init.body = JSON.stringify(body);
+    }
+    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, init);
     const response = await makeRequest();
     return this.handleResponse<T>(response, makeRequest);
+  }
+
+  async get<T>(endpoint: string): Promise<ApiResponse<T>> {
+    return this.request<T>('GET', endpoint);
   }
 
   async post<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'POST',
-      headers: this.getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-
-    const response = await makeRequest();
-    return this.handleResponse<T>(response, makeRequest);
+    return this.request<T>('POST', endpoint, data);
   }
 
   async put<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'PUT',
-      headers: this.getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-
-    const response = await makeRequest();
-    return this.handleResponse<T>(response, makeRequest);
+    return this.request<T>('PUT', endpoint, data);
   }
 
   async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'DELETE',
-      headers: this.getAuthHeaders(),
-    });
-
-    const response = await makeRequest();
-    return this.handleResponse<T>(response, makeRequest);
+    return this.request<T>('DELETE', endpoint);
   }
 
   async patch<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'PATCH',
-      headers: this.getAuthHeaders(),
-      body: JSON.stringify(data),
-    });
-
-    const response = await makeRequest();
-    return this.handleResponse<T>(response, makeRequest);
+    return this.request<T>('PATCH', endpoint, data);
   }
 }
 
 export const apiClient = new ApiClient();
 
 // Auth API
+// Note: token sekarang diset/dibaca dari HttpOnly cookie oleh backend.
+// Response body hanya berisi data user; tidak lagi memuat access_token / refresh_token.
 export const authApi = {
   register: (data: {
     nama_bengkel: string;
@@ -187,37 +154,19 @@ export const authApi = {
   }) => apiClient.post('/auth/register', data),
 
   login: (data: { email: string; password: string }) =>
-    apiClient.post<{
-      access_token: string;
-      refresh_token: string;
-      token_type: string;
-      expires_in: number;
-      data?: any;
-      // user?: any;
-      // merchant?: any;
-    }>('/auth/login', data),
+    apiClient.post<any>('/auth/login', data),
 
   profile: () => apiClient.get('/auth/profile'),
 
   updateProfile: (data: any) => apiClient.put('/auth/profile', data),
 
-  refresh: (refreshToken: string) =>
-    apiClient.post<{
-      access_token: string;
-      token_type: string;
-      expires_in: number;
-    }>('/auth/refresh', { refresh_token: refreshToken }),
+  // Refresh token dibaca dari HttpOnly cookie REFRESH_TOKEN oleh backend.
+  refresh: () => apiClient.post('/auth/refresh', {}),
+
+  logout: () => apiClient.post('/auth/logout', {}),
 
   googleAuth: (idToken: string) =>
-    apiClient.post<{
-      access_token: string;
-      refresh_token: string;
-      token_type: string;
-      expires_in: number;
-      data?: any;
-      user?: any;
-      merchant?: any;
-    }>('/auth/google-auth', { idToken }),
+    apiClient.post<any>('/auth/google-auth', { idToken }),
 };
 
 // Merchant API
@@ -837,19 +786,17 @@ export const dashboardApi = {
 };
 
 // Laporan API
+// Tetap pakai fetch langsung karena response-nya bukan JSON standard (kemungkinan blob/binary).
+// Cookie HttpOnly otomatis ter-attach via credentials: 'include'.
 export const laporanApi = {
   buktiPembayaran: (id: number) =>
     fetch(`${API_BASE_URL}/laporan/bukti-pembayaran/${id}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('access_token')}`,
-      },
+      credentials: 'include',
     }),
 
   laporanTransaksi: (params?: { start_date?: string; end_date?: string }) =>
     fetch(`${API_BASE_URL}/laporan/transaksi?${new URLSearchParams(params)}`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('access_token')}`,
-      },
+      credentials: 'include',
     }),
 };
 

@@ -64,11 +64,10 @@ export default function DashboardPage() {
     const loadStats = async () => {
       try {
         setIsLoading(true);
-        
-        // Check if user is authenticated with regular login
-        const token = localStorage.getItem('access_token');
-        if (!token && !user) {
-          console.log('No authentication token found, skipping stats load');
+
+        // Auth status sekarang dideteksi via user state dari AuthContext (cookie-based).
+        if (!user) {
+          console.log('User belum authenticated, skip load stats');
           setIsLoading(false);
           return;
         }

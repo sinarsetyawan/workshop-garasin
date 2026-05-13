@@ -215,12 +215,10 @@ export default function PelangganPage() {
         setSearchInfo(response.search_info);
         setCurrentPage(page);
       } else {
-        // Handle authentication errors
+        // Handle authentication errors — token sekarang di cookie, biarkan
+        // apiClient yang trigger refresh + redirect kalau benar-benar expired.
         if (response.message && response.message.includes('Token tidak valid')) {
           setError('Sesi Anda telah berakhir. Silakan login kembali.');
-          // Clear token and redirect to login after 2 seconds
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
           setTimeout(() => {
             window.location.href = '/login';
           }, 2000);

@@ -20,12 +20,10 @@ interface User {
   platformGraceUntil?: string | null;
   createdAt?: string;
   updatedAt?: string;
-
 }
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -38,7 +36,7 @@ interface AuthContextType {
     no_telepon: string;
     alamat: string;
   }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateProfile: (data: any) => Promise<void>;
 }
 
@@ -58,34 +56,28 @@ interface AuthProviderProps {
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const { data: session, status } = useSession();
 
-  const isAuthenticated = !!user && !!token;
+  const isAuthenticated = !!user;
 
   useEffect(() => {
+    let cancelled = false;
+
     const initAuth = async () => {
       try {
-        // Check for Google session first
+        // Kalau ada session Google dari NextAuth tapi belum exchange ke backend → exchange dulu.
+        // Backend akan set HttpOnly cookie.
         if (session?.user && status === 'authenticated') {
-          const storedToken = localStorage.getItem('access_token');
-          if (!storedToken) {
+          const idToken = (session as any).idToken;
+          if (idToken) {
             try {
-              const idToken = (session as any).idToken;
-              if (idToken) {
-                const response = await authApi.googleAuth(idToken);
-                if (response.status && response.data) {
-                  const { access_token, refresh_token, data: userData } = response.data;
-                  localStorage.setItem('access_token', access_token);
-                  localStorage.setItem('refresh_token', refresh_token);
-                  setToken(access_token);
-                  setUser(userData);
-                  setIsLoading(false);
-                  return;
-                }
+              const response = await authApi.googleAuth(idToken);
+              if (!cancelled && response.status && response.data) {
+                setUser(response.data as User);
+                setIsLoading(false);
+                return;
               }
-              await signOut({ redirect: false });
             } catch (err) {
               console.error('Google backend auth error:', err);
               await signOut({ redirect: false });
@@ -93,60 +85,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
 
-        const storedToken = localStorage.getItem('access_token');
-        const storedRefresh = localStorage.getItem('refresh_token');
-
-        if (storedToken) {
-          setToken(storedToken);
-          // Jika user sudah ada di state, skip pemanggilan profile API
-          if (user) {
-            setIsLoading(false);
-            return;
+        // Coba ambil profile — kalau cookie valid, akan dapat 200.
+        // Kalau 401, apiClient otomatis attempt refresh; kalau refresh juga gagal,
+        // user akan null (tetap di state initial).
+        try {
+          const response = await authApi.profile();
+          if (!cancelled && response.status && response.data) {
+            setUser(response.data as User);
           }
-          try {
-            const response = await authApi.profile();
-            if (response.status && response.data) {
-              setUser(response.data);
-              setIsLoading(false);
-              return;
-            }
-          } catch (e) {
-            // kemungkinan 401 -> coba refresh jika ada refresh token
-          }
-        }
-
-        if (storedRefresh) {
-          try {
-            const refreshRes = await authApi.refresh(storedRefresh);
-            if (refreshRes.status && refreshRes.data?.access_token) {
-              const newAccess = refreshRes.data.access_token;
-              localStorage.setItem('access_token', newAccess);
-              setToken(newAccess);
-              // setelah refresh sukses, ambil profile
-              const profileRes = await authApi.profile();
-              if (profileRes.status && profileRes.data) {
-                setUser(profileRes.data);
-              }
-            } else {
-              localStorage.removeItem('access_token');
-              localStorage.removeItem('refresh_token');
-            }
-          } catch (e) {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('refresh_token');
-          }
+        } catch {
+          // Tidak authenticated — biarkan user = null.
         }
       } catch (error) {
         console.error('Auth initialization error:', error);
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        setToken(null);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       }
     };
 
     initAuth();
+    return () => {
+      cancelled = true;
+    };
   }, [session, status]);
 
   const login = async (email: string, password: string) => {
@@ -154,13 +116,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setIsLoading(true);
       const response = await authApi.login({ email, password });
       if (response.status && response.data) {
-        // the user data might be in `response.data.data` based on the new standardized response format
-        const { access_token, refresh_token, data: userData } = response.data;
-        console.log(response.data);
-        localStorage.setItem('access_token', access_token);
-        localStorage.setItem('refresh_token', refresh_token);
-        setToken(access_token);
-        setUser(userData);
+        setUser(response.data as User);
       } else {
         throw new Error(response.message || 'Login failed');
       }
@@ -175,14 +131,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const loginWithGoogle = async () => {
     try {
       setIsLoading(true);
-
-      // Trigger Google sign-in and let it redirect
       const result = await signIn('google');
-
       if (result?.error) {
         throw new Error(result.error);
       }
-      // Do not set isLoading(false) here because page will navigate
+      // Halaman akan redirect, callback NextAuth → useEffect initAuth → exchange ke backend.
     } catch (error) {
       console.error('Google login error:', error);
       setIsLoading(false);
@@ -201,7 +154,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       setIsLoading(true);
       const response = await authApi.register(data);
-
       if (!response.status) {
         throw new Error(response.message || 'Registration failed');
       }
@@ -214,25 +166,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const logout = async () => {
-    // Handle Google logout
-    if (session) {
-      await signOut({ callbackUrl: '/login' });
+    try {
+      // Panggil backend agar cookie ter-clear & token di-blacklist.
+      await authApi.logout();
+    } catch (err) {
+      console.error('Logout error:', err);
     }
 
-    // Handle regular logout
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    setToken(null);
+    // Bersihkan session NextAuth (Google).
+    if (session) {
+      await signOut({ redirect: false });
+    }
+
     setUser(null);
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
   };
 
   const updateProfile = async (data: any) => {
     try {
       setIsLoading(true);
       const response = await authApi.updateProfile(data);
-
       if (response.status && response.data) {
-        setUser(response.data);
+        setUser(response.data as User);
       } else {
         throw new Error(response.message || 'Profile update failed');
       }
@@ -246,7 +203,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const value: AuthContextType = {
     user,
-    token,
     isLoading,
     isAuthenticated,
     login,

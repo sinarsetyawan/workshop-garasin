@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import IdleWarningModal from './IdleWarningModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { useIdleTimeout } from '@/hooks/useIdleTimeout';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -11,6 +14,15 @@ interface LayoutProps {
 const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarMinimized, setIsSidebarMinimized] = useState(false);
+
+  const { isAuthenticated, logout } = useAuth();
+
+  const { showWarning, countdownSec, resetIdle, forceLogout } = useIdleTimeout({
+    enabled: isAuthenticated,
+    onTimeout: () => {
+      void logout();
+    },
+  });
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden font-sans">
@@ -32,6 +44,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </div>
         </main>
       </div>
+
+      <IdleWarningModal
+        open={showWarning}
+        countdownSec={countdownSec}
+        onStay={resetIdle}
+        onLogout={forceLogout}
+      />
     </div>
   );
 };

@@ -1,15 +1,52 @@
 import type { NextConfig } from "next";
 
+const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8082";
+
 const nextConfig: NextConfig = {
-  /* config options here */
   reactStrictMode: false, // Nonaktifkan StrictMode agar useEffect tidak dipanggil 2x di dev
   productionBrowserSourceMaps: true,
-  // Aktifkan source maps untuk development
   webpack: (config, { dev }) => {
     if (dev) {
       config.devtool = 'eval-source-map';
     }
     return config;
+  },
+  async rewrites() {
+    // Proxy /api/* ke backend Spring agar browser dan backend same-origin
+    // (cookie HttpOnly + SameSite=Lax bisa terkirim tanpa CORS gymnastics).
+    //
+    // ⚠️ Path collision: NextAuth juga pakai prefix /api/auth/* (session, csrf,
+    // providers, callback, signin, signout, _log). Kita harus pisah:
+    //   - beforeFiles: forward path Spring auth SPESIFIK ke backend
+    //   - filesystem (App Router /api/auth/[...nextauth]) handle path NextAuth
+    //   - afterFiles: forward sisa /api/* (non-auth) ke backend
+    const springAuthPaths = [
+      '/api/auth/login',
+      '/api/auth/register',
+      '/api/auth/refresh',
+      '/api/auth/logout',
+      '/api/auth/profile',
+      '/api/auth/google-auth',
+    ];
+
+    return {
+      // beforeFiles: forward path Spring auth eksplisit ke backend
+      // (sebelum apapun, jadi tidak ketabrak NextAuth catch-all).
+      beforeFiles: springAuthPaths.map((p) => ({
+        source: p,
+        destination: `${BACKEND_URL}${p}`,
+      })),
+      afterFiles: [],
+      // fallback: setelah dynamic routes (termasuk [...nextauth]) di-check.
+      // NextAuth akan handle /api/auth/session, /api/auth/csrf, dll dulu;
+      // sisa /api/* (mis. /api/users, /api/perusahaan) jatuh ke backend.
+      fallback: [
+        {
+          source: '/api/:path*',
+          destination: `${BACKEND_URL}/api/:path*`,
+        },
+      ],
+    };
   },
 };
 
