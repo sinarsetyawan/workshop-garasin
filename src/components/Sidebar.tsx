@@ -33,6 +33,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/barang')) {
       setOpenSubmenus(prev => prev.includes('Barang') ? prev : [...prev, 'Barang']);
     }
+    if (pathname.startsWith('/master')) {
+      setOpenSubmenus(prev => prev.includes('Master') ? prev : [...prev, 'Master']);
+    }
     if (pathname.startsWith('/user')) {
       setOpenSubmenus(prev => prev.includes('Management User') ? prev : [...prev, 'Management User']);
     }
@@ -156,11 +159,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       submenu: [
         {
           title: 'Kategori Barang',
-          href: '/master/kategori-barang'
+          href: '/master/barang'
         },
         {
           title: 'Daftar Kendaraan',
-          href: '/master/daftar-kendaraan'
+          href: '/master/kendaraan'
         }
       ],
       icon: (

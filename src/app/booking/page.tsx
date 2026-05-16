@@ -22,12 +22,15 @@ import 'react-datepicker/dist/react-datepicker.css';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+type ChannelBooking = 'ONLINE' | 'WALK_IN' | 'FRONTDESK';
+
 interface Booking {
   id: number;
   antrianId: number | null;
   nomorAntrian: string | null;
   tanggalBooking: string | null;
   statusBooking: string;
+  channelBooking: ChannelBooking | null;
   // Time-only string from backend (LocalTime), e.g. "08:30:00" or "08:30"
   waktuMulai: string | null;
   waktuSelesai: string | null;
@@ -54,7 +57,26 @@ interface PaginationInfo {
   hasPrevious: boolean;
 }
 
-const STATUS_OPTIONS = ['Booked', 'Selesai', 'Batal'];
+const STATUS_OPTIONS = ['BOOKED', 'CHECKIN', 'CANCEL', 'NO_SHOW', 'DONE'];
+
+const CHANNEL_OPTIONS: { value: ChannelBooking; label: string; description: string }[] = [
+  { value: 'ONLINE', label: 'Online', description: 'Booking dari aplikasi customer' },
+  { value: 'FRONTDESK', label: 'Frontdesk', description: 'Dibuatkan staff untuk hari lain' },
+  { value: 'WALK_IN', label: 'Walk-in', description: 'Datang langsung; bila hari ini → antrian otomatis' },
+];
+
+function channelBadgeClass(channel: string | null) {
+  switch (channel) {
+    case 'ONLINE':
+      return 'bg-sky-100 text-sky-700';
+    case 'WALK_IN':
+      return 'bg-amber-100 text-amber-700';
+    case 'FRONTDESK':
+      return 'bg-purple-100 text-purple-700';
+    default:
+      return 'bg-gray-100 text-gray-600';
+  }
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -138,11 +160,15 @@ function formatJam(value: string | null) {
 
 function statusBadgeClass(status: string) {
   switch (status) {
-    case 'Booked':
+    case 'BOOKED':
       return 'bg-blue-100 text-blue-700';
-    case 'Selesai':
+    case 'CHECKIN':
+      return 'bg-emerald-100 text-emerald-700';
+    case 'DONE':
       return 'bg-green-100 text-green-700';
-    case 'Batal':
+    case 'NO_SHOW':
+      return 'bg-orange-100 text-orange-700';
+    case 'CANCEL':
       return 'bg-gray-100 text-gray-600';
     default:
       return 'bg-gray-100 text-gray-600';
@@ -176,7 +202,8 @@ export default function BookingPage() {
     tanggalBooking: '',
     waktuMulai: '',
     waktuSelesai: '',
-    statusBooking: 'Booked',
+    statusBooking: 'BOOKED',
+    channelBooking: 'ONLINE' as ChannelBooking,
   });
   const [pelangganSearch, setPelangganSearch] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -267,7 +294,8 @@ export default function BookingPage() {
       tanggalBooking: '',
       waktuMulai: '',
       waktuSelesai: '',
-      statusBooking: 'Booked',
+      statusBooking: 'BOOKED',
+      channelBooking: 'ONLINE',
     });
     setPelangganSearch('');
     setEditingBooking(null);
@@ -282,7 +310,8 @@ export default function BookingPage() {
       tanggalBooking: toInputDateTime(item.tanggalBooking),
       waktuMulai: toInputTime(item.waktuMulai),
       waktuSelesai: toInputTime(item.waktuSelesai),
-      statusBooking: item.statusBooking || 'Booked',
+      statusBooking: item.statusBooking || 'BOOKED',
+      channelBooking: (item.channelBooking ?? 'ONLINE') as ChannelBooking,
     });
     setShowModal(true);
     setError('');
@@ -309,27 +338,30 @@ export default function BookingPage() {
 
     try {
       if (editingBooking) {
-        if (editingBooking.antrianId == null) {
-          throw new Error('Antrian terkait booking tidak ditemukan');
-        }
         await bookingApi.update({
           id: editingBooking.id,
-          antrianId: editingBooking.antrianId,
+          antrianId: editingBooking.antrianId ?? undefined,
           tanggalBooking: fromInputDateTime(formData.tanggalBooking),
           waktuMulai: fromInputTime(formData.waktuMulai),
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
+          channelBooking: formData.channelBooking,
         });
         setSuccess('Booking berhasil diperbarui');
       } else {
         await bookingApi.create({
           pelangganId: Number(formData.pelangganId),
+          channelBooking: formData.channelBooking,
           tanggalBooking: fromInputDateTime(formData.tanggalBooking),
           waktuMulai: fromInputTime(formData.waktuMulai),
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
         });
-        setSuccess('Booking berhasil ditambahkan. Antrian otomatis dibuat.');
+        const isWalkInToday = formData.channelBooking === 'WALK_IN'
+          && (!formData.tanggalBooking || formData.tanggalBooking.startsWith(new Date().toISOString().slice(0, 10)));
+        setSuccess(isWalkInToday
+          ? 'Booking ditambahkan & antrian otomatis dibuat (walk-in hari ini).'
+          : 'Booking ditambahkan. Antrian akan dibuat saat customer check-in.');
       }
       resetForm();
       await loadBooking(editingBooking ? pagination.currentPage : 1);
@@ -337,6 +369,19 @@ export default function BookingPage() {
       setError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCheckin = async (item: Booking) => {
+    if (!confirm(`Check-in booking ini? Antrian baru akan dibuat untuk tanggal ${formatTanggal(item.tanggalBooking)}.`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      await bookingApi.checkin(item.id);
+      setSuccess('Booking berhasil di-checkin. Antrian dibuat.');
+      await loadBooking(pagination.currentPage);
+    } catch (err: any) {
+      setError(err.message || 'Gagal check-in booking');
     }
   };
 
@@ -450,7 +495,7 @@ export default function BookingPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Booking Service</h1>
               <p className="text-gray-600">
-                Kelola jadwal booking pelanggan. Setiap booking baru otomatis membuat nomor antrian.
+                Kelola jadwal booking pelanggan. Antrian dibuat saat customer check-in (atau otomatis untuk walk-in hari ini).
               </p>
             </div>
             <button
@@ -461,7 +506,8 @@ export default function BookingPage() {
                   tanggalBooking: '',
                   waktuMulai: '',
                   waktuSelesai: '',
-                  statusBooking: 'Booked',
+                  statusBooking: 'BOOKED',
+                  channelBooking: 'ONLINE',
                 });
                 setPelangganSearch('');
                 setShowModal(true);
@@ -525,7 +571,7 @@ export default function BookingPage() {
                       <tr>
                         <th className="table-header">No. Antrian</th>
                         <th className="table-header">Tanggal Booking</th>
-                        <th className="table-header">Dibuat</th>
+                        <th className="table-header">Channel</th>
                         <th className="table-header">Waktu Mulai</th>
                         <th className="table-header">Waktu Selesai</th>
                         <th className="table-header">Status</th>
@@ -535,7 +581,7 @@ export default function BookingPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {bookingList.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada booking yang ditemukan' : 'Belum ada data booking'}
                           </td>
                         </tr>
@@ -550,8 +596,10 @@ export default function BookingPage() {
                             <td className="table-cell text-sm text-gray-600">
                               {formatTanggal(item.tanggalBooking)}
                             </td>
-                            <td className="table-cell text-sm text-gray-600 tabular-nums">
-                              {formatTanggal(item.createdAt)}
+                            <td className="table-cell">
+                              <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${channelBadgeClass(item.channelBooking)}`}>
+                                {item.channelBooking || '-'}
+                              </span>
                             </td>
                             <td className="table-cell text-sm text-gray-600 tabular-nums">
                               {formatJam(item.waktuMulai)}
@@ -566,6 +614,15 @@ export default function BookingPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
+                                {item.statusBooking === 'BOOKED' && (
+                                  <button
+                                    onClick={() => handleCheckin(item)}
+                                    className="px-2 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                                    title="Check-in customer"
+                                  >
+                                    Check-in
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => handlePrint(item)}
                                   className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
@@ -580,7 +637,7 @@ export default function BookingPage() {
                                 >
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
-                                {item.statusBooking !== 'Batal' && (
+                                {item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
                                   <button
                                     onClick={() => setDeleteConfirmId(item.id)}
                                     className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -617,14 +674,23 @@ export default function BookingPage() {
                               <div className="text-sm font-medium text-gray-900">{formatTanggal(item.tanggalBooking)}</div>
                             </div>
                           </div>
-                          <div className="flex space-x-1">
+                          <div className="flex space-x-1 items-center">
+                            {item.statusBooking === 'BOOKED' && (
+                              <button
+                                onClick={() => handleCheckin(item)}
+                                className="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                                title="Check-in"
+                              >
+                                Check-in
+                              </button>
+                            )}
                             <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
                               <PrinterIcon className="h-4 w-4" />
                             </button>
                             <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
                               <PencilIcon className="h-4 w-4" />
                             </button>
-                            {item.statusBooking !== 'Batal' && (
+                            {item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
                               <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors" title="Batalkan">
                                 <TrashIcon className="h-4 w-4" />
                               </button>
@@ -641,10 +707,15 @@ export default function BookingPage() {
                             <span className="text-xs text-gray-500">Selesai:</span>
                             <span className="text-xs text-gray-900 tabular-nums">{formatJam(item.waktuSelesai)}</span>
                           </div>
-                          <div className="pt-2">
+                          <div className="pt-2 flex flex-wrap gap-1">
                             <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.statusBooking)}`}>
                               {item.statusBooking}
                             </span>
+                            {item.channelBooking && (
+                              <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${channelBadgeClass(item.channelBooking)}`}>
+                                {item.channelBooking}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -819,13 +890,42 @@ export default function BookingPage() {
                     </>
                   )}
 
+                  {/* Channel Booking */}
+                  <div>
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
+                      Channel Booking <span className="text-red-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {CHANNEL_OPTIONS.map(opt => {
+                        const selected = formData.channelBooking === opt.value;
+                        return (
+                          <button
+                            type="button"
+                            key={opt.value}
+                            onClick={() => setFormData(prev => ({ ...prev, channelBooking: opt.value }))}
+                            className={`text-left px-3 py-2.5 rounded-xl border-2 transition-all ${
+                              selected
+                                ? `${channelBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
+                                : 'border-gray-200 hover:border-indigo-300 bg-white text-gray-700'
+                            }`}
+                          >
+                            <div className="text-sm font-semibold">{opt.label}</div>
+                            <div className={`text-[11px] mt-0.5 ${selected ? 'opacity-80' : 'text-gray-500'}`}>
+                              {opt.description}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {/* Tanggal Booking */}
                   <div>
                     <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
                       <CalendarIcon className="h-4 w-4 text-indigo-500" />
                       Tanggal Booking
                     </label>
-                    {editingBooking ? (
+                    {editingBooking && editingBooking.antrianId != null ? (
                       <div className="input-field pl-10 w-full bg-gray-50 text-gray-500 cursor-not-allowed relative flex items-center">
                         <CalendarIcon className="absolute left-3 h-4 w-4 text-gray-400" />
                         <span className="pl-3">{formatTanggal(editingBooking.tanggalBooking)}</span>
@@ -844,6 +944,14 @@ export default function BookingPage() {
                           dateFormat="dd MMM yyyy, HH:mm"
                           placeholderText="Pilih tanggal & jam booking"
                           isClearable
+                          minDate={new Date()}
+                          filterDate={(d: Date) => {
+                            const today = new Date();
+                            today.setHours(0, 0, 0, 0);
+                            const cmp = new Date(d);
+                            cmp.setHours(0, 0, 0, 0);
+                            return cmp.getTime() >= today.getTime();
+                          }}
                           className="input-field pl-10 w-full bg-white border-gray-200 hover:border-indigo-400 focus:border-indigo-500 transition-all shadow-sm"
                           wrapperClassName="w-full"
                         />
@@ -854,9 +962,9 @@ export default function BookingPage() {
                         Kosongkan untuk memakai waktu saat ini.
                       </p>
                     )}
-                    {editingBooking && (
+                    {editingBooking && editingBooking.antrianId != null && (
                       <p className="text-xs text-amber-600 mt-1.5">
-                        Tanggal booking tidak dapat diubah karena nomor antrian sudah dibuat.
+                        Tanggal booking tidak dapat diubah karena antrian sudah dibuat.
                       </p>
                     )}
                   </div>
@@ -927,7 +1035,7 @@ export default function BookingPage() {
                     <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
                       Status Booking
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       {STATUS_OPTIONS.map(s => {
                         const selected = formData.statusBooking === s;
                         return (
@@ -937,7 +1045,7 @@ export default function BookingPage() {
                             onClick={() =>
                               setFormData(prev => ({ ...prev, statusBooking: s }))
                             }
-                            className={`px-3 py-2 rounded-xl border text-sm font-medium transition-all ${selected
+                            className={`px-3 py-2 rounded-xl border text-xs font-medium transition-all ${selected
                               ? `${statusBadgeClass(s)} border-current ring-2 ring-offset-1 ring-current/30`
                               : 'border-gray-200 text-gray-600 hover:border-indigo-300'
                               }`}

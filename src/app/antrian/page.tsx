@@ -10,15 +10,19 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
   PrinterIcon,
+  XMarkIcon,
+  ClockIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+type AntrianStatus = 'WAITING' | 'CALLING' | 'ON_PROGRESS' | 'DONE' | 'SKIPPED' | 'CANCEL';
+
 interface Antrian {
   id: number;
   nomorAntrian: string;
-  statusAntrian: string; // "1" = aktif, "0" = tidak aktif
+  statusAntrian: string;
   tanggalAntrian: string;
   pelangganId: number;
   namaPelanggan: string;
@@ -30,6 +34,58 @@ interface Antrian {
   teleponCabang: string | null;
   createdAt: string;
   updatedAt: string | null;
+}
+
+interface CurrentServing {
+  id: number;
+  nomorAntrian: string;
+  statusAntrian: string;
+  namaPelanggan: string | null;
+}
+
+interface QueueInfo {
+  id: number;
+  nomorAntrian: string;
+  statusAntrian: string;
+  tanggalAntrian: string;
+  pelangganId: number | null;
+  namaPelanggan: string | null;
+  noHpPelanggan: string | null;
+  cabangId: number | null;
+  namaCabang: string | null;
+  currentServing: CurrentServing | null;
+  peopleAhead: number;
+  totalActiveToday: number;
+}
+
+const STATUS_OPTIONS: { value: AntrianStatus; label: string }[] = [
+  { value: 'WAITING', label: 'Waiting' },
+  { value: 'CALLING', label: 'Calling' },
+  { value: 'ON_PROGRESS', label: 'On Progress' },
+  { value: 'DONE', label: 'Done' },
+  { value: 'SKIPPED', label: 'Skipped' },
+  { value: 'CANCEL', label: 'Cancel' },
+];
+
+function statusBadgeClass(status: string) {
+  switch (status) {
+    case 'WAITING': return 'bg-blue-100 text-blue-700';
+    case 'CALLING': return 'bg-amber-100 text-amber-700 animate-pulse';
+    case 'ON_PROGRESS': return 'bg-indigo-100 text-indigo-700';
+    case 'DONE': return 'bg-green-100 text-green-700';
+    case 'SKIPPED': return 'bg-orange-100 text-orange-700';
+    case 'CANCEL': return 'bg-gray-100 text-gray-600';
+    // legacy
+    case '1': return 'bg-green-100 text-green-700';
+    case '0': return 'bg-gray-100 text-gray-600';
+    default: return 'bg-gray-100 text-gray-600';
+  }
+}
+
+function statusLabel(status: string) {
+  if (status === '1') return 'Aktif (legacy)';
+  if (status === '0') return 'Nonaktif (legacy)';
+  return status;
 }
 
 interface Pelanggan {
@@ -65,7 +121,7 @@ export default function AntrianPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | '0' | '1'>('');
+  const [statusFilter, setStatusFilter] = useState<'' | AntrianStatus>('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
@@ -81,8 +137,14 @@ export default function AntrianPage() {
   const [editingAntrian, setEditingAntrian] = useState<Antrian | null>(null);
   const [formData, setFormData] = useState({
     pelangganId: '',
-    statusAntrian: '1',
+    statusAntrian: 'WAITING' as AntrianStatus,
   });
+
+  // ─── Queue Info Modal ──────────────────────────────────────────────────────
+  const [queueInfoOpen, setQueueInfoOpen] = useState(false);
+  const [queueInfo, setQueueInfo] = useState<QueueInfo | null>(null);
+  const [queueInfoLoading, setQueueInfoLoading] = useState(false);
+  const [queueInfoError, setQueueInfoError] = useState('');
   const [pelangganSearch, setPelangganSearch] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -167,7 +229,7 @@ export default function AntrianPage() {
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ pelangganId: '', statusAntrian: '1' });
+    setFormData({ pelangganId: '', statusAntrian: 'WAITING' });
     setPelangganSearch('');
     setEditingAntrian(null);
     setShowModal(false);
@@ -176,12 +238,39 @@ export default function AntrianPage() {
 
   const handleEdit = (item: Antrian) => {
     setEditingAntrian(item);
+    const isNewStatus = STATUS_OPTIONS.some(s => s.value === item.statusAntrian);
     setFormData({
       pelangganId: item.pelangganId?.toString() ?? '',
-      statusAntrian: item.statusAntrian || '1',
+      statusAntrian: (isNewStatus ? item.statusAntrian : 'WAITING') as AntrianStatus,
     });
     setShowModal(true);
     setError('');
+  };
+
+  const handleShowQueueInfo = async (item: Antrian) => {
+    setQueueInfoOpen(true);
+    setQueueInfo(null);
+    setQueueInfoError('');
+    setQueueInfoLoading(true);
+    try {
+      const res = await antrianApi.getQueueInfo(item.id);
+      const data = (res as any)?.data as QueueInfo | undefined;
+      if (data) {
+        setQueueInfo(data);
+      } else {
+        setQueueInfoError((res as any)?.message || 'Gagal memuat info antrian');
+      }
+    } catch (err: any) {
+      setQueueInfoError(err.message || 'Gagal memuat info antrian');
+    } finally {
+      setQueueInfoLoading(false);
+    }
+  };
+
+  const closeQueueInfo = () => {
+    setQueueInfoOpen(false);
+    setQueueInfo(null);
+    setQueueInfoError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -276,7 +365,7 @@ export default function AntrianPage() {
   <div class="row"><span>Pelanggan</span><span class="bold">${item.namaPelanggan || '-'}</span></div>
   ${item.noHpPelanggan ? `<div class="row"><span>No. HP</span><span>${item.noHpPelanggan}</span></div>` : ''}
   <div class="row"><span>Tanggal</span><span>${tgl}</span></div>
-  <div class="row"><span>Status</span><span>${item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}</span></div>
+  <div class="row"><span>Status</span><span>${statusLabel(item.statusAntrian)}</span></div>
   <hr />
   <div class="center footer">Mohon menunggu hingga<br/>nomor antrian Anda dipanggil.</div>
   <div class="center footer bold" style="margin-top:6px">Terima kasih</div>
@@ -357,11 +446,12 @@ export default function AntrianPage() {
               <select
                 className="input-field md:w-1/3"
                 value={statusFilter}
-                onChange={e => { setStatusFilter(e.target.value as '' | '0' | '1'); }}
+                onChange={e => { setStatusFilter(e.target.value as '' | AntrianStatus); }}
               >
                 <option value="">Semua Status</option>
-                <option value="1">Aktif</option>
-                <option value="0">Tidak Aktif</option>
+                {STATUS_OPTIONS.map(s => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
               </select>
               <DateRangePicker
                 startDate={startDate}
@@ -437,16 +527,19 @@ export default function AntrianPage() {
                             <td className="table-cell text-sm text-gray-600">{formatTanggal(item.tanggalAntrian)}</td>
                             <td className="table-cell text-sm text-gray-600">{formatTanggal(item.createdAt)}</td>
                             <td className="table-cell">
-                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                item.statusAntrian === '1'
-                                  ? 'bg-green-100 text-green-700'
-                                  : 'bg-gray-100 text-gray-600'
-                              }`}>
-                                {item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.statusAntrian)}`}>
+                                {statusLabel(item.statusAntrian)}
                               </span>
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
+                                <button
+                                  onClick={() => handleShowQueueInfo(item)}
+                                  className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                  title="Cek Posisi Antrian"
+                                >
+                                  <ClockIcon className="h-4 w-4" />
+                                </button>
                                 <button
                                   onClick={() => handlePrint(item)}
                                   className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
@@ -497,6 +590,9 @@ export default function AntrianPage() {
                             </div>
                           </div>
                           <div className="flex space-x-1">
+                            <button onClick={() => handleShowQueueInfo(item)} className="text-indigo-600 hover:bg-indigo-50 rounded-lg p-2 transition-colors" title="Cek Posisi">
+                              <ClockIcon className="h-4 w-4" />
+                            </button>
                             <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
                               <PrinterIcon className="h-4 w-4" />
                             </button>
@@ -539,10 +635,8 @@ export default function AntrianPage() {
                             <span>{formatTanggal(item.createdAt)}</span>
                           </div>
                           <div className="flex justify-end pt-1">
-                            <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${
-                              item.statusAntrian === '1' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'
-                            }`}>
-                              {item.statusAntrian === '1' ? 'Aktif' : 'Tidak Aktif'}
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.statusAntrian)}`}>
+                              {statusLabel(item.statusAntrian)}
                             </span>
                           </div>
                         </div>
@@ -780,24 +874,24 @@ export default function AntrianPage() {
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
                         Status Antrian
                       </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {[
-                          { val: '1', label: 'Aktif', activeClass: 'border-indigo-500 bg-indigo-50 text-indigo-700' },
-                          { val: '0', label: 'Tidak Aktif', activeClass: 'border-gray-400 bg-gray-100 text-gray-700' },
-                        ].map(opt => (
-                          <button
-                            key={opt.val}
-                            type="button"
-                            onClick={() => setFormData(prev => ({ ...prev, statusAntrian: opt.val }))}
-                            className={`py-3 rounded-2xl border-2 text-sm font-bold transition-all ${
-                              formData.statusAntrian === opt.val
-                                ? opt.activeClass
-                                : 'border-gray-200 bg-white text-gray-400 hover:border-gray-300'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {STATUS_OPTIONS.map(opt => {
+                          const selected = formData.statusAntrian === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => setFormData(prev => ({ ...prev, statusAntrian: opt.value }))}
+                              className={`py-2.5 rounded-xl border-2 text-xs font-bold transition-all ${
+                                selected
+                                  ? `${statusBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
+                                  : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -822,6 +916,103 @@ export default function AntrianPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Cek Posisi Antrian ── */}
+        {queueInfoOpen && (
+          <div className="modal-overlay" onClick={closeQueueInfo}>
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-6 pt-5 pb-6">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-widest font-semibold opacity-80">
+                      Info Antrian
+                    </span>
+                    <h2 className="text-2xl font-bold mt-1">Cek Posisi Antrian</h2>
+                  </div>
+                  <button
+                    onClick={closeQueueInfo}
+                    className="p-1.5 hover:bg-white/20 rounded-full transition-colors"
+                  >
+                    <XMarkIcon className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-6 py-5">
+                {queueInfoLoading ? (
+                  <div className="text-center py-8">
+                    <div className="loading-spinner mx-auto mb-3"></div>
+                    <p className="text-sm text-gray-600">Memuat info antrian...</p>
+                  </div>
+                ) : queueInfoError ? (
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                    {queueInfoError}
+                  </div>
+                ) : queueInfo ? (
+                  <div className="space-y-4">
+                    {/* My queue card */}
+                    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-indigo-200 rounded-xl p-4 text-center">
+                      <p className="text-[11px] uppercase font-semibold text-indigo-500 tracking-widest">Nomor Antrian Anda</p>
+                      <p className="text-5xl font-bold text-indigo-700 tabular-nums my-2">{queueInfo.nomorAntrian}</p>
+                      <p className="text-sm text-gray-700 font-semibold">{queueInfo.namaPelanggan || '-'}</p>
+                      {queueInfo.noHpPelanggan && (
+                        <p className="text-xs text-gray-500">{queueInfo.noHpPelanggan}</p>
+                      )}
+                      <div className="mt-2 flex justify-center">
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass(queueInfo.statusAntrian)}`}>
+                          {statusLabel(queueInfo.statusAntrian)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Currently serving */}
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
+                      <p className="text-[11px] uppercase font-semibold text-gray-500 tracking-widest mb-2">Sedang Dilayani</p>
+                      {queueInfo.currentServing ? (
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <p className="text-2xl font-bold text-gray-900 tabular-nums">{queueInfo.currentServing.nomorAntrian}</p>
+                            <p className="text-xs text-gray-600">{queueInfo.currentServing.namaPelanggan || '-'}</p>
+                          </div>
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass(queueInfo.currentServing.statusAntrian)}`}>
+                            {statusLabel(queueInfo.currentServing.statusAntrian)}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-400 italic">Belum ada yang dilayani</p>
+                      )}
+                    </div>
+
+                    {/* Stats */}
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
+                        <p className="text-[10px] uppercase font-semibold text-amber-700 tracking-widest">Menunggu di depan</p>
+                        <p className="text-3xl font-bold text-amber-700 mt-1">{queueInfo.peopleAhead}</p>
+                        <p className="text-[11px] text-amber-600">{queueInfo.peopleAhead === 0 ? 'Giliran Anda!' : 'orang'}</p>
+                      </div>
+                      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-center">
+                        <p className="text-[10px] uppercase font-semibold text-emerald-700 tracking-widest">Total Aktif Hari Ini</p>
+                        <p className="text-3xl font-bold text-emerald-700 mt-1">{queueInfo.totalActiveToday}</p>
+                        <p className="text-[11px] text-emerald-600">antrian</p>
+                      </div>
+                    </div>
+
+                    {queueInfo.namaCabang && (
+                      <p className="text-xs text-center text-gray-400">Cabang: {queueInfo.namaCabang}</p>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="border-t border-gray-200 bg-gray-50 px-6 py-3 flex justify-end">
+                <button onClick={closeQueueInfo} className="btn-secondary text-sm">Tutup</button>
+              </div>
             </div>
           </div>
         )}

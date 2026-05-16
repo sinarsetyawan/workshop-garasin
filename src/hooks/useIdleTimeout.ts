@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export const IDLE_TIMEOUT_MS = 1 * 60 * 1000; // 30 menit
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit
 export const WARNING_DURATION_MS = 60 * 1000; // 1 menit
 const ACTIVITY_THROTTLE_MS = 1000; // throttle event aktivitas (1 detik)
 const TICK_INTERVAL_MS = 1000; // cek tiap 1 detik

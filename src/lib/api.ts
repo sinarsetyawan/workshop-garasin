@@ -186,6 +186,21 @@ export const pelangganApi = {
     return apiClient.get(`/pelanggan${queryString ? `?${queryString}` : ''}`);
   },
   getById: (id: number) => apiClient.get(`/pelanggan/${id}`),
+  getHistoriService: (
+    id: string | number,
+    params?: { page?: number; perPage?: number; search?: string; startDate?: string; endDate?: string }
+  ) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('id', String(id));
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.startDate) queryParams.append('startDate', params.startDate);
+    if (params?.endDate) queryParams.append('endDate', params.endDate);
+    return apiClient.get(`/pelanggan/histori-service?${queryParams.toString()}`);
+  },
+  getHistoriServiceDetail: (transaksiId: string | number) =>
+    apiClient.get(`/pelanggan/histori-service/detail/${transaksiId}`),
   create: (data: any) => apiClient.post('/pelanggan', data),
   update: (id: string | number, data: any) => apiClient.put(`/pelanggan/${id}`, data),
   delete: (id: string | number) => apiClient.delete(`/pelanggan/${id}`),
@@ -193,7 +208,18 @@ export const pelangganApi = {
 
 // Daftar Kendaraan API
 export const daftarKendaraanApi = {
-  getAll: () => apiClient.get('/daftar-kendaraan'),
+  getAll: (params?: { page?: number; perPage?: number; search?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    return apiClient.get(`/daftar-kendaraan?${queryParams.toString()}`);
+  },
+  create: (data: { merk: string; tipe: string }) =>
+    apiClient.post('/daftar-kendaraan', data),
+  update: (data: { id: number; merk: string; tipe: string }) =>
+    apiClient.post('/daftar-kendaraan/update-kendaraan', data),
+  delete: (id: number) => apiClient.delete(`/daftar-kendaraan/${id}`),
 };
 
 // Kendaraan per Pelanggan API
@@ -245,11 +271,16 @@ export const kategoriBarangApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
-    queryParams.append('perPage', (params?.perPage ?? 100).toString());
-    queryParams.append('search', params?.search ?? '');
-    queryParams.append('status', params?.status ?? '');
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
     return apiClient.get(`/kategori-barang?${queryParams.toString()}`);
   },
+  create: (data: { nama: string; status?: string }) =>
+    apiClient.post('/kategori-barang', data),
+  update: (data: { id: number; nama: string; status?: string }) =>
+    apiClient.post('/kategori-barang/update-kategori', data),
+  delete: (id: number) => apiClient.delete(`/kategori-barang/${id}`),
 };
 
 // Supplier API
@@ -450,6 +481,7 @@ export const antrianApi = {
   update: (data: { id: number; pelangganId: number; statusAntrian?: string }) =>
     apiClient.post('/antrian/update-antrian', data),
   delete: (id: number) => apiClient.delete(`/antrian/${id}`),
+  getQueueInfo: (id: number) => apiClient.get(`/antrian/${id}/queue-info`),
 };
 
 // Cabang API
@@ -587,6 +619,7 @@ export const bookingApi = {
   },
   create: (data: {
     pelangganId: number;
+    channelBooking: 'ONLINE' | 'WALK_IN' | 'FRONTDESK';
     tanggalBooking?: string;
     statusBooking?: string;
     waktuMulai?: string;
@@ -594,12 +627,14 @@ export const bookingApi = {
   }) => apiClient.post('/booking-service', data),
   update: (data: {
     id: number;
-    antrianId: number;
+    antrianId?: number;
     tanggalBooking?: string;
     statusBooking?: string;
+    channelBooking?: 'ONLINE' | 'WALK_IN' | 'FRONTDESK';
     waktuMulai?: string;
     waktuSelesai?: string;
   }) => apiClient.post('/booking-service/update-booking', data),
+  checkin: (id: number) => apiClient.post(`/booking-service/${id}/checkin`, {}),
   delete: (id: number) => apiClient.delete(`/booking-service/${id}`),
 };
 

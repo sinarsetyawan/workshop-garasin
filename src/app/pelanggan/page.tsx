@@ -72,16 +72,66 @@ interface SearchInfo {
 }
 
 interface RiwayatTransaksi {
-  id: string;
+  id: number;
   kode_transaksi: string;
-  tanggal_servis: string;
-  jenis_kendaraan: string;
-  no_polisi: string;
-  total_bayar: number;
-  status: string;
-  status_transaksi?: string;
-  catatan_keluhan?: string;
-  estimasi_selesai?: string;
+  tanggal_transaksi: string;
+  jenis_transaksi: string;
+  nomor_polisi: string | null;
+  total_biaya: number;
+  status_servis: string;
+  status_pembayaran: string | null;
+  keluhan: string | null;
+  metode_bayar: string | null;
+}
+
+interface RiwayatPagination {
+  currentPage: number;
+  perPage: number;
+  totalPages: number;
+  totalItems: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+interface TransaksiLayananDetail {
+  id: number;
+  nama_layanan: string | null;
+  harga_layanan: number | null;
+  nama_mekanik: string | null;
+  keterangan: string | null;
+}
+
+interface TransaksiBarangDetail {
+  id: number;
+  nama_barang: string | null;
+  kode_barang: string | null;
+  satuan: string | null;
+  jumlah: number;
+  harga_satuan: number | null;
+  subtotal: number | null;
+}
+
+interface HistoriServiceDetail {
+  id: number;
+  kode_transaksi: string;
+  tanggal_servis: string | null;
+  nomor_polisi: string | null;
+  merk_kendaraan: string | null;
+  tipe_kendaraan: string | null;
+  km_servis: number | null;
+  keluhan: string | null;
+  keterangan: string | null;
+  subtotal_layanan: number | null;
+  subtotal_barang: number | null;
+  diskon: number | null;
+  nilai_pajak: number | null;
+  total_biaya: number | null;
+  final_total_biaya: number | null;
+  metode_bayar: string | null;
+  status_servis: string | null;
+  status_pembayaran: string | null;
+  transaksi_layanan: TransaksiLayananDetail[];
+  transaksi_barang: TransaksiBarangDetail[];
 }
 
 export default function PelangganPage() {
@@ -116,6 +166,20 @@ export default function PelangganPage() {
   const [selectedPelangganRiwayat, setSelectedPelangganRiwayat] = useState<Pelanggan | null>(null);
   const [riwayatTransaksi, setRiwayatTransaksi] = useState<RiwayatTransaksi[]>([]);
   const [isLoadingRiwayat, setIsLoadingRiwayat] = useState(false);
+  const [riwayatPage, setRiwayatPage] = useState(1);
+  const [riwayatPagination, setRiwayatPagination] = useState<RiwayatPagination>({
+    currentPage: 1, perPage: 5, totalPages: 1, totalItems: 0, hasNext: false, hasPrevious: false,
+  });
+  const [riwayatSearchInput, setRiwayatSearchInput] = useState('');
+  const [riwayatSearch, setRiwayatSearch] = useState('');
+  const [riwayatStartDate, setRiwayatStartDate] = useState('');
+  const [riwayatEndDate, setRiwayatEndDate] = useState('');
+
+  // State Detail Histori Service
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [detailData, setDetailData] = useState<HistoriServiceDetail | null>(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [detailError, setDetailError] = useState('');
 
   // State untuk Kelola Kendaraan Modal
   const [showKendaraanModal, setShowKendaraanModal] = useState(false);
@@ -145,9 +209,9 @@ export default function PelangganPage() {
 
   const fetchDaftarKendaraan = async () => {
     try {
-      const response = await daftarKendaraanApi.getAll();
+      const response = await daftarKendaraanApi.getAll({ page: 1, perPage: 100 });
       if (response.status && response.data) {
-        setDaftarKendaraan(response.data as DaftarKendaraan[]);
+        setDaftarKendaraan(((response.data as any)?.data ?? []) as DaftarKendaraan[]);
       }
     } catch (err) {
       console.error('Gagal memuat daftar kendaraan:', err);
@@ -489,31 +553,91 @@ export default function PelangganPage() {
   };
 
   // ===== HANDLERS RIWAYAT =====
+  const loadRiwayat = async (pelangganId: string, page: number) => {
+    setIsLoadingRiwayat(true);
+    try {
+      const res = await pelangganApi.getHistoriService(pelangganId, {
+        page,
+        perPage: riwayatPagination.perPage,
+        search: riwayatSearch || undefined,
+        startDate: riwayatStartDate || undefined,
+        endDate: riwayatEndDate || undefined,
+      });
+      const resData = (res as any)?.data;
+      const items: RiwayatTransaksi[] = resData?.data ?? [];
+      setRiwayatTransaksi(items);
+      setRiwayatPagination({
+        currentPage: resData?.currentPage ?? page,
+        perPage: resData?.perPage ?? 5,
+        totalPages: resData?.totalPages ?? 1,
+        totalItems: resData?.totalItems ?? items.length,
+        hasNext: resData?.hasNext ?? false,
+        hasPrevious: resData?.hasPrevious ?? false,
+      });
+      setRiwayatPage(page);
+    } catch (err) {
+      console.error('Gagal memuat riwayat transaksi:', err);
+    } finally {
+      setIsLoadingRiwayat(false);
+    }
+  };
+
   const handleShowRiwayat = (pelanggan: Pelanggan) => {
     setSelectedPelangganRiwayat(pelanggan);
     setShowRiwayatModal(true);
-
-    if (pelanggan.riwayat_transaksi && pelanggan.riwayat_transaksi.length > 0) {
-      // Map data ke format yang diharapkan oleh UI
-      const mappedRiwayat = pelanggan.riwayat_transaksi.map((rt: any) => ({
-        id: rt.id.toString(),
-        kode_transaksi: rt.kodeTransaksi || '-',
-        tanggal_servis: rt.tanggalTransaksi || new Date().toISOString(),
-        jenis_kendaraan: pelanggan.jenis_kendaraan || rt.jenisTransaksi || '-',
-        no_polisi: pelanggan.no_polisi || '-',
-        total_bayar: rt.totalBiaya || 0,
-        status: rt.statusTransaksi || 'proses'
-      }));
-      setRiwayatTransaksi(mappedRiwayat);
-    } else {
-      setRiwayatTransaksi([]);
-    }
+    setRiwayatTransaksi([]);
+    setRiwayatSearchInput('');
+    setRiwayatSearch('');
+    setRiwayatStartDate('');
+    setRiwayatEndDate('');
+    setRiwayatPage(1);
+    loadRiwayat(pelanggan.id, 1);
   };
+
+  // Debounce search di modal riwayat
+  useEffect(() => {
+    if (!showRiwayatModal) return;
+    const t = setTimeout(() => setRiwayatSearch(riwayatSearchInput), 500);
+    return () => clearTimeout(t);
+  }, [riwayatSearchInput, showRiwayatModal]);
+
+  // Re-fetch saat filter berubah
+  useEffect(() => {
+    if (!showRiwayatModal || !selectedPelangganRiwayat) return;
+    loadRiwayat(selectedPelangganRiwayat.id, 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riwayatSearch, riwayatStartDate, riwayatEndDate]);
 
   const closeRiwayatModal = () => {
     setShowRiwayatModal(false);
     setSelectedPelangganRiwayat(null);
     setRiwayatTransaksi([]);
+  };
+
+  const handleShowDetail = async (transaksiId: number) => {
+    setShowDetailModal(true);
+    setDetailData(null);
+    setDetailError('');
+    setIsLoadingDetail(true);
+    try {
+      const res = await pelangganApi.getHistoriServiceDetail(transaksiId);
+      const data = (res as any)?.data as HistoriServiceDetail | undefined;
+      if (data) {
+        setDetailData(data);
+      } else {
+        setDetailError((res as any)?.message || 'Gagal memuat detail');
+      }
+    } catch (err: any) {
+      setDetailError(err.message || 'Gagal memuat detail');
+    } finally {
+      setIsLoadingDetail(false);
+    }
+  };
+
+  const closeDetailModal = () => {
+    setShowDetailModal(false);
+    setDetailData(null);
+    setDetailError('');
   };
 
   const formatCurrency = (amount: number) => {
@@ -1298,94 +1422,150 @@ export default function PelangganPage() {
           </div>
         )}
 
-        {/* Modal Riwayat Service */}
+        {/* ── Modal Riwayat Service (Fresh & Modern) ── */}
         {showRiwayatModal && selectedPelangganRiwayat && (
           <div className="modal-overlay" onClick={closeRiwayatModal}>
-            <div className="modal-content max-w-4xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
-                <div className="flex justify-between items-center">
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="bg-gradient-to-br from-emerald-600 to-teal-600 text-white px-6 pt-5 pb-6">
+                <div className="flex items-start justify-between">
                   <div>
-                    <h2 className="text-xl font-bold text-gray-900">
-                      Riwayat Service - {selectedPelangganRiwayat.nama_pelanggan}
-                    </h2>
-                    <p className="text-sm text-gray-600">
-                      {selectedPelangganRiwayat.no_hp} • {selectedPelangganRiwayat.no_polisi}
+                    <span className="text-[11px] uppercase tracking-widest font-semibold opacity-80">
+                      Riwayat Service
+                    </span>
+                    <h2 className="text-2xl font-bold mt-1">{selectedPelangganRiwayat.nama_pelanggan}</h2>
+                    <p className="text-sm text-emerald-100/90 mt-0.5">
+                      {selectedPelangganRiwayat.no_hp}
                     </p>
                   </div>
                   <button
                     onClick={closeRiwayatModal}
-                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                    className="p-1.5 hover:bg-white/20 rounded-full transition-colors"
                   >
-                    <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
                 </div>
+
+                {/* Filter Bar */}
+                <div className="mt-5 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div className="sm:col-span-6 relative">
+                    <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Cari kode transaksi / keluhan..."
+                      className="w-full pl-9 pr-3 py-2 rounded-lg text-sm bg-white text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-white/60"
+                      value={riwayatSearchInput}
+                      onChange={(e) => setRiwayatSearchInput(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <input
+                      type="date"
+                      className="w-full px-3 py-2 rounded-lg text-sm bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/60"
+                      value={riwayatStartDate}
+                      onChange={(e) => setRiwayatStartDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <input
+                      type="date"
+                      className="w-full px-3 py-2 rounded-lg text-sm bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-white/60"
+                      value={riwayatEndDate}
+                      onChange={(e) => setRiwayatEndDate(e.target.value)}
+                    />
+                  </div>
+                </div>
               </div>
 
-              <div className="px-1">
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto px-6 py-5 bg-gray-50">
                 {isLoadingRiwayat ? (
-                  <div className="text-center py-8">
+                  <div className="text-center py-12">
                     <div className="loading-spinner mx-auto mb-4"></div>
-                    <p className="text-gray-600">Memuat riwayat transaksi...</p>
+                    <p className="text-gray-600 text-sm">Memuat riwayat transaksi...</p>
                   </div>
                 ) : riwayatTransaksi.length === 0 ? (
-                  <div className="text-center py-8 text-gray-500">
-                    <DocumentTextIcon className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                    <p>Belum ada riwayat service untuk pelanggan ini</p>
+                  <div className="text-center py-12 text-gray-400">
+                    <DocumentTextIcon className="h-14 w-14 mx-auto mb-3 text-gray-300" />
+                    <p className="text-sm">
+                      {riwayatSearch || riwayatStartDate || riwayatEndDate
+                        ? 'Tidak ada riwayat yang cocok dengan filter'
+                        : 'Belum ada riwayat service untuk pelanggan ini'}
+                    </p>
                   </div>
                 ) : (
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {riwayatTransaksi.map((transaksi) => (
-                      <div key={transaksi.id} className="card border border-gray-200">
-                        <div className="flex justify-between items-start mb-3">
-                          <div>
-                            <h3 className="font-semibold text-gray-900">{transaksi.kode_transaksi}</h3>
-                            <p className="text-sm text-gray-600">
-                              {new Date(transaksi.tanggal_servis).toLocaleDateString('id-ID', {
-                                weekday: 'long',
-                                year: 'numeric',
-                                month: 'long',
-                                day: 'numeric'
-                              })}
+                      <div
+                        key={transaksi.id}
+                        className="bg-white rounded-xl border border-gray-200 p-4 hover:shadow-md transition-shadow"
+                      >
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-bold text-gray-900 font-mono text-sm">{transaksi.kode_transaksi}</h3>
+                              {transaksi.nomor_polisi && (
+                                <span className="inline-flex items-center bg-blue-50 text-blue-700 text-[11px] font-mono font-semibold px-2 py-0.5 rounded">
+                                  {transaksi.nomor_polisi}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-500 mt-1">
+                              {transaksi.tanggal_transaksi
+                                ? new Date(transaksi.tanggal_transaksi).toLocaleDateString('id-ID', {
+                                    weekday: 'long',
+                                    year: 'numeric',
+                                    month: 'long',
+                                    day: 'numeric',
+                                  })
+                                : '-'}
                             </p>
                           </div>
-                          <div className="flex space-x-2">
-                            {getStatusBadge(transaksi.status)}
-                            {transaksi.status_transaksi && getStatusBadge(transaksi.status_transaksi)}
+                          <div className="flex flex-col items-end gap-1">
+                            <div className="flex gap-1 flex-wrap justify-end">
+                              {transaksi.status_servis && getStatusBadge(transaksi.status_servis)}
+                              {transaksi.status_pembayaran && getStatusBadge(transaksi.status_pembayaran)}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-3 border-t border-gray-100">
                           <div>
-                            <span className="font-medium text-gray-700">Kendaraan:</span>
-                            <p className="text-gray-600">{transaksi.jenis_kendaraan} - {transaksi.no_polisi}</p>
+                            <p className="text-gray-400 mb-0.5">Jenis</p>
+                            <p className="text-gray-700 font-medium">{transaksi.jenis_transaksi}</p>
                           </div>
                           <div>
-                            <span className="font-medium text-gray-700">Total Bayar:</span>
-                            <p className="text-gray-600 font-semibold">{formatCurrency(transaksi.total_bayar)}</p>
+                            <p className="text-gray-400 mb-0.5">Total Biaya</p>
+                            <p className="text-gray-900 font-bold">{formatCurrency(transaksi.total_biaya)}</p>
                           </div>
-                          {transaksi.catatan_keluhan && (
-                            <div className="md:col-span-2">
-                              <span className="font-medium text-gray-700">Keluhan:</span>
-                              <p className="text-gray-600">{transaksi.catatan_keluhan}</p>
+                          {transaksi.metode_bayar && (
+                            <div>
+                              <p className="text-gray-400 mb-0.5">Metode Bayar</p>
+                              <p className="text-gray-700">{transaksi.metode_bayar}</p>
                             </div>
                           )}
-                          {transaksi.estimasi_selesai && (
-                            <div className="md:col-span-2">
-                              <span className="font-medium text-gray-700">Estimasi Selesai:</span>
-                              <p className="text-gray-600">
-                                {new Date(transaksi.estimasi_selesai).toLocaleDateString('id-ID', {
-                                  weekday: 'long',
-                                  year: 'numeric',
-                                  month: 'long',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })}
-                              </p>
-                            </div>
-                          )}
+                        </div>
+
+                        {transaksi.keluhan && (
+                          <div className="mt-3 p-2.5 bg-amber-50 border border-amber-100 rounded-lg">
+                            <p className="text-[11px] font-semibold text-amber-700 mb-0.5">Keluhan</p>
+                            <p className="text-xs text-amber-900">{transaksi.keluhan}</p>
+                          </div>
+                        )}
+
+                        <div className="mt-3 flex justify-end">
+                          <button
+                            onClick={() => handleShowDetail(transaksi.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
+                          >
+                            <DocumentTextIcon className="h-3.5 w-3.5" />
+                            Lihat Detail
+                          </button>
                         </div>
                       </div>
                     ))}
@@ -1393,12 +1573,244 @@ export default function PelangganPage() {
                 )}
               </div>
 
-              <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
-                <div className="flex justify-end">
+              {/* Footer / Pagination */}
+              <div className="border-t border-gray-200 bg-white px-6 py-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-gray-500">
+                    Halaman {riwayatPagination.currentPage} dari {riwayatPagination.totalPages}
+                    {' '}({riwayatPagination.totalItems} transaksi)
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => selectedPelangganRiwayat && loadRiwayat(selectedPelangganRiwayat.id, riwayatPagination.currentPage - 1)}
+                      disabled={!riwayatPagination.hasPrevious || isLoadingRiwayat}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                    >
+                      ← Prev
+                    </button>
+                    <button
+                      onClick={() => selectedPelangganRiwayat && loadRiwayat(selectedPelangganRiwayat.id, riwayatPagination.currentPage + 1)}
+                      disabled={!riwayatPagination.hasNext || isLoadingRiwayat}
+                      className="px-3 py-1.5 text-xs rounded-lg border border-gray-200 text-gray-700 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                    >
+                      Next →
+                    </button>
+                    <button onClick={closeRiwayatModal} className="btn-secondary text-xs px-4 py-1.5">
+                      Tutup
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Detail Histori Service ── */}
+        {showDetailModal && (
+          <div className="modal-overlay" onClick={closeDetailModal}>
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-6 pt-5 pb-6">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-widest font-semibold opacity-80">
+                      Detail Riwayat Service
+                    </span>
+                    <h2 className="text-2xl font-bold mt-1 font-mono">
+                      {detailData?.kode_transaksi ?? '...'}
+                    </h2>
+                    {detailData?.tanggal_servis && (
+                      <p className="text-sm text-indigo-100/90 mt-0.5">
+                        {new Date(detailData.tanggal_servis).toLocaleString('id-ID', {
+                          day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+                        })}
+                      </p>
+                    )}
+                  </div>
                   <button
-                    onClick={closeRiwayatModal}
-                    className="btn-secondary"
+                    onClick={closeDetailModal}
+                    className="p-1.5 hover:bg-white/20 rounded-full transition-colors"
                   >
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto px-6 py-5">
+                {isLoadingDetail ? (
+                  <div className="text-center py-12">
+                    <div className="loading-spinner mx-auto mb-4"></div>
+                    <p className="text-gray-600 text-sm">Memuat detail transaksi...</p>
+                  </div>
+                ) : detailError ? (
+                  <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                    {detailError}
+                  </div>
+                ) : detailData ? (
+                  <div className="space-y-5">
+                    {/* Info Kendaraan */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">No. Polisi</p>
+                        <p className="text-sm font-mono font-bold text-gray-900 mt-1">{detailData.nomor_polisi || '-'}</p>
+                      </div>
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">Kendaraan</p>
+                        <p className="text-sm font-semibold text-gray-900 mt-1">
+                          {[detailData.merk_kendaraan, detailData.tipe_kendaraan].filter(Boolean).join(' ') || '-'}
+                        </p>
+                      </div>
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">KM Servis</p>
+                        <p className="text-sm font-semibold text-gray-900 mt-1">
+                          {detailData.km_servis?.toLocaleString('id-ID') ?? '-'}
+                        </p>
+                      </div>
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">Status</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {detailData.status_servis && getStatusBadge(detailData.status_servis)}
+                          {detailData.status_pembayaran && getStatusBadge(detailData.status_pembayaran)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Keluhan */}
+                    {detailData.keluhan && (
+                      <div className="p-3 bg-amber-50 border border-amber-100 rounded-lg">
+                        <p className="text-xs font-semibold text-amber-700 mb-1">Keluhan</p>
+                        <p className="text-sm text-amber-900">{detailData.keluhan}</p>
+                      </div>
+                    )}
+
+                    {/* Layanan */}
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span className="w-1 h-4 bg-indigo-600 rounded"></span>
+                        Layanan ({detailData.transaksi_layanan.length})
+                      </h3>
+                      {detailData.transaksi_layanan.length === 0 ? (
+                        <p className="text-xs text-gray-400 italic py-2">Tidak ada layanan</p>
+                      ) : (
+                        <div className="border border-gray-200 rounded-lg overflow-hidden">
+                          <table className="min-w-full text-sm">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Layanan</th>
+                                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Mekanik</th>
+                                <th className="px-3 py-2 text-right text-[11px] font-semibold text-gray-600 uppercase">Harga</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {detailData.transaksi_layanan.map((l) => (
+                                <tr key={l.id} className="hover:bg-gray-50">
+                                  <td className="px-3 py-2 text-gray-800">
+                                    {l.nama_layanan || '-'}
+                                    {l.keterangan && (
+                                      <p className="text-[11px] text-gray-400 italic">{l.keterangan}</p>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-gray-600">{l.nama_mekanik || '-'}</td>
+                                  <td className="px-3 py-2 text-right font-mono text-gray-900">
+                                    {formatCurrency(Number(l.harga_layanan ?? 0))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Barang */}
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span className="w-1 h-4 bg-purple-600 rounded"></span>
+                        Barang ({detailData.transaksi_barang.length})
+                      </h3>
+                      {detailData.transaksi_barang.length === 0 ? (
+                        <p className="text-xs text-gray-400 italic py-2">Tidak ada barang</p>
+                      ) : (
+                        <div className="border border-gray-200 rounded-lg overflow-hidden">
+                          <table className="min-w-full text-sm">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Barang</th>
+                                <th className="px-3 py-2 text-center text-[11px] font-semibold text-gray-600 uppercase">Qty</th>
+                                <th className="px-3 py-2 text-right text-[11px] font-semibold text-gray-600 uppercase">Harga</th>
+                                <th className="px-3 py-2 text-right text-[11px] font-semibold text-gray-600 uppercase">Subtotal</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {detailData.transaksi_barang.map((b) => (
+                                <tr key={b.id} className="hover:bg-gray-50">
+                                  <td className="px-3 py-2 text-gray-800">
+                                    {b.nama_barang || '-'}
+                                    {b.kode_barang && (
+                                      <p className="text-[11px] text-gray-400 font-mono">{b.kode_barang}</p>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-center text-gray-700">
+                                    {b.jumlah} {b.satuan || ''}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-gray-600">
+                                    {formatCurrency(Number(b.harga_satuan ?? 0))}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono text-gray-900 font-semibold">
+                                    {formatCurrency(Number(b.subtotal ?? 0))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Summary */}
+                    <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4 space-y-1.5">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Subtotal Layanan</span>
+                        <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.subtotal_layanan ?? 0))}</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Subtotal Barang</span>
+                        <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.subtotal_barang ?? 0))}</span>
+                      </div>
+                      {Number(detailData.diskon ?? 0) > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Diskon</span>
+                          <span className="font-mono text-red-600">- {formatCurrency(Number(detailData.diskon ?? 0))}</span>
+                        </div>
+                      )}
+                      {Number(detailData.nilai_pajak ?? 0) > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Pajak</span>
+                          <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.nilai_pajak ?? 0))}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between pt-2 mt-1 border-t border-gray-300">
+                        <span className="text-gray-900 font-semibold">Total Biaya</span>
+                        <span className="font-mono text-gray-900 font-bold">{formatCurrency(Number(detailData.final_total_biaya ?? detailData.total_biaya ?? 0))}</span>
+                      </div>
+                      {detailData.metode_bayar && (
+                        <p className="text-[11px] text-gray-500 mt-1">Metode bayar: <span className="font-semibold text-gray-700">{detailData.metode_bayar}</span></p>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Footer */}
+              <div className="border-t border-gray-200 bg-gray-50 px-6 py-3">
+                <div className="flex justify-end">
+                  <button onClick={closeDetailModal} className="btn-secondary text-sm">
                     Tutup
                   </button>
                 </div>
