@@ -57,6 +57,7 @@ interface PaginationInfo {
   hasPrevious: boolean;
 }
 
+// const STATUS_OPTIONS = ['BOOKED', 'CANCEL', 'NO_SHOW', 'DONE'];
 const STATUS_OPTIONS = ['BOOKED', 'CHECKIN', 'CANCEL', 'NO_SHOW', 'DONE'];
 
 const CHANNEL_OPTIONS: { value: ChannelBooking; label: string; description: string }[] = [
@@ -903,11 +904,10 @@ export default function BookingPage() {
                             type="button"
                             key={opt.value}
                             onClick={() => setFormData(prev => ({ ...prev, channelBooking: opt.value }))}
-                            className={`text-left px-3 py-2.5 rounded-xl border-2 transition-all ${
-                              selected
-                                ? `${channelBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
-                                : 'border-gray-200 hover:border-indigo-300 bg-white text-gray-700'
-                            }`}
+                            className={`text-left px-3 py-2.5 rounded-xl border-2 transition-all ${selected
+                              ? `${channelBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
+                              : 'border-gray-200 hover:border-indigo-300 bg-white text-gray-700'
+                              }`}
                           >
                             <div className="text-sm font-semibold">{opt.label}</div>
                             <div className={`text-[11px] mt-0.5 ${selected ? 'opacity-80' : 'text-gray-500'}`}>
@@ -1035,20 +1035,29 @@ export default function BookingPage() {
                     <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
                       Status Booking
                     </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                      {STATUS_OPTIONS.map(s => {
+                    {/* BOOKED & CHECKIN hanya ditampilkan sebagai info, tidak bisa dipilih manual */}
+                    {(formData.statusBooking === 'BOOKED' || formData.statusBooking === 'CHECKIN') && (
+                      <div className="mb-3 flex items-center gap-2 p-2.5 rounded-lg bg-gray-50 border border-gray-200">
+                        <span className="text-xs text-gray-500">Status saat ini:</span>
+                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusBadgeClass(formData.statusBooking)}`}>
+                          {formData.statusBooking}
+                        </span>
+                        <span className="text-xs text-gray-400">(diatur sistem)</span>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['NO_SHOW', 'DONE', 'CANCEL'] as const).map(s => {
                         const selected = formData.statusBooking === s;
                         return (
                           <button
                             type="button"
                             key={s}
-                            onClick={() =>
-                              setFormData(prev => ({ ...prev, statusBooking: s }))
-                            }
-                            className={`px-3 py-2 rounded-xl border text-xs font-medium transition-all ${selected
-                              ? `${statusBadgeClass(s)} border-current ring-2 ring-offset-1 ring-current/30`
-                              : 'border-gray-200 text-gray-600 hover:border-indigo-300'
-                              }`}
+                            onClick={() => setFormData(prev => ({ ...prev, statusBooking: s }))}
+                            className={`px-3 py-2 rounded-xl border text-xs font-medium transition-all ${
+                              selected
+                                ? `${statusBadgeClass(s)} border-current ring-2 ring-offset-1 ring-current/30`
+                                : 'border-gray-200 text-gray-600 hover:border-indigo-300'
+                            }`}
                           >
                             {s}
                           </button>
