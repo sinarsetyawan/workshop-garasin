@@ -794,22 +794,28 @@ export const penjualanApi = {
   getById: (id: number | string) => apiClient.get(`/penjualan/${id}`),
 };
 
-// Jenis Kendaraan API
-// Master Data API - Flexible API for various dropdown data
+// Master Data API - Multi-tenant CRUD per perusahaan
 export const masterDataApi = {
-  getAll: (key?: string) => {
-    const endpoint = key ? `/master-data?key=${key}` : '/master-data';
-    return apiClient.get(endpoint);
+  // List paginated dengan filter
+  getAll: (params?: { page?: number; perPage?: number; search?: string; key?: string; status?: number }) => {
+    const qs = new URLSearchParams();
+    qs.append('page', (params?.page ?? 1).toString());
+    qs.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) qs.append('search', params.search);
+    if (params?.key) qs.append('key', params.key);
+    if (params?.status !== undefined && params.status !== null) qs.append('status', params.status.toString());
+    return apiClient.get(`/master-data/list?${qs.toString()}`);
   },
-  getSatuan: () => apiClient.get('/master-data/satuan'),
-  getById: (id: number) => apiClient.get(`/master-data/${id}`),
-  create: (data: { key: string; value: string; description?: string; is_active?: boolean }) =>
-    apiClient.post('/master-data', data),
-  update: (id: number, data: { key: string; value: string; description?: string; is_active?: boolean }) =>
-    apiClient.put(`/master-data/${id}`, data),
-  delete: (id: number) => apiClient.delete(`/master-data/${id}`),
+  // Distinct key list untuk autocomplete
   getKeys: () => apiClient.get('/master-data/keys'),
-  getByKey: (key: string) => apiClient.get(`/master-data?key=${key}`),
+  // Legacy: list by key (active only) — dipakai utk dropdown sederhana
+  getByKey: (key: string) => apiClient.get(`/master-data?key=${encodeURIComponent(key)}`),
+  getSatuan: () => apiClient.get('/master-data/satuan'),
+  create: (data: { key: string; value: string; description?: string; isActive?: number }) =>
+    apiClient.post('/master-data', data),
+  update: (data: { id: number; key: string; value: string; description?: string; isActive?: number }) =>
+    apiClient.post('/master-data/update-master-data', data),
+  delete: (id: number) => apiClient.delete(`/master-data/${id}`),
   getTarifConfig: () => apiClient.get('/master-data/tarif-config'),
 };
 

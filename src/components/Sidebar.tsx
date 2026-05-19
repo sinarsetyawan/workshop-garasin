@@ -164,6 +164,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         {
           title: 'Daftar Kendaraan',
           href: '/master/kendaraan'
+        },
+        {
+          title: 'Parameter',
+          href: '/master/parameter'
         }
       ],
       icon: (
