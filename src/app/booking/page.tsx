@@ -60,6 +60,22 @@ interface PaginationInfo {
 // const STATUS_OPTIONS = ['BOOKED', 'CANCEL', 'NO_SHOW', 'DONE'];
 const STATUS_OPTIONS = ['BOOKED', 'CHECKIN', 'CANCEL', 'NO_SHOW', 'DONE'];
 
+interface DailySummary {
+  tanggal: string; // "YYYY-MM-DD"
+  online: number;
+  walkIn: number;
+  frontdesk: number;
+  total: number;
+}
+
+const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni',
+  'Juli','Agustus','September','Oktober','November','Desember'];
+const HARI_LABELS_SHORT = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
+
+function toDateStr(y: number, m: number, d: number) {
+  return `${y}-${String(m + 1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+
 const CHANNEL_OPTIONS: { value: ChannelBooking; label: string; description: string }[] = [
   { value: 'ONLINE', label: 'Online', description: 'Booking dari aplikasi customer' },
   { value: 'FRONTDESK', label: 'Frontdesk', description: 'Dibuatkan staff untuk hari lain' },
@@ -214,6 +230,28 @@ export default function BookingPage() {
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // ─── Calendar ──────────────────────────────────────────────────────────────
+
+  const now = new Date();
+  const [calYear, setCalYear] = useState(now.getFullYear());
+  const [calMonth, setCalMonth] = useState(now.getMonth()); // 0-indexed
+  const [dailySummary, setDailySummary] = useState<DailySummary[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
+  const loadDailySummary = useCallback(async (year: number, month: number) => {
+    try {
+      const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
+      const res = await bookingApi.getDailySummary(monthStr);
+      setDailySummary(((res as any)?.data ?? []) as DailySummary[]);
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDailySummary(calYear, calMonth);
+  }, [calYear, calMonth, loadDailySummary]);
 
   // ─── Load pelanggan & cabang ───────────────────────────────────────────────
 
@@ -555,6 +593,137 @@ export default function BookingPage() {
               }}
             />
           </div>
+
+          {/* ── Mini Calendar (booking per hari) ── */}
+          {(() => {
+            const firstDay = new Date(calYear, calMonth, 1);
+            const lastDay = new Date(calYear, calMonth + 1, 0);
+            const startDow = firstDay.getDay();
+            const isoStart = startDow === 0 ? 7 : startDow;
+            const summaryByDate: Record<string, DailySummary> = {};
+            dailySummary.forEach(s => { summaryByDate[s.tanggal] = s; });
+            const todayStr = toDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+
+            const cells: React.ReactNode[] = [];
+            for (let i = 0; i < isoStart - 1; i++) {
+              cells.push(<div key={`pad-${i}`} />);
+            }
+            for (let d = 1; d <= lastDay.getDate(); d++) {
+              const dateStr = toDateStr(calYear, calMonth, d);
+              const s = summaryByDate[dateStr];
+              const isSelected = selectedDate === dateStr;
+              const isToday = dateStr === todayStr;
+              cells.push(
+                <button
+                  key={dateStr}
+                  type="button"
+                  onClick={() => {
+                    if (isSelected) {
+                      setSelectedDate(null);
+                      setStartDate('');
+                      setEndDate('');
+                    } else {
+                      setSelectedDate(dateStr);
+                      setStartDate(dateStr);
+                      setEndDate(dateStr);
+                    }
+                  }}
+                  className={`relative aspect-square rounded-xl flex flex-col items-center justify-center text-xs transition-all border
+                    ${isSelected
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-md'
+                      : s && s.total > 0
+                        ? 'bg-white border-gray-200 hover:border-indigo-300 hover:bg-indigo-50'
+                        : 'bg-white border-gray-100 hover:bg-gray-50 hover:border-gray-200'}
+                    ${isToday && !isSelected ? 'ring-2 ring-indigo-400' : ''}
+                  `}
+                >
+                  <span className={`font-semibold leading-none mb-0.5 ${isSelected ? 'text-white' : 'text-gray-800'}`}>{d}</span>
+                  {s && s.total > 0 && !isSelected && (
+                    <div className="flex gap-0.5 mt-0.5 flex-wrap justify-center">
+                      {s.online > 0 && (
+                        <span className="inline-block bg-sky-400 text-white text-[8px] font-bold leading-none px-1 rounded-full">
+                          {s.online}
+                        </span>
+                      )}
+                      {s.walkIn > 0 && (
+                        <span className="inline-block bg-amber-400 text-white text-[8px] font-bold leading-none px-1 rounded-full">
+                          {s.walkIn}
+                        </span>
+                      )}
+                      {s.frontdesk > 0 && (
+                        <span className="inline-block bg-purple-400 text-white text-[8px] font-bold leading-none px-1 rounded-full">
+                          {s.frontdesk}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {s && s.total > 0 && isSelected && (
+                    <span className="text-[9px] text-indigo-100 leading-none">{s.total} booking</span>
+                  )}
+                </button>
+              );
+            }
+
+            return (
+              <div className="card">
+                {/* Nav */}
+                <div className="flex items-center justify-between mb-3">
+                  <button
+                    onClick={() => {
+                      if (calMonth === 0) { setCalMonth(11); setCalYear(y => y - 1); }
+                      else setCalMonth(m => m - 1);
+                    }}
+                    className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors text-gray-600"
+                  >←</button>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-gray-900">{MONTH_NAMES[calMonth]} {calYear}</span>
+                    {selectedDate && (
+                      <button
+                        onClick={() => { setSelectedDate(null); setStartDate(''); setEndDate(''); }}
+                        className="text-xs text-indigo-600 hover:text-indigo-800 underline"
+                      >
+                        Reset filter
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (calMonth === 11) { setCalMonth(0); setCalYear(y => y + 1); }
+                      else setCalMonth(m => m + 1);
+                    }}
+                    className="p-1.5 hover:bg-gray-100 rounded-lg transition-colors text-gray-600"
+                  >→</button>
+                </div>
+
+                {/* Day headers */}
+                <div className="grid grid-cols-7 gap-1 mb-1">
+                  {HARI_LABELS_SHORT.map(h => (
+                    <div key={h} className="text-center text-[10px] font-semibold text-gray-400 uppercase py-0.5">{h}</div>
+                  ))}
+                </div>
+
+                {/* Cells */}
+                <div className="grid grid-cols-7 gap-1">{cells}</div>
+
+                {/* Legend */}
+                <div className="mt-3 flex flex-wrap gap-3 text-[10px] text-gray-500">
+                  <div className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-full bg-sky-400 inline-block"></span> Online
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-full bg-amber-400 inline-block"></span> Walk-in
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-full bg-purple-400 inline-block"></span> Frontdesk
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-full bg-indigo-400 inline-block ring-1 ring-indigo-400 ring-offset-1"></span> Hari ini
+                  </div>
+                  <span className="text-gray-400">· Klik tanggal untuk filter tabel</span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Table */}
           <div className="card">
