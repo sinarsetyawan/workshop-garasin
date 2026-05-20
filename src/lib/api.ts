@@ -605,6 +605,25 @@ export const cabangApi = {
   search: (keyword: string) => apiClient.get(`/cabang/search?keyword=${encodeURIComponent(keyword)}`),
 };
 
+// Operasional API
+export const operasionalApi = {
+  getAll: () => apiClient.get('/operasional'),
+  create: (data: { hari: number; namaHari?: string; isLibur?: boolean; jamBuka?: string; jamTutup?: string }) =>
+    apiClient.post('/operasional', data),
+  update: (data: { id: number; hari: number; namaHari?: string; isLibur?: boolean; jamBuka?: string; jamTutup?: string }) =>
+    apiClient.post('/operasional/update-operasional', data),
+  delete: (id: number) => apiClient.delete(`/operasional/${id}`),
+};
+
+export const operasionalKhususApi = {
+  getAll: () => apiClient.get('/operasional-khusus'),
+  create: (data: { tanggal: string; keterangan?: string }) =>
+    apiClient.post('/operasional-khusus', data),
+  update: (data: { id: number; tanggal: string; keterangan?: string }) =>
+    apiClient.post('/operasional-khusus/update-operasional-khusus', data),
+  delete: (id: number) => apiClient.delete(`/operasional-khusus/${id}`),
+};
+
 // Booking Service API
 export const bookingApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; startDate?: string; endDate?: string }) => {
