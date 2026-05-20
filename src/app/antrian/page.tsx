@@ -1,17 +1,17 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { antrianApi, pelangganApi } from '@/lib/api';
+import { antrianApi } from '@/lib/api';
 import {
-  PlusIcon,
   PencilIcon,
   TrashIcon,
   MagnifyingGlassIcon,
   PrinterIcon,
   XMarkIcon,
   ClockIcon,
+  ExclamationCircleIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 
@@ -67,6 +67,9 @@ const STATUS_OPTIONS: { value: AntrianStatus; label: string }[] = [
   { value: 'CANCEL', label: 'Cancel' },
 ];
 
+const LEFT_STATUSES = new Set(['CALLING', 'ON_PROGRESS']);
+const CENTER_STATUSES = new Set(['WAITING']);
+
 function statusBadgeClass(status: string) {
   switch (status) {
     case 'WAITING': return 'bg-blue-100 text-blue-700';
@@ -75,7 +78,6 @@ function statusBadgeClass(status: string) {
     case 'DONE': return 'bg-green-100 text-green-700';
     case 'SKIPPED': return 'bg-orange-100 text-orange-700';
     case 'CANCEL': return 'bg-gray-100 text-gray-600';
-    // legacy
     case '1': return 'bg-green-100 text-green-700';
     case '0': return 'bg-gray-100 text-gray-600';
     default: return 'bg-gray-100 text-gray-600';
@@ -86,14 +88,6 @@ function statusLabel(status: string) {
   if (status === '1') return 'Aktif (legacy)';
   if (status === '0') return 'Nonaktif (legacy)';
   return status;
-}
-
-interface Pelanggan {
-  id: number;
-  nama_pelanggan: string;
-  no_hp: string;
-  email?: string;
-  alamat?: string;
 }
 
 interface PaginationInfo {
@@ -113,12 +107,41 @@ function formatTanggal(iso: string) {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+function formatTanggalShort(iso: string) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function localISODate(d: Date) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function todayISO() {
+  return localISODate(new Date());
+}
+
+function yesterdayISO() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return localISODate(d);
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AntrianPage() {
-  const [antrianList, setAntrianList] = useState<Antrian[]>([]);
-  const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  // Today's kanban
+  const [todayList, setTodayList] = useState<Antrian[]>([]);
+  const [todayLoading, setTodayLoading] = useState(true);
+
+  // History (manual)
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyList, setHistoryList] = useState<Antrian[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | AntrianStatus>('');
@@ -133,54 +156,95 @@ export default function AntrianPage() {
     hasPrevious: false,
   });
 
+  // Edit modal
   const [showModal, setShowModal] = useState(false);
   const [editingAntrian, setEditingAntrian] = useState<Antrian | null>(null);
   const [formData, setFormData] = useState({
     pelangganId: '',
     statusAntrian: 'WAITING' as AntrianStatus,
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ─── Queue Info Modal ──────────────────────────────────────────────────────
+  // QueueInfo modal
   const [queueInfoOpen, setQueueInfoOpen] = useState(false);
   const [queueInfo, setQueueInfo] = useState<QueueInfo | null>(null);
   const [queueInfoLoading, setQueueInfoLoading] = useState(false);
   const [queueInfoError, setQueueInfoError] = useState('');
-  const [pelangganSearch, setPelangganSearch] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Delete confirm
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Carryover warning
+  const [carryoverList, setCarryoverList] = useState<Antrian[]>([]);
+  const [carryoverOpen, setCarryoverOpen] = useState(false);
+  const [carryoverChecking, setCarryoverChecking] = useState(false);
+  const [carryoverProcessing, setCarryoverProcessing] = useState(false);
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  // ─── Load Pelanggan ─────────────────────────────────────────────────────────
+  // ─── Load Today (auto) ──────────────────────────────────────────────────────
 
-  const loadPelanggan = useCallback(async (search = '') => {
+  const loadToday = useCallback(async () => {
     try {
-      const res = await pelangganApi.getAll({ limit: '100', search: search || undefined });
-      const items = (res as any)?.data?.data ?? (res as any)?.data ?? [];
-      setPelangganList(Array.isArray(items) ? items : []);
-    } catch {
-      // silently ignore — form still works if empty
+      setTodayLoading(true);
+      const today = todayISO();
+      const res = await antrianApi.getAll({
+        startDate: today,
+        endDate: today,
+        perPage: 200,
+        page: 1,
+      });
+      const items: Antrian[] = (res as any)?.data?.data ?? [];
+      setTodayList(Array.isArray(items) ? items : []);
+    } catch (err: any) {
+      setError(err.message || 'Gagal memuat antrian hari ini');
+    } finally {
+      setTodayLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadPelanggan();
-  }, [loadPelanggan]);
+    loadToday();
+  }, [loadToday]);
 
-  // Debounce pelanggan search in form
-  useEffect(() => {
-    const t = setTimeout(() => loadPelanggan(pelangganSearch), 400);
-    return () => clearTimeout(t);
-  }, [pelangganSearch, loadPelanggan]);
+  // ─── Manual carryover check ─────────────────────────────────────────────────
 
-  // ─── Load Antrian ───────────────────────────────────────────────────────────
-
-  const loadAntrian = useCallback(async (page = 1) => {
+  const handleCheckCarryover = async () => {
+    setCarryoverChecking(true);
+    setError('');
     try {
-      setIsLoading(true);
+      const res = await antrianApi.getAll({
+        status: 'ON_PROGRESS',
+        endDate: yesterdayISO(),
+        perPage: 100,
+        page: 1,
+      });
+      const items: Antrian[] = (res as any)?.data?.data ?? [];
+      const today = todayISO();
+      const overdue = items.filter(it => {
+        const d = it.tanggalAntrian?.slice(0, 10);
+        return d && d < today;
+      });
+      if (overdue.length > 0) {
+        setCarryoverList(overdue);
+        setCarryoverOpen(true);
+      } else {
+        setSuccess('Tidak ada antrian tertunda dari hari sebelumnya');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Gagal mengecek antrian tertunda');
+    } finally {
+      setCarryoverChecking(false);
+    }
+  };
+
+  // ─── Load History (manual) ──────────────────────────────────────────────────
+
+  const loadHistory = useCallback(async (page = 1) => {
+    try {
+      setHistoryLoading(true);
       setError('');
       const res = await antrianApi.getAll({
         page,
@@ -192,7 +256,7 @@ export default function AntrianPage() {
       });
       const resData = (res as any)?.data;
       const items: Antrian[] = resData?.data ?? [];
-      setAntrianList(items);
+      setHistoryList(items);
       setPagination({
         currentPage: resData?.currentPage ?? page,
         perPage: resData?.perPage ?? 10,
@@ -201,23 +265,28 @@ export default function AntrianPage() {
         hasNext: resData?.hasNext ?? false,
         hasPrevious: resData?.hasPrevious ?? false,
       });
+      setHistoryLoaded(true);
     } catch (err: any) {
       setError(err.message || 'Gagal memuat data antrian');
     } finally {
-      setIsLoading(false);
+      setHistoryLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTerm, statusFilter, startDate, endDate, pagination.perPage]);
 
-  useEffect(() => {
-    loadAntrian(1);
-  }, [loadAntrian]);
-
-  // Debounce search
+  // Debounce search input
   useEffect(() => {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
+
+  // Auto reload history when filters change — only if history is open & already loaded
+  useEffect(() => {
+    if (historyOpen && historyLoaded) {
+      loadHistory(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, statusFilter, startDate, endDate]);
 
   // Auto-hide success
   useEffect(() => {
@@ -226,11 +295,60 @@ export default function AntrianPage() {
     return () => clearTimeout(t);
   }, [success]);
 
-  // ─── Form ───────────────────────────────────────────────────────────────────
+  const refreshAll = useCallback(async () => {
+    await loadToday();
+    if (historyOpen && historyLoaded) {
+      await loadHistory(pagination.currentPage);
+    }
+  }, [loadToday, loadHistory, historyOpen, historyLoaded, pagination.currentPage]);
+
+  const toggleHistory = () => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (next && !historyLoaded) {
+      loadHistory(1);
+    }
+  };
+
+  // ─── Carryover process ──────────────────────────────────────────────────────
+
+  const processCarryover = async () => {
+    if (carryoverList.length === 0) return;
+    setCarryoverProcessing(true);
+    setError('');
+    try {
+      for (const old of carryoverList) {
+        await antrianApi.create({
+          pelangganId: old.pelangganId,
+          statusAntrian: 'ON_PROGRESS',
+        });
+        await antrianApi.update({
+          id: old.id,
+          pelangganId: old.pelangganId,
+          statusAntrian: 'DONE',
+        });
+      }
+      const count = carryoverList.length;
+      setCarryoverList([]);
+      setCarryoverOpen(false);
+      setSuccess(`${count} antrian tertunda berhasil dipindahkan ke hari ini`);
+      await refreshAll();
+    } catch (err: any) {
+      setError(err.message || 'Gagal memproses antrian tertunda');
+    } finally {
+      setCarryoverProcessing(false);
+    }
+  };
+
+  const cancelCarryover = () => {
+    setCarryoverOpen(false);
+    setCarryoverList([]);
+  };
+
+  // ─── Edit form ──────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ pelangganId: '', statusAntrian: 'WAITING' });
-    setPelangganSearch('');
     setEditingAntrian(null);
     setShowModal(false);
     setError('');
@@ -246,6 +364,32 @@ export default function AntrianPage() {
     setShowModal(true);
     setError('');
   };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAntrian) return;
+
+    setIsSubmitting(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await antrianApi.update({
+        id: editingAntrian.id,
+        pelangganId: Number(formData.pelangganId),
+        statusAntrian: formData.statusAntrian,
+      });
+      setSuccess('Antrian berhasil diperbarui');
+      resetForm();
+      await refreshAll();
+    } catch (err: any) {
+      setError(err.message || 'Terjadi kesalahan');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // ─── Queue Info ─────────────────────────────────────────────────────────────
 
   const handleShowQueueInfo = async (item: Antrian) => {
     setQueueInfoOpen(true);
@@ -271,41 +415,6 @@ export default function AntrianPage() {
     setQueueInfoOpen(false);
     setQueueInfo(null);
     setQueueInfoError('');
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.pelangganId) {
-      setError('Pelanggan wajib dipilih');
-      return;
-    }
-
-    setIsSubmitting(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      if (editingAntrian) {
-        await antrianApi.update({
-          id: editingAntrian.id,
-          pelangganId: Number(formData.pelangganId),
-          statusAntrian: formData.statusAntrian,
-        });
-        setSuccess('Antrian berhasil diperbarui');
-      } else {
-        await antrianApi.create({
-          pelangganId: Number(formData.pelangganId),
-          statusAntrian: formData.statusAntrian,
-        });
-        setSuccess('Antrian berhasil ditambahkan');
-      }
-      resetForm();
-      await loadAntrian(editingAntrian ? pagination.currentPage : 1);
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
   // ─── Print ──────────────────────────────────────────────────────────────────
@@ -395,10 +504,13 @@ export default function AntrianPage() {
       setSuccess('Antrian berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
-        antrianList.length === 1 && pagination.currentPage > 1
+        historyList.length === 1 && pagination.currentPage > 1
           ? pagination.currentPage - 1
           : pagination.currentPage;
-      await loadAntrian(newPage);
+      await loadToday();
+      if (historyOpen && historyLoaded) {
+        await loadHistory(newPage);
+      }
     } catch (err: any) {
       setError(err.message || 'Gagal menghapus antrian');
       setDeleteConfirmId(null);
@@ -406,6 +518,90 @@ export default function AntrianPage() {
       setIsDeleting(false);
     }
   };
+
+  // ─── Grouped Today ──────────────────────────────────────────────────────────
+
+  const grouped = useMemo(() => {
+    const left: Antrian[] = [];
+    const center: Antrian[] = [];
+    const right: Antrian[] = [];
+    for (const it of todayList) {
+      if (LEFT_STATUSES.has(it.statusAntrian)) left.push(it);
+      else if (CENTER_STATUSES.has(it.statusAntrian)) center.push(it);
+      else right.push(it);
+    }
+    const cmp = (a: Antrian, b: Antrian) =>
+      a.nomorAntrian.localeCompare(b.nomorAntrian, undefined, { numeric: true });
+    left.sort(cmp);
+    center.sort(cmp);
+    right.sort(cmp);
+    return { left, center, right };
+  }, [todayList]);
+
+  const todayLabel = useMemo(
+    () => new Date().toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }),
+    [],
+  );
+
+  // ─── Card renderer ──────────────────────────────────────────────────────────
+
+  const renderCard = (item: Antrian) => (
+    <div
+      key={item.id}
+      className="bg-white border border-gray-200 rounded-xl p-3 shadow-sm hover:shadow-md hover:border-indigo-300 transition-all"
+    >
+      <div className="flex items-start gap-3">
+        <div className="flex-shrink-0">
+          <div className="text-2xl font-bold text-gray-800 tabular-nums leading-none">
+            {item.nomorAntrian}
+          </div>
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-semibold text-gray-900 truncate">
+            {item.namaPelanggan || '-'}
+          </div>
+          {item.noHpPelanggan && (
+            <div className="text-[11px] text-gray-500 truncate">{item.noHpPelanggan}</div>
+          )}
+          <div className="mt-1.5">
+            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(item.statusAntrian)}`}>
+              {statusLabel(item.statusAntrian)}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-end gap-1">
+        <button
+          onClick={() => handleShowQueueInfo(item)}
+          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
+          title="Cek Posisi"
+        >
+          <ClockIcon className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handlePrint(item)}
+          className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
+          title="Cetak"
+        >
+          <PrinterIcon className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handleEdit(item)}
+          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+          title="Edit Status"
+        >
+          <PencilIcon className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => setDeleteConfirmId(item.id)}
+          className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+          title="Hapus"
+        >
+          <TrashIcon className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
@@ -415,282 +611,395 @@ export default function AntrianPage() {
         <div className="space-y-6">
 
           {/* Header */}
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Daftar Antrian</h1>
-              <p className="text-gray-600">Kelola antrian pelanggan bengkel hari ini</p>
+              <p className="text-gray-600 text-sm">{todayLabel}</p>
             </div>
-            <button onClick={() => setShowModal(true)} className="btn-primary flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Antrian
-            </button>
+            <div className="flex gap-2 self-start md:self-auto">
+              <button
+                onClick={loadToday}
+                disabled={todayLoading}
+                className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 flex items-center gap-2"
+                title="Refresh antrian hari ini"
+              >
+                <svg className={`h-4 w-4 ${todayLoading ? 'animate-spin' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Refresh</span>
+              </button>
+              <button
+                onClick={handleCheckCarryover}
+                disabled={carryoverChecking}
+                className="px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-700 hover:bg-amber-100 transition-colors disabled:opacity-50 flex items-center gap-2"
+                title="Cek antrian tertunda dari hari sebelumnya"
+              >
+                {carryoverChecking ? (
+                  <div className="loading-spinner h-4 w-4 border-amber-600"></div>
+                ) : (
+                  <ExclamationCircleIcon className="h-4 w-4" />
+                )}
+                <span>Cek Tertunda</span>
+              </button>
+            </div>
           </div>
 
           {/* Alerts */}
           {error && <div className="alert-error">{error}</div>}
           {success && <div className="alert-success">{success}</div>}
 
-          {/* Filter */}
-          <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div className="relative md:col-span-2">
-              <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Cari nama pelanggan / nomor antrian..."
-                className="input-field pl-10"
-                value={inputSearch}
-                onChange={e => setInputSearch(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
-              <select
-                className="input-field md:w-1/3"
-                value={statusFilter}
-                onChange={e => { setStatusFilter(e.target.value as '' | AntrianStatus); }}
-              >
-                <option value="">Semua Status</option>
-                {STATUS_OPTIONS.map(s => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
-              <DateRangePicker
-                startDate={startDate}
-                endDate={endDate}
-                onChange={(start, end) => {
-                  setStartDate(start);
-                  setEndDate(end);
-                }}
-                className="flex-1"
-              />
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="card">
-            {isLoading ? (
-              <div className="text-center py-8">
+          {/* ─── Kanban Today ─── */}
+          <div>
+            {todayLoading ? (
+              <div className="card text-center py-12">
                 <div className="loading-spinner mx-auto mb-4"></div>
-                <p className="text-gray-600">Memuat data...</p>
+                <p className="text-gray-600">Memuat antrian hari ini...</p>
+              </div>
+            ) : todayList.length === 0 ? (
+              <div className="card text-center py-12">
+                <ClockIcon className="h-12 w-12 mx-auto text-gray-300 mb-3" />
+                <p className="text-gray-700 font-medium">Belum ada antrian hari ini</p>
+                <p className="text-sm text-gray-500 mt-1">
+                  Antrian dibuat otomatis melalui proses <span className="font-semibold">Booking</span>
+                </p>
               </div>
             ) : (
-              <>
-                {/* Desktop */}
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="table-header">No. Antrian</th>
-                        <th className="table-header">Pelanggan</th>
-                        <th className="table-header">No. HP</th>
-                        <th className="table-header">Cabang</th>
-                        <th className="table-header">Tanggal</th>
-                        <th className="table-header">Dibuat</th>
-                        <th className="table-header">Status</th>
-                        <th className="table-header">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {antrianList.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
-                            {searchTerm ? 'Tidak ada antrian yang ditemukan' : 'Belum ada data antrian'}
-                          </td>
-                        </tr>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+                {/* Left: Calling + On Progress */}
+                <div className="bg-gradient-to-b from-amber-50/80 to-white border border-amber-200 rounded-2xl p-4 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-800 uppercase tracking-wide">
+                        Sedang Dilayani
+                      </h3>
+                      <p className="text-[11px] text-amber-600/80">Calling & On Progress</p>
+                    </div>
+                    <span className="text-2xl font-bold text-amber-700 tabular-nums">
+                      {grouped.left.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2 flex-1">
+                    {grouped.left.length === 0 ? (
+                      <p className="text-center text-xs text-amber-700/60 py-6 italic">
+                        Tidak ada antrian aktif
+                      </p>
+                    ) : (
+                      grouped.left.map(renderCard)
+                    )}
+                  </div>
+                </div>
+
+                {/* Center: Waiting */}
+                <div className="bg-gradient-to-b from-blue-50/80 to-white border border-blue-200 rounded-2xl p-4 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-blue-800 uppercase tracking-wide">
+                        Menunggu
+                      </h3>
+                      <p className="text-[11px] text-blue-600/80">Waiting</p>
+                    </div>
+                    <span className="text-2xl font-bold text-blue-700 tabular-nums">
+                      {grouped.center.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2 flex-1">
+                    {grouped.center.length === 0 ? (
+                      <p className="text-center text-xs text-blue-700/60 py-6 italic">
+                        Tidak ada yang menunggu
+                      </p>
+                    ) : (
+                      grouped.center.map(renderCard)
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Selesai / Lainnya */}
+                <div className="bg-gradient-to-b from-gray-50 to-white border border-gray-200 rounded-2xl p-4 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wide">
+                        Selesai / Lainnya
+                      </h3>
+                      <p className="text-[11px] text-gray-500">Done, Skipped, Cancel</p>
+                    </div>
+                    <span className="text-2xl font-bold text-gray-700 tabular-nums">
+                      {grouped.right.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2 flex-1">
+                    {grouped.right.length === 0 ? (
+                      <p className="text-center text-xs text-gray-500/70 py-6 italic">
+                        Belum ada yang selesai
+                      </p>
+                    ) : (
+                      grouped.right.map(renderCard)
+                    )}
+                  </div>
+                </div>
+
+              </div>
+            )}
+          </div>
+
+          {/* ─── Collapsible History ─── */}
+          <div className="card">
+            <button
+              type="button"
+              onClick={toggleHistory}
+              className="w-full flex items-center justify-between text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                  <ClockIcon className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900">Riwayat Antrian</h2>
+                  <p className="text-xs text-gray-500">
+                    {historyLoaded
+                      ? `${pagination.totalItems} entri — klik untuk ${historyOpen ? 'sembunyikan' : 'tampilkan'}`
+                      : 'Klik untuk memuat data riwayat'}
+                  </p>
+                </div>
+              </div>
+              <svg
+                className={`h-5 w-5 text-gray-400 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {historyOpen && (
+              <div className="mt-5 space-y-4">
+                {/* Filter */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div className="relative md:col-span-2">
+                    <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                    <input
+                      type="text"
+                      placeholder="Cari nama pelanggan / nomor antrian..."
+                      className="input-field pl-10"
+                      value={inputSearch}
+                      onChange={e => setInputSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col md:flex-row gap-3 md:col-span-2">
+                    <select
+                      className="input-field md:w-1/3"
+                      value={statusFilter}
+                      onChange={e => setStatusFilter(e.target.value as '' | AntrianStatus)}
+                    >
+                      <option value="">Semua Status</option>
+                      {STATUS_OPTIONS.map(s => (
+                        <option key={s.value} value={s.value}>{s.label}</option>
+                      ))}
+                    </select>
+                    <DateRangePicker
+                      startDate={startDate}
+                      endDate={endDate}
+                      onChange={(start, end) => {
+                        setStartDate(start);
+                        setEndDate(end);
+                      }}
+                      className="flex-1"
+                    />
+                  </div>
+                </div>
+
+                {/* Table */}
+                {historyLoading ? (
+                  <div className="text-center py-8">
+                    <div className="loading-spinner mx-auto mb-4"></div>
+                    <p className="text-gray-600">Memuat riwayat...</p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Desktop */}
+                    <div className="hidden lg:block overflow-x-auto">
+                      <table className="min-w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="table-header">No. Antrian</th>
+                            <th className="table-header">Pelanggan</th>
+                            <th className="table-header">No. HP</th>
+                            <th className="table-header">Cabang</th>
+                            <th className="table-header">Tanggal</th>
+                            <th className="table-header">Status</th>
+                            <th className="table-header">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="bg-white divide-y divide-gray-200">
+                          {historyList.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                                {searchTerm || statusFilter || startDate || endDate
+                                  ? 'Tidak ada antrian yang ditemukan'
+                                  : 'Belum ada data riwayat'}
+                              </td>
+                            </tr>
+                          ) : (
+                            historyList.map(item => (
+                              <tr key={item.id} className="hover:bg-gray-50">
+                                <td className="table-cell">
+                                  <span className="text-xl font-bold text-gray-800 tabular-nums">
+                                    {item.nomorAntrian}
+                                  </span>
+                                </td>
+                                <td className="table-cell">
+                                  <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
+                                </td>
+                                <td className="table-cell text-sm text-gray-600">{item.noHpPelanggan || '-'}</td>
+                                <td className="table-cell text-sm text-gray-600">
+                                  {item.namaCabang ? (
+                                    <div>
+                                      <div className="font-medium text-gray-800">{item.namaCabang}</div>
+                                      {item.kodeCabang && (
+                                        <div className="text-[10px] text-gray-400 font-mono">{item.kodeCabang}</div>
+                                      )}
+                                    </div>
+                                  ) : '-'}
+                                </td>
+                                <td className="table-cell text-sm text-gray-600">{formatTanggal(item.tanggalAntrian)}</td>
+                                <td className="table-cell">
+                                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.statusAntrian)}`}>
+                                    {statusLabel(item.statusAntrian)}
+                                  </span>
+                                </td>
+                                <td className="table-cell">
+                                  <div className="flex space-x-2">
+                                    <button
+                                      onClick={() => handleShowQueueInfo(item)}
+                                      className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                      title="Cek Posisi Antrian"
+                                    >
+                                      <ClockIcon className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handlePrint(item)}
+                                      className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                      title="Cetak Antrian"
+                                    >
+                                      <PrinterIcon className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleEdit(item)}
+                                      className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                      title="Edit Status"
+                                    >
+                                      <PencilIcon className="h-4 w-4" />
+                                    </button>
+                                    <button
+                                      onClick={() => setDeleteConfirmId(item.id)}
+                                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                      title="Hapus"
+                                    >
+                                      <TrashIcon className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Mobile */}
+                    <div className="lg:hidden space-y-3">
+                      {historyList.length === 0 ? (
+                        <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
+                          {searchTerm || statusFilter || startDate || endDate
+                            ? 'Tidak ada antrian yang ditemukan'
+                            : 'Belum ada data riwayat'}
+                        </div>
                       ) : (
-                        antrianList.map((item) => (
-                          <tr key={item.id} className="hover:bg-gray-50">
-                            <td className="table-cell">
-                              <span className="text-2xl font-bold text-gray-800 tabular-nums">
-                                {item.nomorAntrian}
-                              </span>
-                            </td>
-                            <td className="table-cell">
-                              <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
-                            </td>
-                            <td className="table-cell text-sm text-gray-600">{item.noHpPelanggan || '-'}</td>
-                            <td className="table-cell text-sm text-gray-600">
-                              {item.namaCabang ? (
+                        historyList.map(item => (
+                          <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-3 shadow-sm">
+                            <div className="flex items-start justify-between">
+                              <div className="flex items-center gap-3">
+                                <span className="text-2xl font-bold text-gray-800 tabular-nums leading-none">
+                                  {item.nomorAntrian}
+                                </span>
                                 <div>
-                                  <div className="font-medium text-gray-800">{item.namaCabang}</div>
-                                  {item.kodeCabang && (
-                                    <div className="text-[10px] text-gray-400 font-mono">{item.kodeCabang}</div>
-                                  )}
-                                  {item.alamatCabang && (
-                                    <div className="text-[10px] text-gray-500 truncate max-w-[160px]">{item.alamatCabang}</div>
-                                  )}
-                                  {item.teleponCabang && (
-                                    <div className="text-[10px] text-gray-500">{item.teleponCabang}</div>
-                                  )}
+                                  <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
+                                  <div className="text-xs text-gray-500">{item.noHpPelanggan || ''}</div>
                                 </div>
-                              ) : '-'}
-                            </td>
-                            <td className="table-cell text-sm text-gray-600">{formatTanggal(item.tanggalAntrian)}</td>
-                            <td className="table-cell text-sm text-gray-600">{formatTanggal(item.createdAt)}</td>
-                            <td className="table-cell">
-                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.statusAntrian)}`}>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(item.statusAntrian)}`}>
                                 {statusLabel(item.statusAntrian)}
                               </span>
-                            </td>
-                            <td className="table-cell">
-                              <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleShowQueueInfo(item)}
-                                  className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                  title="Cek Posisi Antrian"
-                                >
-                                  <ClockIcon className="h-4 w-4" />
+                            </div>
+                            <div className="pt-2 mt-2 border-t border-gray-100 text-xs text-gray-500 flex justify-between">
+                              <span>{formatTanggal(item.tanggalAntrian)}</span>
+                              <div className="flex space-x-1">
+                                <button onClick={() => handleShowQueueInfo(item)} className="p-1 text-indigo-600 hover:bg-indigo-50 rounded">
+                                  <ClockIcon className="h-3.5 w-3.5" />
                                 </button>
-                                <button
-                                  onClick={() => handlePrint(item)}
-                                  className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
-                                  title="Cetak Antrian"
-                                >
-                                  <PrinterIcon className="h-4 w-4" />
+                                <button onClick={() => handlePrint(item)} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded">
+                                  <PrinterIcon className="h-3.5 w-3.5" />
                                 </button>
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
+                                <button onClick={() => handleEdit(item)} className="p-1 text-blue-600 hover:bg-blue-50 rounded">
+                                  <PencilIcon className="h-3.5 w-3.5" />
                                 </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
+                                <button onClick={() => setDeleteConfirmId(item.id)} className="p-1 text-red-600 hover:bg-red-50 rounded">
+                                  <TrashIcon className="h-3.5 w-3.5" />
                                 </button>
                               </div>
-                            </td>
-                          </tr>
+                            </div>
+                          </div>
                         ))
                       )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile */}
-                <div className="lg:hidden space-y-4">
-                  {antrianList.length === 0 ? (
-                    <div className="text-center py-8 text-gray-500 bg-gray-50 rounded-lg border border-gray-200">
-                      {searchTerm ? 'Tidak ada antrian yang ditemukan' : 'Belum ada data antrian'}
                     </div>
-                  ) : (
-                    antrianList.map((item) => (
-                      <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
-                        <div className="flex items-start justify-between mb-2">
-                          <div className="flex items-center gap-3">
-                            <span className="text-3xl font-bold text-gray-800 tabular-nums leading-none">
-                              {item.nomorAntrian}
-                            </span>
-                            <div>
-                              <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
-                              <div className="text-xs text-gray-500">{item.noHpPelanggan || ''}</div>
-                            </div>
-                          </div>
-                          <div className="flex space-x-1">
-                            <button onClick={() => handleShowQueueInfo(item)} className="text-indigo-600 hover:bg-indigo-50 rounded-lg p-2 transition-colors" title="Cek Posisi">
-                              <ClockIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
-                              <PrinterIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors">
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="pt-2 border-t border-gray-50 space-y-1">
-                          {item.namaCabang && (
-                            <div className="flex justify-between text-xs text-gray-500">
-                              <span>Cabang:</span>
-                              <span className="text-gray-700 font-medium text-right">
-                                {item.namaCabang}
-                                {item.kodeCabang && <span className="text-gray-400 ml-1">({item.kodeCabang})</span>}
-                              </span>
-                            </div>
-                          )}
-                          {item.alamatCabang && (
-                            <div className="flex justify-between text-xs text-gray-500 gap-2">
-                              <span>Alamat:</span>
-                              <span className="text-gray-600 text-right truncate max-w-[60%]">{item.alamatCabang}</span>
-                            </div>
-                          )}
-                          {item.teleponCabang && (
-                            <div className="flex justify-between text-xs text-gray-500">
-                              <span>Telp:</span>
-                              <span className="text-gray-600">{item.teleponCabang}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between text-xs text-gray-500">
-                            <span>Tanggal:</span>
-                            <span>{formatTanggal(item.tanggalAntrian)}</span>
-                          </div>
-                          <div className="flex justify-between text-xs text-gray-500">
-                            <span>Dibuat:</span>
-                            <span>{formatTanggal(item.createdAt)}</span>
-                          </div>
-                          <div className="flex justify-end pt-1">
-                            <span className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.statusAntrian)}`}>
-                              {statusLabel(item.statusAntrian)}
-                            </span>
-                          </div>
+
+                    {/* Pagination */}
+                    {pagination.totalPages > 1 && (
+                      <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
+                        <p className="text-sm text-gray-600">
+                          Halaman {pagination.currentPage} dari {pagination.totalPages}
+                          {' '}({pagination.totalItems} item)
+                        </p>
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={() => loadHistory(pagination.currentPage - 1)}
+                            disabled={!pagination.hasPrevious}
+                            className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                          >
+                            ← Prev
+                          </button>
+                          <button
+                            onClick={() => loadHistory(pagination.currentPage + 1)}
+                            disabled={!pagination.hasNext}
+                            className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
+                          >
+                            Next →
+                          </button>
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Pagination */}
-                {pagination.totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-                    <p className="text-sm text-gray-600">
-                      Halaman {pagination.currentPage} dari {pagination.totalPages}
-                      {' '}({pagination.totalItems} item)
-                    </p>
-                    <div className="flex space-x-2">
-                      <button
-                        onClick={() => loadAntrian(pagination.currentPage - 1)}
-                        disabled={!pagination.hasPrevious}
-                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                      >
-                        ← Prev
-                      </button>
-                      <button
-                        onClick={() => loadAntrian(pagination.currentPage + 1)}
-                        disabled={!pagination.hasNext}
-                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                      >
-                        Next →
-                      </button>
-                    </div>
-                  </div>
+                    )}
+                  </>
                 )}
-              </>
+              </div>
             )}
           </div>
         </div>
 
-        {/* ── Modal Tambah / Edit ── */}
-        {showModal && (
+        {/* ── Modal Edit Status Antrian ── */}
+        {showModal && editingAntrian && (
           <div className="modal-overlay" onClick={resetForm}>
             <div
               className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden flex flex-col max-h-[90vh]"
               onClick={e => e.stopPropagation()}
             >
-              {/* ── Header biru ── */}
+              {/* Header */}
               <div className="bg-indigo-600 px-6 pt-6 pb-5 flex-shrink-0">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-2">
                     <svg className="h-5 w-5 text-indigo-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <span className="text-xs font-semibold text-indigo-200 tracking-widest uppercase">
-                      {editingAntrian ? 'Edit Antrian' : 'Database Pelanggan'}
+                      Edit Status Antrian
                     </span>
                   </div>
                   <button
@@ -703,28 +1012,10 @@ export default function AntrianPage() {
                     </svg>
                   </button>
                 </div>
-
-                <h2 className="text-2xl font-bold text-white">
-                  {editingAntrian ? `No. ${editingAntrian.nomorAntrian}` : 'Cari Pelanggan'}
-                </h2>
-
-                {/* Search (hanya mode tambah) */}
-                {!editingAntrian && (
-                  <div className="mt-4 relative">
-                    <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                    <input
-                      type="text"
-                      placeholder="Masukkan nama, nomor HP, atau email..."
-                      className="w-full pl-11 pr-4 py-3 rounded-2xl border-0 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-white shadow-sm"
-                      value={pelangganSearch}
-                      onChange={e => setPelangganSearch(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-                )}
+                <h2 className="text-2xl font-bold text-white">No. {editingAntrian.nomorAntrian}</h2>
               </div>
 
-              {/* ── Error ── */}
+              {/* Error */}
               {error && (
                 <div className="mx-4 mt-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2 flex-shrink-0">
                   <svg className="h-4 w-4 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -739,165 +1030,62 @@ export default function AntrianPage() {
                 </div>
               )}
 
-              {/* ── Body ── */}
               <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-
-                {/* ── Mode Tambah: list pelanggan ── */}
-                {!editingAntrian && (
-                  <div className="flex-1 overflow-y-auto">
-                    {/* Count */}
-                    {pelangganList.length > 0 && (
-                      <div className="px-5 pt-4 pb-2">
-                        <span className="text-xs font-bold text-gray-400 tracking-widest uppercase">
-                          {pelangganList.length} Pelanggan Ditemukan
-                        </span>
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+                  {/* Pelanggan card */}
+                  <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50 p-4 flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-2xl bg-indigo-200 text-indigo-700 flex items-center justify-center text-lg font-bold flex-shrink-0">
+                      {editingAntrian.namaPelanggan?.charAt(0)?.toUpperCase() || '?'}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-sm text-indigo-700 uppercase">
+                        {editingAntrian.namaPelanggan || '-'}
                       </div>
-                    )}
-
-                    {pelangganList.length === 0 ? (
-                      <div className="text-center py-12 text-gray-400 text-sm">
-                        {pelangganSearch ? 'Pelanggan tidak ditemukan' : 'Memuat daftar pelanggan...'}
-                      </div>
-                    ) : (
-                      <div className="px-4 pb-4 space-y-2">
-                        {pelangganList.map(p => {
-                          const selected = formData.pelangganId === p.id.toString();
-                          const initial = p.nama_pelanggan?.charAt(0)?.toUpperCase() || '?';
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => setFormData(prev => ({ ...prev, pelangganId: p.id.toString() }))}
-                              className={`w-full text-left rounded-2xl border-2 p-4 transition-all flex items-center gap-4 ${
-                                selected
-                                  ? 'border-indigo-500 bg-indigo-50 shadow-md'
-                                  : 'border-gray-100 bg-white hover:border-indigo-200 hover:bg-gray-50 shadow-sm'
-                              }`}
-                            >
-                              {/* Avatar */}
-                              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-bold flex-shrink-0 ${
-                                selected ? 'bg-indigo-200 text-indigo-700' : 'bg-indigo-100 text-indigo-500'
-                              }`}>
-                                {initial}
-                              </div>
-
-                              {/* Info */}
-                              <div className="flex-1 min-w-0">
-                                <div className={`font-bold text-sm leading-tight uppercase ${
-                                  selected ? 'text-indigo-700' : 'text-gray-900'
-                                }`}>
-                                  {p.nama_pelanggan}
-                                </div>
-                                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
-                                  {p.no_hp && (
-                                    <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                                      <svg className="h-3 w-3 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                                      </svg>
-                                      {p.no_hp}
-                                    </span>
-                                  )}
-                                  {p.email && (
-                                    <span className="inline-flex items-center gap-1 text-xs text-gray-500 truncate max-w-[160px]">
-                                      <svg className="h-3 w-3 text-indigo-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                      </svg>
-                                      {p.email}
-                                    </span>
-                                  )}
-                                </div>
-                                {p.alamat && (
-                                  <div className="mt-1 flex items-center gap-1 text-xs text-gray-400 truncate">
-                                    <svg className="h-3 w-3 text-indigo-300 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    </svg>
-                                    {p.alamat}
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Chevron saat terpilih */}
-                              {selected && (
-                                <div className="flex-shrink-0 w-8 h-8 bg-indigo-100 rounded-xl flex items-center justify-center">
-                                  <svg className="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
-                                  </svg>
-                                </div>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {/* Info generate nomor antrian */}
-                    {pelangganList.length > 0 && (
-                      <div className="px-4 pb-4">
-                        <p className="text-xs text-gray-500 bg-gray-50 rounded-xl px-3 py-2.5 border border-gray-100">
-                          Nomor antrian akan di-generate otomatis secara urut untuk hari ini.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* ── Mode Edit: info pelanggan & status ── */}
-                {editingAntrian && (
-                  <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-                    {/* Card pelanggan terpilih */}
-                    <div className="rounded-2xl border-2 border-indigo-500 bg-indigo-50 p-4 flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-indigo-200 text-indigo-700 flex items-center justify-center text-lg font-bold flex-shrink-0">
-                        {editingAntrian.namaPelanggan?.charAt(0)?.toUpperCase() || '?'}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-sm text-indigo-700 uppercase">{editingAntrian.namaPelanggan || '-'}</div>
-                        {editingAntrian.noHpPelanggan && (
-                          <div className="mt-1 flex items-center gap-1 text-xs text-gray-500">
-                            <svg className="h-3 w-3 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                            </svg>
-                            {editingAntrian.noHpPelanggan}
-                          </div>
-                        )}
-                        <div className="mt-1.5 flex items-center gap-1 text-xs text-gray-400">
-                          <svg className="h-3 w-3 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      {editingAntrian.noHpPelanggan && (
+                        <div className="mt-1 flex items-center gap-1 text-xs text-gray-500">
+                          <svg className="h-3 w-3 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                           </svg>
-                          {formatTanggal(editingAntrian.tanggalAntrian)}
+                          {editingAntrian.noHpPelanggan}
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Status toggle */}
-                    <div>
-                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
-                        Status Antrian
-                      </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {STATUS_OPTIONS.map(opt => {
-                          const selected = formData.statusAntrian === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => setFormData(prev => ({ ...prev, statusAntrian: opt.value }))}
-                              className={`py-2.5 rounded-xl border-2 text-xs font-bold transition-all ${
-                                selected
-                                  ? `${statusBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
-                                  : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
+                      )}
+                      <div className="mt-1.5 flex items-center gap-1 text-xs text-gray-400">
+                        <svg className="h-3 w-3 text-indigo-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        {formatTanggal(editingAntrian.tanggalAntrian)}
                       </div>
                     </div>
                   </div>
-                )}
 
-                {/* ── Footer ── */}
+                  {/* Status toggle */}
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
+                      Status Antrian
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {STATUS_OPTIONS.map(opt => {
+                        const selected = formData.statusAntrian === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setFormData(prev => ({ ...prev, statusAntrian: opt.value }))}
+                            className={`py-2.5 rounded-xl border-2 text-xs font-bold transition-all ${
+                              selected
+                                ? `${statusBadgeClass(opt.value)} border-current ring-2 ring-offset-1 ring-current/30`
+                                : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer */}
                 <div className="px-4 pb-4 pt-3 border-t border-gray-100 flex-shrink-0 flex gap-3">
                   <button
                     type="button"
@@ -909,10 +1097,10 @@ export default function AntrianPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting || (!editingAntrian && !formData.pelangganId)}
+                    disabled={isSubmitting}
                     className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    {isSubmitting ? 'Menyimpan...' : editingAntrian ? 'Perbarui' : 'Buat Antrian'}
+                    {isSubmitting ? 'Menyimpan...' : 'Perbarui'}
                   </button>
                 </div>
               </form>
@@ -956,7 +1144,6 @@ export default function AntrianPage() {
                   </div>
                 ) : queueInfo ? (
                   <div className="space-y-4">
-                    {/* My queue card */}
                     <div className="bg-gradient-to-br from-blue-50 to-indigo-50 border-2 border-indigo-200 rounded-xl p-4 text-center">
                       <p className="text-[11px] uppercase font-semibold text-indigo-500 tracking-widest">Nomor Antrian Anda</p>
                       <p className="text-5xl font-bold text-indigo-700 tabular-nums my-2">{queueInfo.nomorAntrian}</p>
@@ -971,7 +1158,6 @@ export default function AntrianPage() {
                       </div>
                     </div>
 
-                    {/* Currently serving */}
                     <div className="bg-gray-50 border border-gray-200 rounded-xl p-4">
                       <p className="text-[11px] uppercase font-semibold text-gray-500 tracking-widest mb-2">Sedang Dilayani</p>
                       {queueInfo.currentServing ? (
@@ -989,7 +1175,6 @@ export default function AntrianPage() {
                       )}
                     </div>
 
-                    {/* Stats */}
                     <div className="grid grid-cols-2 gap-3">
                       <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
                         <p className="text-[10px] uppercase font-semibold text-amber-700 tracking-widest">Menunggu di depan</p>
@@ -1012,6 +1197,104 @@ export default function AntrianPage() {
 
               <div className="border-t border-gray-200 bg-gray-50 px-6 py-3 flex justify-end">
                 <button onClick={closeQueueInfo} className="btn-secondary text-sm">Tutup</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Carryover Warning ── */}
+        {carryoverOpen && (
+          <div className="modal-overlay" onClick={carryoverProcessing ? undefined : cancelCarryover}>
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden flex flex-col max-h-[90vh]"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="bg-gradient-to-br from-amber-500 to-orange-500 text-white px-6 pt-5 pb-5 flex-shrink-0">
+                <div className="flex items-start gap-3">
+                  <div className="flex-shrink-0 w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center">
+                    <ExclamationCircleIcon className="h-7 w-7 text-white" />
+                  </div>
+                  <div className="flex-1">
+                    <span className="text-[11px] uppercase tracking-widest font-semibold opacity-90">
+                      Antrian Tertunda
+                    </span>
+                    <h2 className="text-xl font-bold mt-0.5">
+                      {carryoverList.length} Antrian dari Hari Sebelumnya Belum Selesai
+                    </h2>
+                    <p className="text-xs text-white/90 mt-1">
+                      Antrian berikut masih berstatus <span className="font-semibold">ON_PROGRESS</span> dan belum diselesaikan.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 py-4 flex-1 overflow-y-auto">
+                <div className="space-y-2">
+                  {carryoverList.map(item => (
+                    <div
+                      key={item.id}
+                      className="border-2 border-amber-200 bg-amber-50/50 rounded-xl p-3 flex items-center gap-3"
+                    >
+                      <div className="text-2xl font-bold text-amber-700 tabular-nums leading-none w-12 text-center">
+                        {item.nomorAntrian}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-gray-900 truncate">
+                          {item.namaPelanggan || '-'}
+                        </div>
+                        {item.noHpPelanggan && (
+                          <div className="text-[11px] text-gray-500 truncate">{item.noHpPelanggan}</div>
+                        )}
+                        <div className="text-[11px] text-amber-700 mt-0.5">
+                          Tanggal: {formatTanggalShort(item.tanggalAntrian)}
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(item.statusAntrian)}`}>
+                        {statusLabel(item.statusAntrian)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
+                  <p className="font-semibold mb-1">Apa yang akan terjadi?</p>
+                  <ul className="list-disc list-inside space-y-0.5 text-blue-700">
+                    <li>Antrian di atas akan ditutup (status <b>DONE</b>) pada tanggal asalnya.</li>
+                    <li>Antrian baru akan dibuat hari ini dengan status <b>ON_PROGRESS</b> dan nomor antrian baru.</li>
+                  </ul>
+                </div>
+
+                {error && (
+                  <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                    {error}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 pb-5 pt-3 border-t border-gray-100 flex-shrink-0 flex gap-3">
+                <button
+                  type="button"
+                  onClick={cancelCarryover}
+                  disabled={carryoverProcessing}
+                  className="flex-1 py-3 rounded-2xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={processCarryover}
+                  disabled={carryoverProcessing}
+                  className="flex-1 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {carryoverProcessing ? (
+                    <>
+                      <div className="loading-spinner h-4 w-4 border-white"></div>
+                      Memproses...
+                    </>
+                  ) : (
+                    'Lanjutkan ke Hari Ini'
+                  )}
+                </button>
               </div>
             </div>
           </div>
