@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { layananApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -69,15 +70,11 @@ export default function LayananPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
   const loadLayanan = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await layananApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -97,7 +94,7 @@ export default function LayananPage() {
       });
     } catch (err: any) {
       console.error('Error loading layanan:', err);
-      setError(err.message || 'Gagal memuat data layanan');
+      showError(err.message || 'Gagal memuat data layanan');
     } finally {
       setIsLoading(false);
     }
@@ -116,20 +113,12 @@ export default function LayananPage() {
     return () => clearTimeout(timer);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ namaLayanan: '', hargaLayanan: '', statusLayanan: '1' });
     setEditingLayanan(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -145,24 +134,21 @@ export default function LayananPage() {
       statusLayanan: item.statusLayanan,
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.namaLayanan.trim()) {
-      setError('Nama layanan wajib diisi');
+      showError('Nama layanan wajib diisi');
       return;
     }
     const harga = parseFloat(formData.hargaLayanan);
     if (isNaN(harga) || harga < 0) {
-      setError('Harga tidak valid');
+      showError('Harga tidak valid');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingLayanan) {
@@ -172,19 +158,19 @@ export default function LayananPage() {
           hargaLayanan: harga,
           statusLayanan: formData.statusLayanan,
         });
-        setSuccess('Layanan berhasil diperbarui');
+        showSuccess('Layanan berhasil diperbarui');
       } else {
         await layananApi.create({
           namaLayanan: formData.namaLayanan.trim(),
           hargaLayanan: harga,
           statusLayanan: formData.statusLayanan,
         });
-        setSuccess('Layanan berhasil ditambahkan');
+        showSuccess('Layanan berhasil ditambahkan');
       }
       resetForm();
       await loadLayanan(editingLayanan ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -195,10 +181,9 @@ export default function LayananPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await layananApi.delete(deleteConfirmId);
-      setSuccess('Layanan berhasil dihapus');
+      showSuccess('Layanan berhasil dihapus');
       setDeleteConfirmId(null);
       // Jika halaman terakhir hanya satu item, mundur 1 hal
       const newPage =
@@ -207,7 +192,7 @@ export default function LayananPage() {
           : pagination.currentPage;
       await loadLayanan(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus layanan');
+      showError(err.message || 'Gagal menghapus layanan');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -235,10 +220,6 @@ export default function LayananPage() {
               Tambah Layanan
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -389,26 +370,6 @@ export default function LayananPage() {
                   </button>
                 </div>
 
-                {/* Error Alert dalam Header */}
-                {error && (
-                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                        </svg>
-                      </div>
-                      <div className="ml-3 flex-1">
-                        <p className="text-sm text-red-700">{error}</p>
-                      </div>
-                      <button onClick={() => setError('')} className="ml-3 text-red-400 hover:text-red-600">
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="px-1">

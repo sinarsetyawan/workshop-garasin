@@ -6,6 +6,7 @@ import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { pelangganApi, barangApi, masterDataApi, transaksiBarangApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   TrashIcon,
@@ -63,8 +64,6 @@ export default function TransaksiBarangPage() {
   const [pelangganLoading, setPelangganLoading] = useState(false);
   
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   
   // Tarif configuration
   const [tarifLayanan, setTarifLayanan] = useState(0);
@@ -131,7 +130,7 @@ export default function TransaksiBarangPage() {
       }
     } catch (error) {
       console.error('Error loading data:', error);
-      setError('Gagal memuat data');
+      showError('Gagal memuat data');
     } finally {
       setIsLoading(false);
     }
@@ -175,7 +174,7 @@ export default function TransaksiBarangPage() {
 
   const handleAddBarang = (barang: Barang, jumlah: number) => {
     if (jumlah > barang.stok) {
-      setError(`Stok ${barang.nama_barang} tidak mencukupi`);
+      showError(`Stok ${barang.nama_barang} tidak mencukupi`);
       return;
     }
     
@@ -183,7 +182,7 @@ export default function TransaksiBarangPage() {
     if (exists) {
       const newJumlah = exists.jumlah + jumlah;
       if (newJumlah > barang.stok) {
-        setError(`Stok ${barang.nama_barang} tidak mencukupi`);
+        showError(`Stok ${barang.nama_barang} tidak mencukupi`);
         return;
       }
       setSelectedBarang(prev => prev.map(b => 
@@ -214,7 +213,7 @@ export default function TransaksiBarangPage() {
   const handleUpdateBarangJumlah = (id: number, jumlah: number) => {
     const barang = barangList.find(b => b.id === id);
     if (!barang || jumlah > barang.stok) {
-      setError(`Stok tidak mencukupi`);
+      showError(`Stok tidak mencukupi`);
       return;
     }
     
@@ -234,18 +233,17 @@ export default function TransaksiBarangPage() {
 
   const handleSubmitTransaksi = async () => {
     if (!selectedPelanggan) {
-      setError('Pilih pelanggan terlebih dahulu');
+      showError('Pilih pelanggan terlebih dahulu');
       return;
     }
     
     if (selectedBarang.length === 0) {
-      setError('Pilih minimal satu barang');
+      showError('Pilih minimal satu barang');
       return;
     }
     
     setIsLoading(true);
-    setError('');
-    
+
     try {
       const transaksiData = {
         id_pelanggan: selectedPelanggan.id,
@@ -267,7 +265,7 @@ export default function TransaksiBarangPage() {
         throw new Error(response.message || 'Gagal menyimpan transaksi');
       }
       
-      setSuccess('Transaksi barang berhasil dibuat');
+      showSuccess('Transaksi barang berhasil dibuat');
       
       // Reset form
       setSelectedPelanggan(null);
@@ -284,7 +282,7 @@ export default function TransaksiBarangPage() {
       }, 2000);
       
     } catch (error: any) {
-      setError(error.message || 'Gagal menyimpan transaksi');
+      showError(error.message || 'Gagal menyimpan transaksi');
     } finally {
       setIsLoading(false);
     }
@@ -312,18 +310,6 @@ export default function TransaksiBarangPage() {
               </Link>
             </div>
           </div>
-
-          {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Left Column - Selection */}

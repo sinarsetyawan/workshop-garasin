@@ -6,6 +6,7 @@ import Layout from '@/components/Layout';
 import { stokLogApi } from '@/lib/api';
 import { MagnifyingGlassIcon } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import { showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -107,14 +108,11 @@ export default function StokLogPage() {
     hasPrevious: false,
   });
 
-  const [error, setError] = useState('');
-
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
   const loadStokLog = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await stokLogApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -137,7 +135,7 @@ export default function StokLogPage() {
       });
     } catch (err: any) {
       console.error('Error loading stok log:', err);
-      setError(err.message || 'Gagal memuat data stok log');
+      showError(err.message || 'Gagal memuat data stok log');
     } finally {
       setIsLoading(false);
     }
@@ -166,9 +164,6 @@ export default function StokLogPage() {
             <h1 className="text-2xl font-bold text-gray-900">Stok Log Barang</h1>
             <p className="text-gray-600">Riwayat perubahan stok barang masuk dan keluar.</p>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
 
           {/* Filter */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">

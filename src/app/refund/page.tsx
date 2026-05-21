@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { refundApi, transaksiApi } from '@/lib/api';
@@ -11,7 +12,6 @@ import {
     EyeIcon,
     PencilIcon,
     CheckCircleIcon,
-    ExclamationCircleIcon,
     XMarkIcon,
     MagnifyingGlassIcon,
     PrinterIcon
@@ -44,9 +44,6 @@ export default function RefundPage() {
     const [view, setView] = useState<'list' | 'form'>('list');
     const [refundList, setRefundList] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
-
     const [page, setPage] = useState(1);
     const [inputSearch, setInputSearch] = useState('');
     const [search, setSearch] = useState('');
@@ -133,10 +130,10 @@ export default function RefundPage() {
                 total_harga: 0, status_transaksi: 'testing',
             };
             await printToSerialPort(port, td, baud);
-            setSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
+            showSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
         } catch {
             if (baud === 9600) return testPrintPort(port, index, 115200);
-            setError('Gagal cetak tes port');
+            showError('Gagal cetak tes port');
         } finally { setIsTestingPort(null); }
     };
 
@@ -155,10 +152,10 @@ export default function RefundPage() {
                 : undefined;
             if (bleDevice) { await connectAndPrint(td, bleDevice); }
             else { await connectAndPrint(td); }
-            setSuccess('✅ Test BLE BERHASIL!');
+            showSuccess('✅ Test BLE BERHASIL!');
         } catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(`Test BLE gagal: ${err.message}`);
+                showError(`Test BLE gagal: ${err.message}`);
         } finally { setIsTestingBluetooth(false); }
     };
 
@@ -180,10 +177,10 @@ export default function RefundPage() {
             });
             const name = device.name || 'Bluetooth Printer';
             saveDefaultPrinter({ type: 'bluetooth', name });
-            setSuccess(`Printer "${name}" disimpan`);
+            showSuccess(`Printer "${name}" disimpan`);
         } catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(err.message || 'Gagal memilih printer Bluetooth');
+                showError(err.message || 'Gagal memilih printer Bluetooth');
         } finally { setIsSavingPrinter(false); }
     };
 
@@ -193,15 +190,15 @@ export default function RefundPage() {
         try { port = await requestSerialPort(); }
         catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(err.message || 'Gagal memilih port');
+                showError(err.message || 'Gagal memilih port');
             setIsSavingPrinter(false); return;
         }
         try {
             const info = port.getInfo();
             const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
             saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
-            setSuccess('Port USB disimpan');
-        } catch (err: any) { setError(err.message || 'Gagal'); }
+            showSuccess('Port USB disimpan');
+        } catch (err: any) { showError(err.message || 'Gagal'); }
         finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
     };
 
@@ -214,30 +211,30 @@ export default function RefundPage() {
                 const authorized = await getAuthorizedBluetoothDevices();
                 const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
                 if (bleDevice) {
-                    try { await connectAndPrint(printData, bleDevice); setSuccess('✅ Struk dicetak via Bluetooth'); return; }
+                    try { await connectAndPrint(printData, bleDevice); showSuccess('✅ Struk dicetak via Bluetooth'); return; }
                     catch (e) {
                         const ports = await getAuthorizedSerialPorts();
                         if (ports.length > 0) {
                             await printToSerialPort(ports[0], printData, (defaultPrinter as any).baud || 115200);
-                            setSuccess('✅ Struk dicetak'); return;
+                            showSuccess('✅ Struk dicetak'); return;
                         }
                         throw e;
                     }
                 }
                 await connectAndPrint(printData);
-                setSuccess('✅ Struk dicetak via Bluetooth');
+                showSuccess('✅ Struk dicetak via Bluetooth');
             } else if (defaultPrinter.type === 'usb') {
                 const ports = await getAuthorizedSerialPorts();
-                if (!ports.length) { setError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
+                if (!ports.length) { showError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
                 const cfg = defaultPrinter as any;
                 const port = ports.find(p => { const i = p.getInfo(); return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid; }) || ports[0];
                 await printToSerialPort(port, printData, cfg.baud || 115200);
-                setSuccess('✅ Struk dicetak via USB');
+                showSuccess('✅ Struk dicetak via USB');
             } else {
                 printReceiptHTML(printData);
             }
         } catch (err: any) {
-            setError(err.message || 'Gagal mencetak');
+            showError(err.message || 'Gagal mencetak');
         } finally { setIsPrinting(false); }
     };
 
@@ -255,7 +252,7 @@ export default function RefundPage() {
             setTotalItems(resData?.totalItems || 0);
             setPage(p);
         } catch (err: any) {
-            setError(err.message || 'Gagal mengambil data refund');
+            showError(err.message || 'Gagal mengambil data refund');
         } finally {
             setIsLoading(false);
         }
@@ -267,11 +264,6 @@ export default function RefundPage() {
         const t = setTimeout(() => setSearch(inputSearch), 500);
         return () => clearTimeout(t);
     }, [inputSearch]);
-
-    useEffect(() => {
-        if (success) setTimeout(() => setSuccess(''), 3000);
-        if (error) setTimeout(() => setError(''), 5000);
-    }, [success, error]);
 
     const loadReferensi = async (query = '') => {
         setIsLoadingReferensi(true);
@@ -288,7 +280,7 @@ export default function RefundPage() {
             });
             setListReferensi(res?.data?.data || res?.data || []);
         } catch {
-            setError('Gagal memuat referensi transaksi');
+            showError('Gagal memuat referensi transaksi');
         } finally {
             setIsLoadingReferensi(false);
         }
@@ -349,8 +341,8 @@ export default function RefundPage() {
     const baseAmount = Math.max(0, subtotalDetails - totalRefundPotongan);
 
     const handleDraftSubmit = async () => {
-        if (!selectedRef) { setError('Pilih referensi transaksi terlebih dahulu'); return; }
-        if (details.every(d => d.jumlah <= 0)) { setError('Harus ada item yang direfund dengan jumlah > 0'); return; }
+        if (!selectedRef) { showError('Pilih referensi transaksi terlebih dahulu'); return; }
+        if (details.every(d => d.jumlah <= 0)) { showError('Harus ada item yang direfund dengan jumlah > 0'); return; }
         setIsSubmitting(true);
         try {
             const activeDetails = details.filter(d => d.jumlah > 0);
@@ -370,7 +362,7 @@ export default function RefundPage() {
             setReviewRefund(res.data);
             setReviewStatus('draft');
         } catch (err: any) {
-            setError(err.message || 'Gagal menyimpan refund');
+            showError(err.message || 'Gagal menyimpan refund');
         } finally {
             setIsSubmitting(false);
         }
@@ -397,7 +389,7 @@ export default function RefundPage() {
             setReviewRefund(res.data);
             setReviewStatus(editingRefund.status || 'draft');
         } catch (err: any) {
-            setError(err.message || 'Gagal memperbarui refund');
+            showError(err.message || 'Gagal memperbarui refund');
         } finally {
             setIsSubmitting(false);
         }
@@ -422,13 +414,13 @@ export default function RefundPage() {
                 }))
             };
             await refundApi.update(payload);
-            setSuccess('Status refund berhasil diperbarui menjadi ' + reviewStatus);
+            showSuccess('Status refund berhasil diperbarui menjadi ' + reviewStatus);
             setReviewRefund(null);
             resetForm();
             setView('list');
             loadRefunds(1);
         } catch (err: any) {
-            setError(err.message || 'Gagal mengupdate refund');
+            showError(err.message || 'Gagal mengupdate refund');
         } finally {
             setIsSubmitting(false);
         }
@@ -438,10 +430,10 @@ export default function RefundPage() {
         if (!deleteConfirmId) return;
         try {
             await refundApi.delete(deleteConfirmId);
-            setSuccess('Refund berhasil dibatalkan');
+            showSuccess('Refund berhasil dibatalkan');
             loadRefunds(page);
         } catch (err: any) {
-            setError('Gagal menghapus refund: ' + err.message);
+            showError('Gagal menghapus refund: ' + err.message);
         } finally {
             setDeleteConfirmId(null);
         }
@@ -496,27 +488,6 @@ export default function RefundPage() {
         setReviewStatus('draft');
         setEditingRefund(null);
     };
-
-    const Toast = () => (
-        (error || success) ? (
-            <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3">
-                {error && (
-                    <div className="alert alert-error px-6 py-4 shadow-xl border-red-200 bg-white max-w-sm">
-                        <ExclamationCircleIcon className="h-6 w-6 shrink-0 text-red-500" />
-                        <span className="text-sm font-bold text-red-900">{error}</span>
-                        <button onClick={() => setError('')} className="ml-4"><XMarkIcon className="h-5 w-5 text-red-500" /></button>
-                    </div>
-                )}
-                {success && (
-                    <div className="alert alert-success px-6 py-4 shadow-xl border-green-200 bg-white max-w-sm">
-                        <CheckCircleIcon className="h-6 w-6 shrink-0 text-green-500" />
-                        <span className="text-sm font-bold text-green-900">{success}</span>
-                        <button onClick={() => setSuccess('')} className="ml-4"><XMarkIcon className="h-5 w-5 text-green-500" /></button>
-                    </div>
-                )}
-            </div>
-        ) : null
-    );
 
     // ─── LIST VIEW ─────────────────────────────────────────────────────────────
 
@@ -873,7 +844,7 @@ export default function RefundPage() {
                                                                 <button onClick={() => {
                                                                     const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
                                                                     saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: 9600 } as any);
-                                                                    setSuccess(`Port ${idx + 1} dipilih`);
+                                                                    showSuccess(`Port ${idx + 1} dipilih`);
                                                                 }} className="px-2 py-1 rounded text-[9px] font-bold bg-blue-600 text-white hover:bg-blue-700">Pilih</button>
                                                             </div>
                                                         </div>
@@ -889,7 +860,6 @@ export default function RefundPage() {
                             </div>
                         )}
                     </div>
-                    <Toast />
                 </Layout>
             </ProtectedRoute>
         );
@@ -1384,7 +1354,6 @@ export default function RefundPage() {
                         </div>
                     )}
 
-                    <Toast />
                 </div>
             </Layout>
         </ProtectedRoute>

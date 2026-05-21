@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { laporanApi } from '@/lib/api';
+import { showError } from '@/lib/toast';
 import {
   MagnifyingGlassIcon,
   PrinterIcon,
@@ -48,8 +49,6 @@ export default function LaporanPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedTransaksi, setSelectedTransaksi] = useState<Transaksi | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     loadTransaksi();
@@ -160,7 +159,7 @@ export default function LaporanPage() {
       setTransaksi(mockData);
     } catch (error) {
       console.error('Error loading transaksi:', error);
-      setError('Gagal memuat data transaksi');
+      showError('Gagal memuat data transaksi');
     } finally {
       setIsLoading(false);
     }
@@ -248,18 +247,6 @@ export default function LaporanPage() {
               Export Laporan
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
 
           {/* Summary Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

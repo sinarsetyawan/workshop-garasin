@@ -11,6 +11,7 @@ import {
   MagnifyingGlassIcon,
   XMarkIcon,
 } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -83,9 +84,6 @@ export default function MasterParameterPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Keys (untuk autocomplete & filter) ────────────────────────────────
 
   const loadKeys = useCallback(async () => {
@@ -107,7 +105,6 @@ export default function MasterParameterPage() {
   const loadData = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await masterDataApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -127,7 +124,7 @@ export default function MasterParameterPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data master');
+      showError(err.message || 'Gagal memuat data master');
     } finally {
       setIsLoading(false);
     }
@@ -144,20 +141,12 @@ export default function MasterParameterPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ key: '', value: '', description: '', isActive: '1' });
     setEditingItem(null);
     setShowModal(false);
-    setError('');
   };
 
   const openCreate = () => {
@@ -169,7 +158,6 @@ export default function MasterParameterPage() {
       isActive: '1',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleEdit = (item: MasterData) => {
@@ -181,23 +169,20 @@ export default function MasterParameterPage() {
       isActive: String(item.is_active ?? 1),
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.key.trim()) {
-      setError('Key wajib diisi');
+      showError('Key wajib diisi');
       return;
     }
     if (!formData.value.trim()) {
-      setError('Value wajib diisi');
+      showError('Value wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingItem) {
@@ -208,7 +193,7 @@ export default function MasterParameterPage() {
           description: formData.description.trim() || undefined,
           isActive: Number(formData.isActive),
         });
-        setSuccess('Master data berhasil diperbarui');
+        showSuccess('Master data berhasil diperbarui');
       } else {
         await masterDataApi.create({
           key: formData.key.trim(),
@@ -216,7 +201,7 @@ export default function MasterParameterPage() {
           description: formData.description.trim() || undefined,
           isActive: Number(formData.isActive),
         });
-        setSuccess('Master data berhasil ditambahkan');
+        showSuccess('Master data berhasil ditambahkan');
       }
       resetForm();
       await Promise.all([
@@ -224,7 +209,7 @@ export default function MasterParameterPage() {
         loadKeys(),
       ]);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -235,10 +220,9 @@ export default function MasterParameterPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await masterDataApi.delete(deleteConfirmId);
-      setSuccess('Master data berhasil dihapus');
+      showSuccess('Master data berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -246,7 +230,7 @@ export default function MasterParameterPage() {
           : pagination.currentPage;
       await Promise.all([loadData(newPage), loadKeys()]);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus master data');
+      showError(err.message || 'Gagal menghapus master data');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -271,10 +255,6 @@ export default function MasterParameterPage() {
               Tambah Parameter
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter Bar */}
           <div className="card">
@@ -510,15 +490,6 @@ export default function MasterParameterPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="param-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

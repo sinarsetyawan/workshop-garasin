@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { supplierApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -69,15 +70,11 @@ export default function SupplierPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
   const loadSupplier = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await supplierApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -99,7 +96,7 @@ export default function SupplierPage() {
       });
     } catch (err: any) {
       console.error('Error loading supplier:', err);
-      setError(err.message || 'Gagal memuat data supplier');
+      showError(err.message || 'Gagal memuat data supplier');
     } finally {
       setIsLoading(false);
     }
@@ -116,20 +113,12 @@ export default function SupplierPage() {
     return () => clearTimeout(timer);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ namaSupplier: '', noHp: '', email: '', alamat: '', namaKontak: '', status: '1' });
     setEditingSupplier(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -148,23 +137,20 @@ export default function SupplierPage() {
       status: item.status || '1',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.namaSupplier.trim()) {
-      setError('Nama supplier wajib diisi');
+      showError('Nama supplier wajib diisi');
       return;
     }
     if (!formData.alamat.trim()) {
-      setError('Alamat wajib diisi');
+      showError('Alamat wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingSupplier) {
@@ -177,7 +163,7 @@ export default function SupplierPage() {
           namaKontak: formData.namaKontak.trim() || undefined,
           status: formData.status,
         });
-        setSuccess('Supplier berhasil diperbarui');
+        showSuccess('Supplier berhasil diperbarui');
       } else {
         await supplierApi.create({
           namaSupplier: formData.namaSupplier.trim(),
@@ -186,12 +172,12 @@ export default function SupplierPage() {
           alamat: formData.alamat.trim(),
           namaKontak: formData.namaKontak.trim() || undefined,
         });
-        setSuccess('Supplier berhasil ditambahkan');
+        showSuccess('Supplier berhasil ditambahkan');
       }
       resetForm();
       await loadSupplier(editingSupplier ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -202,10 +188,9 @@ export default function SupplierPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await supplierApi.delete(deleteConfirmId);
-      setSuccess('Supplier berhasil dihapus');
+      showSuccess('Supplier berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         supplierList.length === 1 && pagination.currentPage > 1
@@ -213,7 +198,7 @@ export default function SupplierPage() {
           : pagination.currentPage;
       await loadSupplier(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus supplier');
+      showError(err.message || 'Gagal menghapus supplier');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -241,10 +226,6 @@ export default function SupplierPage() {
               Tambah Supplier
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -482,25 +463,6 @@ export default function SupplierPage() {
                   </button>
                 </div>
 
-                {error && (
-                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                        </svg>
-                      </div>
-                      <div className="ml-3 flex-1">
-                        <p className="text-sm text-red-700">{error}</p>
-                      </div>
-                      <button onClick={() => setError('')} className="ml-3 text-red-400 hover:text-red-600">
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="px-1">

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { barangApi, masterDataApi, kategoriBarangApi, supplierApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -101,15 +102,11 @@ export default function BarangPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
   const loadBarang = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await barangApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -129,7 +126,7 @@ export default function BarangPage() {
       });
     } catch (err: any) {
       console.error('Error loading barang:', err);
-      setError(err.message || 'Gagal memuat data barang');
+      showError(err.message || 'Gagal memuat data barang');
     } finally {
       setIsLoading(false);
     }
@@ -173,13 +170,6 @@ export default function BarangPage() {
     }, 500);
     return () => clearTimeout(timer);
   }, [inputSearch]);
-
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
 
   // ─── Helper ─────────────────────────────────────────────────────────────────
 
@@ -233,7 +223,6 @@ export default function BarangPage() {
     });
     setEditingBarang(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -257,24 +246,21 @@ export default function BarangPage() {
       status: item.status === '0' ? 'nonaktif' : 'aktif',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.namaBarang.trim()) {
-      setError('Nama barang wajib diisi');
+      showError('Nama barang wajib diisi');
       return;
     }
 
     if (!formData.satuanId) {
-      setError('Satuan wajib dipilih');
+      showError('Satuan wajib dipilih');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       const payload: any = {
@@ -294,15 +280,15 @@ export default function BarangPage() {
 
       if (editingBarang) {
         await barangApi.update({ id: editingBarang.id, ...payload });
-        setSuccess('Barang berhasil diperbarui');
+        showSuccess('Barang berhasil diperbarui');
       } else {
         await barangApi.create(payload);
-        setSuccess('Barang berhasil ditambahkan');
+        showSuccess('Barang berhasil ditambahkan');
       }
       resetForm();
       await loadBarang(editingBarang ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -313,17 +299,16 @@ export default function BarangPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await barangApi.delete(deleteConfirmId);
-      setSuccess('Barang berhasil dihapus');
+      showSuccess('Barang berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage = barangList.length === 1 && pagination.currentPage > 1
         ? pagination.currentPage - 1
         : pagination.currentPage;
       await loadBarang(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus barang');
+      showError(err.message || 'Gagal menghapus barang');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -354,10 +339,6 @@ export default function BarangPage() {
               Tambah Barang
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -619,20 +600,6 @@ export default function BarangPage() {
                   </button>
                 </div>
 
-                {error && (
-                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                        </svg>
-                      </div>
-                      <div className="ml-3 flex-1">
-                        <p className="text-sm text-red-700">{error}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="px-1">

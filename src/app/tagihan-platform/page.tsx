@@ -10,6 +10,7 @@ import {
   TrashIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -149,8 +150,6 @@ export default function TagihanPlatformPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const tahunSekarang = new Date().getFullYear();
   const tahunOptions = Array.from({ length: 6 }, (_, i) => tahunSekarang - i);
@@ -160,7 +159,6 @@ export default function TagihanPlatformPage() {
   const loadTagihan = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await tagihanPlatformApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -183,7 +181,7 @@ export default function TagihanPlatformPage() {
       });
     } catch (err: any) {
       console.error('Error loading tagihan platform:', err);
-      setError(err.message || 'Gagal memuat data tagihan platform');
+      showError(err.message || 'Gagal memuat data tagihan platform');
     } finally {
       setIsLoading(false);
     }
@@ -194,18 +192,11 @@ export default function TagihanPlatformPage() {
     loadTagihan(1);
   }, [loadTagihan]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Edit ───────────────────────────────────────────────────────────────────
 
   const openEdit = (item: TagihanPlatform) => {
     if (item.status?.toLowerCase() === 'paid') {
-      setError('Tagihan yang sudah lunas tidak dapat diubah');
+      showError('Tagihan yang sudah lunas tidak dapat diubah');
       return;
     }
     setEditingItem(item);
@@ -214,26 +205,22 @@ export default function TagihanPlatformPage() {
       ipaymuReference: item.ipaymuReference || '',
       paymentUrl: item.paymentUrl || '',
     });
-    setError('');
   };
 
   const closeEdit = () => {
     setEditingItem(null);
     setFormData({ status: 'pending', ipaymuReference: '', paymentUrl: '' });
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingItem) return;
     if (!formData.status.trim()) {
-      setError('Status wajib diisi');
+      showError('Status wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       await tagihanPlatformApi.update(editingItem.id, {
@@ -241,11 +228,11 @@ export default function TagihanPlatformPage() {
         ipaymuReference: formData.ipaymuReference.trim() || undefined,
         paymentUrl: formData.paymentUrl.trim() || undefined,
       });
-      setSuccess('Tagihan berhasil diperbarui');
+      showSuccess('Tagihan berhasil diperbarui');
       closeEdit();
       await loadTagihan(pagination.currentPage);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -256,10 +243,9 @@ export default function TagihanPlatformPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await tagihanPlatformApi.delete(deleteConfirmId);
-      setSuccess('Tagihan berhasil dihapus');
+      showSuccess('Tagihan berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -267,7 +253,7 @@ export default function TagihanPlatformPage() {
           : pagination.currentPage;
       await loadTagihan(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus tagihan');
+      showError(err.message || 'Gagal menghapus tagihan');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -306,10 +292,6 @@ export default function TagihanPlatformPage() {
               <p className="text-gray-600">Kelola tagihan fee platform per periode bulan/tahun.</p>
             </div>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -711,17 +693,6 @@ export default function TagihanPlatformPage() {
                   </svg>
                 </button>
               </div>
-
-              {error && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md flex items-start gap-2">
-                  <p className="text-sm text-red-700 flex-1">{error}</p>
-                  <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              )}
 
               <div className="bg-gray-50 rounded-lg px-3 py-2 border border-gray-200 mb-4">
                 <div className="text-xs text-gray-500">Invoice</div>

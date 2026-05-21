@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { operasionalKhususApi, operasionalApi } from '@/lib/api';
 import { PlusIcon, PencilIcon, TrashIcon, XMarkIcon } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -51,8 +52,6 @@ export default function OperasionalKhususPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -65,19 +64,13 @@ export default function OperasionalKhususPage() {
       setList(((khususRes as any)?.data ?? []) as OperasionalKhusus[]);
       setOperasionalList(((opRes as any)?.data ?? []) as Operasional[]);
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data');
+      showError(err.message || 'Gagal memuat data');
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
-
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
 
   // Build lookup maps
   const khususByDate: Record<string, OperasionalKhusus> = {};
@@ -102,39 +95,35 @@ export default function OperasionalKhususPage() {
     setEditingItem(null);
     setFormData({ tanggal: dateStr || '', keterangan: '' });
     setShowModal(true);
-    setError('');
   };
 
   const openEdit = (item: OperasionalKhusus) => {
     setEditingItem(item);
     setFormData({ tanggal: item.tanggal, keterangan: item.keterangan || '' });
     setShowModal(true);
-    setError('');
   };
 
   const resetForm = () => {
     setShowModal(false);
     setEditingItem(null);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.tanggal) { setError('Tanggal wajib diisi'); return; }
+    if (!formData.tanggal) { showError('Tanggal wajib diisi'); return; }
     setIsSubmitting(true);
-    setError('');
     try {
       if (editingItem) {
         await operasionalKhususApi.update({ id: editingItem.id, tanggal: formData.tanggal, keterangan: formData.keterangan || undefined });
-        setSuccess('Libur khusus berhasil diperbarui');
+        showSuccess('Libur khusus berhasil diperbarui');
       } else {
         await operasionalKhususApi.create({ tanggal: formData.tanggal, keterangan: formData.keterangan || undefined });
-        setSuccess('Libur khusus berhasil ditambahkan');
+        showSuccess('Libur khusus berhasil ditambahkan');
       }
       resetForm();
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -145,11 +134,11 @@ export default function OperasionalKhususPage() {
     setIsDeleting(true);
     try {
       await operasionalKhususApi.delete(deleteConfirmId);
-      setSuccess('Libur khusus berhasil dihapus');
+      showSuccess('Libur khusus berhasil dihapus');
       setDeleteConfirmId(null);
       await loadData();
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus');
+      showError(err.message || 'Gagal menghapus');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -233,10 +222,6 @@ export default function OperasionalKhususPage() {
               Tambah Libur
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {isLoading ? (
             <div className="card text-center py-12">
@@ -396,11 +381,6 @@ export default function OperasionalKhususPage() {
               </div>
 
               <div className="px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                    {error}
-                  </div>
-                )}
                 <form id="khusus-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

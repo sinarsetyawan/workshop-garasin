@@ -61,55 +61,52 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const isAuthenticated = !!user;
 
+  // Inisialisasi satu kali saat mount: cek cookie backend.
   useEffect(() => {
     let cancelled = false;
 
     const initAuth = async () => {
       try {
-        // Kalau ada session Google dari NextAuth tapi belum exchange ke backend → exchange dulu.
-        // Backend akan set HttpOnly cookie.
-        if (session?.user && status === 'authenticated') {
-          const idToken = (session as any).idToken;
-          if (idToken) {
-            try {
-              const response = await authApi.googleAuth(idToken);
-              if (!cancelled && response.status && response.data) {
-                setUser(response.data as User);
-                setIsLoading(false);
-                return;
-              }
-            } catch (err) {
-              console.error('Google backend auth error:', err);
-              await signOut({ redirect: false });
-            }
-          }
+        const response = await authApi.profile();
+        if (!cancelled && response.status && response.data) {
+          setUser(response.data as User);
         }
-
-        // Coba ambil profile — kalau cookie valid, akan dapat 200.
-        // Kalau 401, apiClient otomatis attempt refresh; kalau refresh juga gagal,
-        // user akan null (tetap di state initial).
-        try {
-          const response = await authApi.profile();
-          if (!cancelled && response.status && response.data) {
-            setUser(response.data as User);
-          }
-        } catch {
-          // Tidak authenticated — biarkan user = null.
-        }
-      } catch (error) {
-        console.error('Auth initialization error:', error);
+      } catch {
+        // Tidak authenticated — biarkan user = null.
       } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     initAuth();
-    return () => {
-      cancelled = true;
-    };
-  }, [session, status]);
+    return () => { cancelled = true; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Hanya menangani Google OAuth exchange — hanya jalan saat status berubah jadi 'authenticated'
+  // dan user belum terisi (belum exchange ke backend).
+  useEffect(() => {
+    if (status !== 'authenticated' || !session?.user || user) return;
+
+    let cancelled = false;
+    const idToken = (session as any).idToken;
+    if (!idToken) return;
+
+    (async () => {
+      try {
+        const response = await authApi.googleAuth(idToken);
+        if (!cancelled && response.status && response.data) {
+          setUser(response.data as User);
+        }
+      } catch (err) {
+        console.error('Google backend auth error:', err);
+        await signOut({ redirect: false });
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const login = async (email: string, password: string) => {
     try {

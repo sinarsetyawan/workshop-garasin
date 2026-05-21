@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from '@/contexts/AuthContext';
-import { Toaster } from 'sonner';
+import { AppToaster } from '@/components/Toast';
 import SessionProvider from '@/components/SessionProvider';
 
 export const metadata: Metadata = {
@@ -22,7 +22,7 @@ export default function RootLayout({
             {children}
           </AuthProvider>
         </SessionProvider>
-        <Toaster position="top-right" richColors />
+        <AppToaster />
       </body>
     </html>
   );

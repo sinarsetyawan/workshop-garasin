@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { pembelianApi, supplierApi, barangApi } from '@/lib/api';
@@ -12,7 +13,6 @@ import {
     PencilIcon,
     EyeIcon,
     CheckCircleIcon,
-    ExclamationCircleIcon,
     XMarkIcon,
     PrinterIcon,
 } from '@/components/Icons';
@@ -164,9 +164,6 @@ export default function beliPage() {
     const [supplierLoading, setSupplierLoading] = useState(false);
     const [barangLoading, setBarangLoading] = useState(false);
 
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
-
     // Printer state
     type PrinterConfig =
         | { type: 'bluetooth'; name: string }
@@ -187,7 +184,6 @@ export default function beliPage() {
     const loadPembelian = useCallback(async (page = 1) => {
         try {
             setIsLoading(true);
-            setError('');
             const res = await pembelianApi.getAll({
                 page,
                 perPage: 10,
@@ -207,7 +203,7 @@ export default function beliPage() {
                 hasPrevious: resData?.hasPrevious ?? false,
             });
         } catch (err: any) {
-            setError(err.message || 'Gagal memuat data pembelian');
+            showError(err.message || 'Gagal memuat data pembelian');
         } finally {
             setIsLoading(false);
         }
@@ -219,18 +215,6 @@ export default function beliPage() {
         const t = setTimeout(() => setSearchTerm(inputSearch), 500);
         return () => clearTimeout(t);
     }, [inputSearch]);
-
-    useEffect(() => {
-        if (!success) return;
-        const t = setTimeout(() => setSuccess(''), 3000);
-        return () => clearTimeout(t);
-    }, [success]);
-
-    useEffect(() => {
-        if (!error) return;
-        const t = setTimeout(() => setError(''), 5000);
-        return () => clearTimeout(t);
-    }, [error]);
 
     // ─── Load Master Data ──────────────────────────────────────────────────────
 
@@ -287,7 +271,6 @@ export default function beliPage() {
         setStatusPembelian('draft');
         setKeterangan('');
         setEditingPembelian(null);
-        setError('');
     };
 
     const openCreate = async () => {
@@ -322,13 +305,13 @@ export default function beliPage() {
 
     const handleSubmit = async () => {
         if (!editingPembelian && !selectedSupplier) {
-            setError('Pilih supplier terlebih dahulu'); return;
+            showError('Pilih supplier terlebih dahulu'); return;
         }
         if (formBarang.length === 0) {
-            setError('Tambahkan minimal satu barang'); return;
+            showError('Tambahkan minimal satu barang'); return;
         }
 
-        setIsSubmitting(true); setError(''); setSuccess('');
+        setIsSubmitting(true);
         try {
             const payload = {
                 supplierId: editingPembelian?.supplierId ?? selectedSupplier!.id,
@@ -343,7 +326,7 @@ export default function beliPage() {
                 const updated = (res as any)?.data as Pembelian || editingPembelian;
                 setReviewPembelian(updated);
                 setReviewStatus(updated.statusPembelian || 'draft');
-                setSuccess('Pembelian berhasil diperbarui');
+                showSuccess('Pembelian berhasil diperbarui');
                 setView('list');
                 resetForm();
                 await loadPembelian(1);
@@ -352,13 +335,13 @@ export default function beliPage() {
                 const created = (res as any)?.data as Pembelian;
                 setReviewPembelian(created);
                 setReviewStatus(created.statusPembelian || 'draft');
-                setSuccess('Pembelian berhasil dibuat');
+                showSuccess('Pembelian berhasil dibuat');
                 setView('list');
                 resetForm();
                 await loadPembelian(1);
             }
         } catch (err: any) {
-            setError(err.message || 'Terjadi kesalahan');
+            showError(err.message || 'Terjadi kesalahan');
         } finally {
             setIsSubmitting(false);
         }
@@ -378,11 +361,11 @@ export default function beliPage() {
                 keterangan: reviewPembelian.keterangan,
                 details: reviewPembelian.details.map(d => ({ barangId: d.barangId, jumlah: d.jumlah, hargaBeli: d.hargaBeli })),
             });
-            setSuccess(`Pembelian berhasil diperbarui ke "${reviewStatus}"`);
+            showSuccess(`Pembelian berhasil diperbarui ke "${reviewStatus}"`);
             setReviewPembelian(null);
             await loadPembelian(1);
         } catch (err: any) {
-            setError(err.message || 'Gagal memperbarui status');
+            showError(err.message || 'Gagal memperbarui status');
         } finally {
             setIsUpdatingStatus(false);
         }
@@ -395,11 +378,11 @@ export default function beliPage() {
         setIsDeleting(true);
         try {
             await pembelianApi.delete(deleteConfirmId);
-            setSuccess('Pembelian berhasil dihapus');
+            showSuccess('Pembelian berhasil dihapus');
             setDeleteConfirmId(null);
             await loadPembelian(pagination.currentPage);
         } catch (err: any) {
-            setError(err.message || 'Gagal menghapus pembelian');
+            showError(err.message || 'Gagal menghapus pembelian');
             setDeleteConfirmId(null);
         } finally { setIsDeleting(false); }
     };
@@ -453,10 +436,10 @@ export default function beliPage() {
                 total_harga: 0, status_transaksi: 'testing',
             };
             await printToSerialPort(port, td, baud);
-            setSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
+            showSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
         } catch {
             if (baud === 9600) return testPrintPort(port, index, 115200);
-            setError('Gagal cetak tes port');
+            showError('Gagal cetak tes port');
         } finally { setIsTestingPort(null); }
     };
 
@@ -475,10 +458,10 @@ export default function beliPage() {
                 : undefined;
             if (bleDevice) { await connectAndPrint(td, bleDevice); }
             else { await connectAndPrint(td); }
-            setSuccess('✅ Test BLE BERHASIL!');
+            showSuccess('✅ Test BLE BERHASIL!');
         } catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(`Test BLE gagal: ${err.message}`);
+                showError(`Test BLE gagal: ${err.message}`);
         } finally { setIsTestingBluetooth(false); }
     };
 
@@ -500,10 +483,10 @@ export default function beliPage() {
             });
             const name = device.name || 'Bluetooth Printer';
             saveDefaultPrinter({ type: 'bluetooth', name });
-            setSuccess(`Printer "${name}" disimpan`);
+            showSuccess(`Printer "${name}" disimpan`);
         } catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(err.message || 'Gagal memilih printer Bluetooth');
+                showError(err.message || 'Gagal memilih printer Bluetooth');
         } finally { setIsSavingPrinter(false); }
     };
 
@@ -513,15 +496,15 @@ export default function beliPage() {
         try { port = await requestSerialPort(); }
         catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(err.message || 'Gagal memilih port');
+                showError(err.message || 'Gagal memilih port');
             setIsSavingPrinter(false); return;
         }
         try {
             const info = port.getInfo();
             const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
             saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
-            setSuccess('Port USB disimpan');
-        } catch (err: any) { setError(err.message || 'Gagal'); }
+            showSuccess('Port USB disimpan');
+        } catch (err: any) { showError(err.message || 'Gagal'); }
         finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
     };
 
@@ -534,30 +517,30 @@ export default function beliPage() {
                 const authorized = await getAuthorizedBluetoothDevices();
                 const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
                 if (bleDevice) {
-                    try { await connectAndPrint(printData, bleDevice); setSuccess('✅ Struk dicetak via Bluetooth'); return; }
+                    try { await connectAndPrint(printData, bleDevice); showSuccess('✅ Struk dicetak via Bluetooth'); return; }
                     catch (e) {
                         const ports = await getAuthorizedSerialPorts();
                         if (ports.length > 0) {
                             await printToSerialPort(ports[0], printData, (defaultPrinter as any).baud || 115200);
-                            setSuccess('✅ Struk dicetak'); return;
+                            showSuccess('✅ Struk dicetak'); return;
                         }
                         throw e;
                     }
                 }
                 await connectAndPrint(printData);
-                setSuccess('✅ Struk dicetak via Bluetooth');
+                showSuccess('✅ Struk dicetak via Bluetooth');
             } else if (defaultPrinter.type === 'usb') {
                 const ports = await getAuthorizedSerialPorts();
-                if (!ports.length) { setError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
+                if (!ports.length) { showError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
                 const cfg = defaultPrinter as any;
                 const port = ports.find(p => { const i = p.getInfo(); return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid; }) || ports[0];
                 await printToSerialPort(port, printData, cfg.baud || 115200);
-                setSuccess('✅ Struk dicetak via USB');
+                showSuccess('✅ Struk dicetak via USB');
             } else {
                 printReceiptHTML(printData);
             }
         } catch (err: any) {
-            setError(err.message || 'Gagal mencetak');
+            showError(err.message || 'Gagal mencetak');
         } finally { setIsPrinting(false); }
     };
 
@@ -565,10 +548,10 @@ export default function beliPage() {
         const target = printTarget || detailPembelian;
         if (!target) return;
         setShowPrintModal(false);
-        try { await connectAndPrint(buildPrintData(target)); setSuccess('Struk dicetak via Bluetooth'); }
+        try { await connectAndPrint(buildPrintData(target)); showSuccess('Struk dicetak via Bluetooth'); }
         catch (err: any) {
             if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-                setError(err.message || 'Gagal mencetak');
+                showError(err.message || 'Gagal mencetak');
         }
     };
     const handlePrintUSB = async () => {
@@ -577,8 +560,8 @@ export default function beliPage() {
         let port: any;
         try { port = await requestSerialPort(); } catch { return; }
         setShowPrintModal(false);
-        try { await printToSerialPort(port, buildPrintData(target)); setSuccess('Struk dicetak via USB'); }
-        catch (err: any) { setError(err.message || 'Gagal mencetak USB'); }
+        try { await printToSerialPort(port, buildPrintData(target)); showSuccess('Struk dicetak via USB'); }
+        catch (err: any) { showError(err.message || 'Gagal mencetak USB'); }
     };
     const handlePrintPDF = () => {
         const target = printTarget || detailPembelian;
@@ -1097,7 +1080,7 @@ export default function beliPage() {
                                                             <button onClick={() => {
                                                                 const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
                                                                 saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: 9600, _idxHint: idx } as any);
-                                                                setSuccess(`Port ${idx + 1} dipilih`);
+                                                                showSuccess(`Port ${idx + 1} dipilih`);
                                                             }} className="px-2 py-1 rounded text-[9px] font-bold bg-blue-600 text-white hover:bg-blue-700">Pilih</button>
                                                         </div>
                                                     </div>
@@ -1151,39 +1134,6 @@ export default function beliPage() {
                         </div>
                     )}
 
-                    {/* Toast */}
-                    {(error || success) && (
-                        <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-                            {error && (
-                                <div
-                                    onClick={() => setError('')}
-                                    className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                                >
-                                    <div className="flex items-center justify-between w-full">
-                                        <div className="flex items-center space-x-3 text-white">
-                                            <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                                            <span className="text-sm font-semibold pr-2">{error}</span>
-                                        </div>
-                                        <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                                    </div>
-                                </div>
-                            )}
-                            {success && (
-                                <div
-                                    onClick={() => setSuccess('')}
-                                    className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                                >
-                                    <div className="flex items-center justify-between w-full">
-                                        <div className="flex items-center space-x-3 text-white">
-                                            <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                                            <span className="text-sm font-semibold pr-2">{success}</span>
-                                        </div>
-                                        <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    )}
                 </Layout>
             </ProtectedRoute>
         );
@@ -1608,7 +1558,6 @@ export default function beliPage() {
                                                                     hargaBeli: b.hargaBeli, stok: b.stok, satuan: b.satuanNama, jumlah,
                                                                 }]);
                                                             }
-                                                            setError('');
                                                         }} className={`text-xs px-4 py-2 font-bold rounded-lg transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
                                                             {existing ? 'Tambah Lagi' : 'Pilih Barang'}
                                                         </button>
@@ -1631,39 +1580,6 @@ export default function beliPage() {
                                 )}
                             </div>
                         </div>
-                    </div>
-                )}
-                {/* Toast */}
-                {(error || success) && (
-                    <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-                        {error && (
-                            <div
-                                onClick={() => setError('')}
-                                className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                            >
-                                <div className="flex items-center justify-between w-full">
-                                    <div className="flex items-center space-x-3 text-white">
-                                        <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                                        <span className="text-sm font-semibold pr-2">{error}</span>
-                                    </div>
-                                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                                </div>
-                            </div>
-                        )}
-                        {success && (
-                            <div
-                                onClick={() => setSuccess('')}
-                                className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                            >
-                                <div className="flex items-center justify-between w-full">
-                                    <div className="flex items-center space-x-3 text-white">
-                                        <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                                        <span className="text-sm font-semibold pr-2">{success}</span>
-                                    </div>
-                                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                                </div>
-                            </div>
-                        )}
                     </div>
                 )}
             </Layout>

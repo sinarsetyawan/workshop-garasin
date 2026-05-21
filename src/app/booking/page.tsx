@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { bookingApi, pelangganApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -228,8 +229,6 @@ export default function BookingPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   // ─── Calendar ──────────────────────────────────────────────────────────────
 
@@ -279,7 +278,6 @@ export default function BookingPage() {
   const loadBooking = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await bookingApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -301,7 +299,7 @@ export default function BookingPage() {
       });
     } catch (err: any) {
       console.error('Error loading booking:', err);
-      setError(err.message || 'Gagal memuat data booking');
+      showError(err.message || 'Gagal memuat data booking');
     } finally {
       setIsLoading(false);
     }
@@ -318,13 +316,6 @@ export default function BookingPage() {
     return () => clearTimeout(timer);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
@@ -339,7 +330,6 @@ export default function BookingPage() {
     setPelangganSearch('');
     setEditingBooking(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleEdit = (item: Booking) => {
@@ -353,7 +343,6 @@ export default function BookingPage() {
       channelBooking: (item.channelBooking ?? 'ONLINE') as ChannelBooking,
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -361,19 +350,17 @@ export default function BookingPage() {
 
     if (!editingBooking) {
       if (!formData.pelangganId) {
-        setError('Pelanggan wajib dipilih');
+        showError('Pelanggan wajib dipilih');
         return;
       }
     }
 
     if (formData.waktuMulai && formData.waktuSelesai && formData.waktuMulai >= formData.waktuSelesai) {
-      setError('Waktu selesai harus lebih besar dari waktu mulai');
+      showError('Waktu selesai harus lebih besar dari waktu mulai');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingBooking) {
@@ -386,7 +373,7 @@ export default function BookingPage() {
           statusBooking: formData.statusBooking,
           channelBooking: formData.channelBooking,
         });
-        setSuccess('Booking berhasil diperbarui');
+        showSuccess('Booking berhasil diperbarui');
       } else {
         await bookingApi.create({
           pelangganId: Number(formData.pelangganId),
@@ -398,14 +385,14 @@ export default function BookingPage() {
         });
         const isWalkInToday = formData.channelBooking === 'WALK_IN'
           && (!formData.tanggalBooking || formData.tanggalBooking.startsWith(new Date().toISOString().slice(0, 10)));
-        setSuccess(isWalkInToday
+        showSuccess(isWalkInToday
           ? 'Booking ditambahkan & antrian otomatis dibuat (walk-in hari ini).'
           : 'Booking ditambahkan. Antrian akan dibuat saat customer check-in.');
       }
       resetForm();
       await loadBooking(editingBooking ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -413,14 +400,12 @@ export default function BookingPage() {
 
   const handleCheckin = async (item: Booking) => {
     if (!confirm(`Check-in booking ini? Antrian baru akan dibuat untuk tanggal ${formatTanggal(item.tanggalBooking)}.`)) return;
-    setError('');
-    setSuccess('');
     try {
       await bookingApi.checkin(item.id);
-      setSuccess('Booking berhasil di-checkin. Antrian dibuat.');
+      showSuccess('Booking berhasil di-checkin. Antrian dibuat.');
       await loadBooking(pagination.currentPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal check-in booking');
+      showError(err.message || 'Gagal check-in booking');
     }
   };
 
@@ -429,7 +414,7 @@ export default function BookingPage() {
   const handlePrint = (item: Booking) => {
     const w = window.open('', '_blank', 'width=400,height=600');
     if (!w) {
-      setError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+      showError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
       return;
     }
 
@@ -504,10 +489,9 @@ export default function BookingPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await bookingApi.delete(deleteConfirmId);
-      setSuccess('Booking berhasil dihapus');
+      showSuccess('Booking berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         bookingList.length === 1 && pagination.currentPage > 1
@@ -515,7 +499,7 @@ export default function BookingPage() {
           : pagination.currentPage;
       await loadBooking(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus booking');
+      showError(err.message || 'Gagal menghapus booking');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -557,10 +541,6 @@ export default function BookingPage() {
               Tambah Booking
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -958,18 +938,6 @@ export default function BookingPage() {
 
               {/* ── Body ─────────────────────────────────────────────── */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <svg className="h-5 w-5 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                    </svg>
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="booking-form" onSubmit={handleSubmit} className="space-y-5">
                   {/* Info nomor antrian terkait (edit mode) */}
                   {editingBooking && editingBooking.nomorAntrian && (

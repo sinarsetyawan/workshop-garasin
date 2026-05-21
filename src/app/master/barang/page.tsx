@@ -11,6 +11,7 @@ import {
   MagnifyingGlassIcon,
   XMarkIcon,
 } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -80,15 +81,11 @@ export default function KategoriBarangPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
   const loadData = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await kategoriBarangApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -107,7 +104,7 @@ export default function KategoriBarangPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data kategori barang');
+      showError(err.message || 'Gagal memuat data kategori barang');
     } finally {
       setIsLoading(false);
     }
@@ -124,20 +121,12 @@ export default function KategoriBarangPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ nama: '', status: '1' });
     setEditingItem(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleEdit = (item: KategoriBarang) => {
@@ -147,19 +136,16 @@ export default function KategoriBarangPage() {
       status: item.status ?? '1',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.nama.trim()) {
-      setError('Nama kategori wajib diisi');
+      showError('Nama kategori wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingItem) {
@@ -168,18 +154,18 @@ export default function KategoriBarangPage() {
           nama: formData.nama.trim(),
           status: formData.status,
         });
-        setSuccess('Kategori barang berhasil diperbarui');
+        showSuccess('Kategori barang berhasil diperbarui');
       } else {
         await kategoriBarangApi.create({
           nama: formData.nama.trim(),
           status: formData.status,
         });
-        setSuccess('Kategori barang berhasil ditambahkan');
+        showSuccess('Kategori barang berhasil ditambahkan');
       }
       resetForm();
       await loadData(editingItem ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -190,10 +176,9 @@ export default function KategoriBarangPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await kategoriBarangApi.delete(deleteConfirmId);
-      setSuccess('Kategori barang berhasil dihapus');
+      showSuccess('Kategori barang berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -201,7 +186,7 @@ export default function KategoriBarangPage() {
           : pagination.currentPage;
       await loadData(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus kategori barang');
+      showError(err.message || 'Gagal menghapus kategori barang');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -233,10 +218,6 @@ export default function KategoriBarangPage() {
               Tambah Kategori
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Search & Filter */}
           <div className="card">
@@ -441,15 +422,6 @@ export default function KategoriBarangPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="kategori-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

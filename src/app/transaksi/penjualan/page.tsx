@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { penjualanApi, pelangganApi, barangApi } from '@/lib/api';
@@ -21,7 +22,6 @@ import {
   PencilIcon,
   EyeIcon,
   CheckCircleIcon,
-  ExclamationCircleIcon,
   XMarkIcon,
   PhoneIcon,
   EnvelopeIcon,
@@ -158,9 +158,6 @@ export default function JualPage() {
   const [pelangganLoading, setPelangganLoading] = useState(false);
   const [barangLoading, setBarangLoading] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // Default printer config  (persisted to localStorage)
   type PrinterConfig =
     | { type: 'bluetooth'; name: string }
@@ -187,7 +184,6 @@ export default function JualPage() {
   const loadPenjualan = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await penjualanApi.getAll({
         page,
         perPage: 10,
@@ -207,7 +203,7 @@ export default function JualPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data penjualan');
+      showError(err.message || 'Gagal memuat data penjualan');
     } finally {
       setIsLoading(false);
     }
@@ -219,18 +215,6 @@ export default function JualPage() {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
-
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
-  useEffect(() => {
-    if (!error) return;
-    const t = setTimeout(() => setError(''), 5000);
-    return () => clearTimeout(t);
-  }, [error]);
 
   // Load default printer from localStorage
   useEffect(() => {
@@ -271,7 +255,7 @@ export default function JualPage() {
         status_transaksi: 'testing',
       };
       await printToSerialPort(port, testData, baud);
-      setSuccess(`Cetak tes BERHASIL pada Port ${index + 1} (${baud} baud)`);
+      showSuccess(`Cetak tes BERHASIL pada Port ${index + 1} (${baud} baud)`);
       return true;
     } catch (err: any) {
       // If we failed at 9600, automatically try 115200
@@ -279,7 +263,7 @@ export default function JualPage() {
         console.log('[TestPrint] 9600 failed, trying 115200...');
         return await testPrintPort(port, index, 115200);
       }
-      setError(`Gagal cetak tes: ${err.message}`);
+      showError(`Gagal cetak tes: ${err.message}`);
       return false;
     } finally {
       setIsTestingPort(null);
@@ -307,19 +291,18 @@ export default function JualPage() {
 
       if (bleDevice) {
         await connectAndPrint(testData, bleDevice);
-        setSuccess('✅ Test BLE BERHASIL! Printer merespons.');
+        showSuccess('✅ Test BLE BERHASIL! Printer merespons.');
         return;
       }
 
       // 2. Fallback: trigger picker so user can reselect (we're in a user gesture)
-      setSuccess('');
       await connectAndPrint(testData);
-      setSuccess('✅ Test BLE BERHASIL! Printer merespons.');
+      showSuccess('✅ Test BLE BERHASIL! Printer merespons.');
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
         // user cancelled picker — no-op
       } else {
-        setError(`Test BLE gagal: ${err.message || err}. Pastikan printer BLE menyala dan dalam jangkauan.`);
+        showError(`Test BLE gagal: ${err.message || err}. Pastikan printer BLE menyala dan dalam jangkauan.`);
       }
     } finally {
       setIsTestingBluetooth(false);
@@ -353,12 +336,12 @@ export default function JualPage() {
       });
       const name = device.name || 'Bluetooth Printer';
       saveDefaultPrinter({ type: 'bluetooth', name });
-      setSuccess(`Printer Bluetooth "${name}" disimpan sebagai default`);
+      showSuccess(`Printer Bluetooth "${name}" disimpan sebagai default`);
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
         // user cancelled — no-op
       } else {
-        setError(err.message || 'Gagal memilih printer Bluetooth');
+        showError(err.message || 'Gagal memilih printer Bluetooth');
       }
     } finally {
       setIsSavingPrinter(false);
@@ -373,7 +356,7 @@ export default function JualPage() {
       port = await requestSerialPort();
     } catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
-        setError(err.message || 'Gagal memilih port USB');
+        showError(err.message || 'Gagal memilih port USB');
       }
       setIsSavingPrinter(false);
       return;
@@ -382,9 +365,9 @@ export default function JualPage() {
       const info = port.getInfo();
       const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'} PID:${info.usbProductId?.toString(16)?.toUpperCase() || '?'})`;
       saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
-      setSuccess(`Port USB disimpan sebagai default`);
+      showSuccess(`Port USB disimpan sebagai default`);
     } catch (err: any) {
-      setError(err.message || 'Gagal menyimpan port USB');
+      showError(err.message || 'Gagal menyimpan port USB');
     } finally {
       setIsSavingPrinter(false);
       loadAuthorizedPorts();
@@ -394,7 +377,7 @@ export default function JualPage() {
   // ─── Printer Settings: Set PDF ─────────────────────────────────────────────
   const setDefaultPDF = () => {
     saveDefaultPrinter({ type: 'pdf' });
-    setSuccess('PDF / Browser Print disimpan sebagai default');
+    showSuccess('PDF / Browser Print disimpan sebagai default');
   };
 
 
@@ -444,7 +427,7 @@ export default function JualPage() {
     setDiskon(0); setDiskonPersen(0); setMetodeBayar('cash'); setNominalDiterima(0);
     setStatusPembayaran('draft');
     setKeterangan('');
-    setEditingPenjualan(null); setError('');
+    setEditingPenjualan(null);
   };
 
   const openCreate = async () => {
@@ -474,13 +457,13 @@ export default function JualPage() {
 
   const handleSubmit = async () => {
     if (!editingPenjualan && !selectedPelanggan) {
-      setError('Pilih pelanggan terlebih dahulu'); return;
+      showError('Pilih pelanggan terlebih dahulu'); return;
     }
     if (formBarang.length === 0) {
-      setError('Tambahkan minimal satu barang'); return;
+      showError('Tambahkan minimal satu barang'); return;
     }
 
-    setIsSubmitting(true); setError(''); setSuccess('');
+    setIsSubmitting(true);
     try {
       const payload = {
         pelangganId: editingPenjualan?.pelangganId ?? selectedPelanggan!.id,
@@ -507,7 +490,7 @@ export default function JualPage() {
         await loadPenjualan(1);
       }
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -516,7 +499,7 @@ export default function JualPage() {
   const handleConfirmStatus = async () => {
     if (!reviewPenjualan) return;
     if (reviewStatusPembayaran === 'lunas' && nominalDiterima <= 0) {
-      setError('Nominal diterima wajib diisi jika status Lunas');
+      showError('Nominal diterima wajib diisi jika status Lunas');
       return;
     }
     setIsUpdatingStatus(true);
@@ -532,11 +515,11 @@ export default function JualPage() {
         statusPembayaran: reviewStatusPembayaran,
         keterangan: reviewPenjualan.keterangan,
       });
-      setSuccess(`Penjualan berhasil diperbarui`);
+      showSuccess(`Penjualan berhasil diperbarui`);
       setReviewPenjualan(null);
       await loadPenjualan(1);
     } catch (err: any) {
-      setError(err.message || 'Gagal memperbarui status');
+      showError(err.message || 'Gagal memperbarui status');
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -548,15 +531,15 @@ export default function JualPage() {
     try {
       const res = await penjualanApi.delete(deleteConfirmId);
       if (res.status) {
-        setSuccess('Penjualan berhasil dihapus');
+        showSuccess('Penjualan berhasil dihapus');
         setDeleteConfirmId(null);
         await loadPenjualan(pagination.currentPage);
       } else {
-        setError(res.message || 'Gagal menghapus penjualan');
+        showError(res.message || 'Gagal menghapus penjualan');
         setDeleteConfirmId(null);
       }
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus penjualan');
+      showError(err.message || 'Gagal menghapus penjualan');
       setDeleteConfirmId(null);
     } finally { setIsDeleting(false); }
   };
@@ -609,7 +592,7 @@ export default function JualPage() {
           console.log('[DirectPrint] Silent GATT connect to:', bleDevice.name);
           try {
             await connectAndPrint(printData, bleDevice);
-            setSuccess('✅ Struk dicetak via Bluetooth');
+            showSuccess('✅ Struk dicetak via Bluetooth');
             return;
           } catch (gattErr) {
             console.warn('[DirectPrint] Silent GATT failed:', gattErr);
@@ -621,7 +604,7 @@ export default function JualPage() {
               const baud = (defaultPrinter as any).baud || 115200;
               const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
               await printToSerialPort(ports[portIndex], printData, baud);
-              setSuccess(`✅ Struk dicetak (${defaultPrinter.name})`);
+              showSuccess(`✅ Struk dicetak (${defaultPrinter.name})`);
               return;
             }
             throw new Error(
@@ -634,7 +617,7 @@ export default function JualPage() {
         // (only 1 fast async call above: getAuthorizedBluetoothDevices)
         console.log('[DirectPrint] Device not in getDevices(), showing BLE picker immediately...');
         await connectAndPrint(printData);
-        setSuccess('✅ Struk dicetak via Bluetooth');
+        showSuccess('✅ Struk dicetak via Bluetooth');
         return;
 
       } else if (defaultPrinter.type === 'usb') {
@@ -642,7 +625,7 @@ export default function JualPage() {
         const ports = await getAuthorizedSerialPorts();
         if (ports.length === 0) {
           console.error('[DirectPrint] No authorized serial ports available.');
-          setError('Port USB tidak tersedia. Klik ikon 🖨️ lalu pilih "USB / Serial" untuk memberikan izin.');
+          showError('Port USB tidak tersedia. Klik ikon 🖨️ lalu pilih "USB / Serial" untuk memberikan izin.');
           return;
         }
 
@@ -668,7 +651,7 @@ export default function JualPage() {
         }
 
         await printToSerialPort(port, printData, (defaultPrinter as any).baud || 115200);
-        setSuccess('✅ Struk dicetak via USB/Serial');
+        showSuccess('✅ Struk dicetak via USB/Serial');
 
       } else if (defaultPrinter.type === 'pdf') {
         console.log('[DirectPrint] Executing PDF/Browser print');
@@ -676,7 +659,7 @@ export default function JualPage() {
       }
     } catch (err: any) {
       console.error('[DirectPrint] Error during print flow:', err);
-      setError(err.message || 'Gagal mencetak. Cek koneksi printer dan coba lagi.');
+      showError(err.message || 'Gagal mencetak. Cek koneksi printer dan coba lagi.');
     } finally {
       setIsPrinting(false);
     }
@@ -698,12 +681,12 @@ export default function JualPage() {
     const printData = buildPrintData(target);
     try {
       await connectAndPrint(printData);
-      setSuccess('Struk berhasil dicetak via Bluetooth');
+      showSuccess('Struk berhasil dicetak via Bluetooth');
     } catch (err: any) {
       if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
-        setError('Pemilihan printer dibatalkan.');
+        showError('Pemilihan printer dibatalkan.');
       } else {
-        setError(err.message || 'Gagal mencetak Bluetooth');
+        showError(err.message || 'Gagal mencetak Bluetooth');
       }
     }
   };
@@ -718,16 +701,16 @@ export default function JualPage() {
       port = await requestSerialPort();
     } catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
-        setError(err.message || 'Gagal memilih port USB');
+        showError(err.message || 'Gagal memilih port USB');
       }
       return;
     }
     setShowPrintModal(false);
     try {
       await printToSerialPort(port, printData);
-      setSuccess('Struk berhasil dicetak via USB');
+      showSuccess('Struk berhasil dicetak via USB');
     } catch (err: any) {
-      setError(err.message || 'Gagal mencetak USB');
+      showError(err.message || 'Gagal mencetak USB');
     }
   };
 
@@ -1334,7 +1317,7 @@ export default function JualPage() {
                                       baud: (defaultPrinter as any)?.baud || 9600,
                                       _idxHint: idx
                                     } as any);
-                                    setSuccess(`Port ${idx + 1} dipilih. Klik 'Test' untuk verifikasi.`);
+                                    showSuccess(`Port ${idx + 1} dipilih. Klik 'Test' untuk verifikasi.`);
                                   }}
                                   className={`px-2 py-1 rounded text-[9px] font-bold transition-all ${isSelected ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
                                 >
@@ -1408,33 +1391,6 @@ export default function JualPage() {
           )}
 
 
-          {/* Floating Toast Notification */}
-          {(error || success) && (
-            <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-              {error && (
-                <div onClick={() => setError('')} className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200">
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center space-x-3 text-white">
-                      <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                      <span className="text-sm font-semibold pr-2">{error}</span>
-                    </div>
-                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                  </div>
-                </div>
-              )}
-              {success && (
-                <div onClick={() => setSuccess('')} className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200">
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center space-x-3 text-white">
-                      <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                      <span className="text-sm font-semibold pr-2">{success}</span>
-                    </div>
-                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </Layout>
       </ProtectedRoute>
     );
@@ -1560,14 +1516,14 @@ export default function JualPage() {
                             <input type="number" min="1" max={b.stok} value={b.jumlah}
                               onChange={e => {
                                 const newJml = parseInt(e.target.value) || 1;
-                                if (newJml > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (${b.stok})`); return; }
+                                if (newJml > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (${b.stok})`); return; }
                                 setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newJml } : x));
                               }}
                               className="w-10 text-sm font-black text-center font-bold text-gray-900 bg-transparent border-none focus:ring-0 p-0" />
                             <button
                               onClick={() => {
                                 const newVal = b.jumlah + 1;
-                                if (newVal > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi`); return; }
+                                if (newVal > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi`); return; }
                                 setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newVal } : x));
                               }}
                               className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
@@ -1908,14 +1864,13 @@ export default function JualPage() {
                             <button onClick={() => {
                               const val = (document.getElementById(`jml-form-${b.id}`) as HTMLInputElement)?.value;
                               const count = parseInt(val) || 1;
-                              if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
+                              if (count > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
                               if (existing) {
-                                if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
+                                if (existing.jumlah + count > b.stok) { showError(`Total qty ${b.namaBarang} melebihi stok`); return; }
                                 setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
                               } else {
                                 setFormBarang(prev => [...prev, { barangId: b.id, kodeBarang: b.kodeBarang, namaBarang: b.namaBarang, hargaJual: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
                               }
-                              setError('');
                             }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
                               {existing ? 'BELI LAGI' : 'TAMBAH KE KERANJANG'}
                             </button>
@@ -1930,33 +1885,6 @@ export default function JualPage() {
           </div>
         )}
 
-        {/* Floating Toast Notification */}
-        {(error || success) && (
-          <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-            {error && (
-              <div onClick={() => setError('')} className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in">
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center space-x-3 text-white">
-                    <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                    <span className="text-sm font-semibold pr-2">{error}</span>
-                  </div>
-                  <XMarkIcon className="h-5 w-5 text-white/80" />
-                </div>
-              </div>
-            )}
-            {success && (
-              <div onClick={() => setSuccess('')} className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in">
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center space-x-3 text-white">
-                    <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                    <span className="text-sm font-semibold pr-2">{success}</span>
-                  </div>
-                  <XMarkIcon className="h-5 w-5 text-white/80" />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </Layout>
     </ProtectedRoute>
   );

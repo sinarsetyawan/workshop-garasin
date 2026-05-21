@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { perusahaanApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -93,15 +94,11 @@ export default function PerusahaanPage() {
   const [deactivateConfirmId, setDeactivateConfirmId] = useState<number | null>(null);
   const [isDeactivating, setIsDeactivating] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
   const loadPerusahaan = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await perusahaanApi.admin.getAll({
         page,
         perPage: pagination.perPage,
@@ -119,7 +116,7 @@ export default function PerusahaanPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data perusahaan');
+      showError(err.message || 'Gagal memuat data perusahaan');
     } finally {
       setIsLoading(false);
     }
@@ -136,27 +133,18 @@ export default function PerusahaanPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ nama_perusahaan: '', alamat: '', telepon: '', email_owner: '' });
     setEditingPerusahaan(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleAdd = () => {
     setEditingPerusahaan(null);
     setFormData({ nama_perusahaan: '', alamat: '', telepon: '', email_owner: '' });
     setShowModal(true);
-    setError('');
   };
 
   const handleEdit = (item: Perusahaan) => {
@@ -168,19 +156,16 @@ export default function PerusahaanPage() {
       email_owner: item.email_owner || '',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.nama_perusahaan.trim()) {
-      setError('Nama perusahaan wajib diisi');
+      showError('Nama perusahaan wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     const payload = {
       nama_perusahaan: formData.nama_perusahaan.trim(),
@@ -192,15 +177,15 @@ export default function PerusahaanPage() {
     try {
       if (editingPerusahaan) {
         await perusahaanApi.admin.update(editingPerusahaan.id, payload);
-        setSuccess('Perusahaan berhasil diperbarui');
+        showSuccess('Perusahaan berhasil diperbarui');
       } else {
         await perusahaanApi.admin.create(payload);
-        setSuccess('Perusahaan berhasil ditambahkan');
+        showSuccess('Perusahaan berhasil ditambahkan');
       }
       resetForm();
       await loadPerusahaan(editingPerusahaan ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -211,14 +196,13 @@ export default function PerusahaanPage() {
   const handleDeactivateConfirm = async () => {
     if (deactivateConfirmId === null) return;
     setIsDeactivating(true);
-    setError('');
     try {
       await perusahaanApi.admin.deactivate(deactivateConfirmId);
-      setSuccess('Perusahaan berhasil dinonaktifkan');
+      showSuccess('Perusahaan berhasil dinonaktifkan');
       setDeactivateConfirmId(null);
       await loadPerusahaan(pagination.currentPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menonaktifkan perusahaan');
+      showError(err.message || 'Gagal menonaktifkan perusahaan');
       setDeactivateConfirmId(null);
     } finally {
       setIsDeactivating(false);
@@ -243,10 +227,6 @@ export default function PerusahaanPage() {
               Tambah Perusahaan
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Search */}
           <div className="card">
@@ -467,15 +447,6 @@ export default function PerusahaanPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="perusahaan-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

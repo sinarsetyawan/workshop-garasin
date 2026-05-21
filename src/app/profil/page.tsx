@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   UserCircleIcon,
   PencilIcon,
@@ -34,8 +35,6 @@ export default function ProfilPage() {
     confirm_password: '',
   });
   
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -68,21 +67,19 @@ export default function ProfilPage() {
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
     setIsLoading(true);
 
     try {
       // Simulate API call
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
+
       // Update profile via context
       await updateProfile(profileData);
-      
-      setSuccess('Profil berhasil diperbarui');
+
+      showSuccess('Profil berhasil diperbarui');
       setIsEditing(false);
     } catch (error: any) {
-      setError(error.message || 'Gagal memperbarui profil');
+      showError(error.message || 'Gagal memperbarui profil');
     } finally {
       setIsLoading(false);
     }
@@ -90,16 +87,14 @@ export default function ProfilPage() {
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
 
     if (passwordData.new_password !== passwordData.confirm_password) {
-      setError('Konfirmasi password tidak cocok');
+      showError('Konfirmasi password tidak cocok');
       return;
     }
 
     if (passwordData.new_password.length < 6) {
-      setError('Password baru minimal 6 karakter');
+      showError('Password baru minimal 6 karakter');
       return;
     }
 
@@ -108,8 +103,8 @@ export default function ProfilPage() {
     try {
       // Simulate API call
       await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      setSuccess('Password berhasil diubah');
+
+      showSuccess('Password berhasil diubah');
       setIsChangingPassword(false);
       setPasswordData({
         current_password: '',
@@ -117,7 +112,7 @@ export default function ProfilPage() {
         confirm_password: '',
       });
     } catch (error: any) {
-      setError(error.message || 'Gagal mengubah password');
+      showError(error.message || 'Gagal mengubah password');
     } finally {
       setIsLoading(false);
     }
@@ -134,7 +129,6 @@ export default function ProfilPage() {
       });
     }
     setIsEditing(false);
-    setError('');
   };
 
   const handleCancelPasswordChange = () => {
@@ -144,7 +138,6 @@ export default function ProfilPage() {
       confirm_password: '',
     });
     setIsChangingPassword(false);
-    setError('');
   };
 
   return (
@@ -156,18 +149,6 @@ export default function ProfilPage() {
             <h1 className="text-2xl font-bold text-gray-900">Profil</h1>
             <p className="text-gray-600">Kelola informasi profil dan keamanan akun Anda</p>
           </div>
-
-          {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Profile Card */}

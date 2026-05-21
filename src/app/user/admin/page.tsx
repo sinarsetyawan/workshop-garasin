@@ -12,6 +12,7 @@ import {
   XMarkIcon,
   UserCircleIcon,
 } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -107,9 +108,6 @@ export default function UserPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load cabang options ────────────────────────────────────────────────────
 
   const loadCabang = useCallback(async () => {
@@ -131,7 +129,6 @@ export default function UserPage() {
   const loadUsers = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await userApi.admin.getAll({
         page,
         perPage: pagination.perPage,
@@ -152,7 +149,7 @@ export default function UserPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data user');
+      showError(err.message || 'Gagal memuat data user');
     } finally {
       setIsLoading(false);
     }
@@ -168,13 +165,6 @@ export default function UserPage() {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
-
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
 
   // ─── Form ────────────────────────────────────────────────────────────────────
 
@@ -193,7 +183,6 @@ export default function UserPage() {
     });
     setEditingUser(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleAdd = () => {
@@ -211,7 +200,6 @@ export default function UserPage() {
       newPassword: '',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleEdit = (item: UserItem) => {
@@ -229,27 +217,24 @@ export default function UserPage() {
       newPassword: '',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!editingUser) {
-      if (!formData.email.trim()) return setError('Email wajib diisi');
-      if (!formData.password.trim()) return setError('Password wajib diisi');
-      if (formData.password.length < 6) return setError('Password minimal 6 karakter');
-      if (!formData.perusahaanId) return setError('Perusahaan ID wajib diisi');
+      if (!formData.email.trim()) return showError('Email wajib diisi');
+      if (!formData.password.trim()) return showError('Password wajib diisi');
+      if (formData.password.length < 6) return showError('Password minimal 6 karakter');
+      if (!formData.perusahaanId) return showError('Perusahaan ID wajib diisi');
     } else {
       if (formData.newPassword && formData.newPassword.length < 6) {
-        return setError('Password baru minimal 6 karakter');
+        return showError('Password baru minimal 6 karakter');
       }
     }
-    if (!formData.nama.trim()) return setError('Nama wajib diisi');
+    if (!formData.nama.trim()) return showError('Nama wajib diisi');
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingUser) {
@@ -262,7 +247,7 @@ export default function UserPage() {
           cabangId: formData.cabangId ? Number(formData.cabangId) : null,
           newPassword: formData.newPassword || undefined,
         });
-        setSuccess('User berhasil diperbarui');
+        showSuccess('User berhasil diperbarui');
       } else {
         await userApi.admin.create({
           email: formData.email.trim(),
@@ -275,12 +260,12 @@ export default function UserPage() {
           perusahaanId: formData.perusahaanId ? Number(formData.perusahaanId) : undefined,
           status: formData.status,
         });
-        setSuccess('User berhasil ditambahkan');
+        showSuccess('User berhasil ditambahkan');
       }
       resetForm();
       await loadUsers(editingUser ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -291,10 +276,9 @@ export default function UserPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await userApi.admin.deactivate(deleteConfirmId);
-      setSuccess('User berhasil dinonaktifkan');
+      showSuccess('User berhasil dinonaktifkan');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -302,7 +286,7 @@ export default function UserPage() {
           : pagination.currentPage;
       await loadUsers(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menonaktifkan user');
+      showError(err.message || 'Gagal menonaktifkan user');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -327,10 +311,6 @@ export default function UserPage() {
               Tambah User
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Filter & Search */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -581,15 +561,6 @@ export default function UserPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="user-form" onSubmit={handleSubmit} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>

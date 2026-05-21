@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { stokApi, barangApi, transaksiApi } from '@/lib/api';
 import Breadcrumb from '@/components/Breadcrumbs/Breadcrumb';
 import Layout from '@/components/Layout';
+import { showError } from '@/lib/toast';
 
 interface StokKeluar {
   id: number;
@@ -43,7 +44,6 @@ const StokKeluarPage = () => {
   const [barangList, setBarangList] = useState<Barang[]>([]);
   const [transaksiList, setTransaksiList] = useState<Transaksi[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState<Pagination>({
     total: 0,
     limit: 10,
@@ -62,7 +62,6 @@ const StokKeluarPage = () => {
   const fetchStokKeluar = async (offset = 0) => {
     try {
       setLoading(true);
-      setError(null);
       const params = {
         limit: pagination.limit.toString(),
         offset: offset.toString(),
@@ -84,19 +83,19 @@ const StokKeluarPage = () => {
           has_more: false
         });
       } else {
-        setError(response.message || 'Gagal memuat data stok keluar');
+        showError(response.message || 'Gagal memuat data stok keluar');
         setStokKeluar([]);
       }
     } catch (error: any) {
       console.error('Error fetching stok keluar:', error);
       if (error.message?.includes('401') || error.message?.includes('Unauthorized')) {
-        setError('Sesi Anda telah berakhir. Silakan login kembali.');
+        showError('Sesi Anda telah berakhir. Silakan login kembali.');
         // Redirect to login if needed
         window.location.href = '/auth/login';
       } else if (error.message?.includes('Network')) {
-        setError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.');
+        showError('Tidak dapat terhubung ke server. Periksa koneksi internet Anda.');
       } else {
-        setError('Terjadi kesalahan saat memuat data stok keluar.');
+        showError('Terjadi kesalahan saat memuat data stok keluar.');
       }
       setStokKeluar([]);
     } finally {
@@ -187,24 +186,6 @@ const StokKeluarPage = () => {
   return (
     <Layout>
       <Breadcrumb pageName="Stok Keluar" />
-      
-      {/* Error Message */}
-      {error && (
-        <div className="mb-4 rounded-sm border border-red-300 bg-red-50 px-4 py-3 text-red-700 dark:border-red-600 dark:bg-red-900/20 dark:text-red-400" aria-live="assertive" role="alert">
-          <div className="flex items-center">
-            <svg className="mr-2 h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-            </svg>
-            <span>{error}</span>
-            <button
-              onClick={() => setError(null)}
-              className="ml-auto text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      )}
       
       <div className="rounded-sm border border-stroke bg-white px-5 pb-2.5 pt-6 shadow-default dark:border-strokedark dark:bg-boxdark sm:px-7.5 xl:pb-1">
         {/* Filter Section */}

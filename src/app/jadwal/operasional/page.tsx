@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { operasionalApi } from '@/lib/api';
 import { PencilIcon, XMarkIcon } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -45,29 +46,21 @@ export default function OperasionalPage() {
     jamTutup: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const res = await operasionalApi.getAll();
-      const items = ((res as any)?.data ?? []) as Operasional[];
+      const res = await operasionalApi.getAll() as { data?: Operasional[] };
+      const items: Operasional[] = res?.data ?? [];
       setList(items);
-    } catch (err: any) {
-      setError(err.message || 'Gagal memuat data operasional');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Gagal memuat data operasional');
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => { loadData(); }, []);
-
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
 
   // Map hari → data (undefined jika belum di-setup)
   const dataByHari: Record<number, Operasional | undefined> = {};
@@ -82,26 +75,22 @@ export default function OperasionalPage() {
       jamTutup: o.jamTutup ? o.jamTutup.substring(0, 5) : '',
     });
     setShowModal(true);
-    setError('');
   };
 
   const openCreate = (hari: number) => {
     setEditingItem(null);
     setFormData({ hari, isLibur: false, jamBuka: '', jamTutup: '' });
     setShowModal(true);
-    setError('');
   };
 
   const resetForm = () => {
     setShowModal(false);
     setEditingItem(null);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setError('');
     try {
       const payload = {
         hari: formData.hari,
@@ -112,15 +101,15 @@ export default function OperasionalPage() {
       };
       if (editingItem) {
         await operasionalApi.update({ id: editingItem.id, ...payload });
-        setSuccess('Jadwal berhasil diperbarui');
+        showSuccess('Jadwal berhasil diperbarui');
       } else {
         await operasionalApi.create(payload);
-        setSuccess('Jadwal berhasil ditambahkan');
+        showSuccess('Jadwal berhasil ditambahkan');
       }
       resetForm();
       await loadData();
-    } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+    } catch (err: unknown) {
+      showError(err instanceof Error ? err.message : 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -136,10 +125,6 @@ export default function OperasionalPage() {
             <h1 className="text-2xl font-bold text-gray-900">Jadwal Operasional</h1>
             <p className="text-gray-600">Atur jam operasional dan hari libur rutin cabang per minggu.</p>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Table */}
           <div className="card">
@@ -281,11 +266,6 @@ export default function OperasionalPage() {
 
               {/* Body */}
               <div className="px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                    {error}
-                  </div>
-                )}
                 <form id="op-form" onSubmit={handleSubmit} className="space-y-4">
                   {/* Status libur toggle */}
                   <div>

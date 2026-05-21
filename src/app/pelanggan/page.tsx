@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -160,8 +161,6 @@ export default function PelangganPage() {
     kilometer_terakhir: 0,
   });
   const [daftarKendaraan, setDaftarKendaraan] = useState<DaftarKendaraan[]>([]);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [showRiwayatModal, setShowRiwayatModal] = useState(false);
   const [selectedPelangganRiwayat, setSelectedPelangganRiwayat] = useState<Pelanggan | null>(null);
   const [riwayatTransaksi, setRiwayatTransaksi] = useState<RiwayatTransaksi[]>([]);
@@ -218,13 +217,6 @@ export default function PelangganPage() {
     }
   };
 
-  const handleShowAlert = () => {
-
-    setTimeout(() => {
-      setSuccess('');
-      setError('');
-    }, 3000); // 3 detik hilang otomatis
-  };
 
   const previousSearchTerm = useRef(searchTerm);
 
@@ -282,17 +274,17 @@ export default function PelangganPage() {
         // Handle authentication errors — token sekarang di cookie, biarkan
         // apiClient yang trigger refresh + redirect kalau benar-benar expired.
         if (response.message && response.message.includes('Token tidak valid')) {
-          setError('Sesi Anda telah berakhir. Silakan login kembali.');
+          showError('Sesi Anda telah berakhir. Silakan login kembali.');
           setTimeout(() => {
             window.location.href = '/login';
           }, 2000);
         } else {
-          setError(response.message || 'Gagal memuat data pelanggan');
+          showError(response.message || 'Gagal memuat data pelanggan');
         }
       }
     } catch (error) {
       console.error('Error loading pelanggan:', error);
-      setError('Gagal memuat data pelanggan');
+      showError('Gagal memuat data pelanggan');
     } finally {
       setIsLoading(false);
     }
@@ -300,8 +292,6 @@ export default function PelangganPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
 
     try {
       if (editingPelanggan) {
@@ -314,11 +304,11 @@ export default function PelangganPage() {
         };
         const response = await pelangganApi.update(editingPelanggan.id, updateData);
         if (response.status) {
-          setSuccess('Data pelanggan berhasil diperbarui');
+          showSuccess('Data pelanggan berhasil diperbarui');
           loadPelanggan(); // Reload data
           resetForm();
         } else {
-          setError(response.message || 'Gagal memperbarui data pelanggan');
+          showError(response.message || 'Gagal memperbarui data pelanggan');
           return;
         }
       } else {
@@ -342,16 +332,16 @@ export default function PelangganPage() {
         };
         const response = await pelangganApi.create(createData);
         if (response.status) {
-          setSuccess('Pelanggan berhasil ditambahkan');
+          showSuccess('Pelanggan berhasil ditambahkan');
           loadPelanggan(); // Reload data
           resetForm();
         } else {
-          setError(response.message || 'Gagal menambahkan pelanggan');
+          showError(response.message || 'Gagal menambahkan pelanggan');
           return;
         }
       }
     } catch (error: any) {
-      setError(error.message || 'Terjadi kesalahan');
+      showError(error.message || 'Terjadi kesalahan');
     }
   };
 
@@ -379,13 +369,13 @@ export default function PelangganPage() {
       try {
         const response = await pelangganApi.delete(id);
         if (response.status) {
-          setSuccess('Pelanggan berhasil dihapus');
+          showSuccess('Pelanggan berhasil dihapus');
           loadPelanggan(); // Reload data
         } else {
-          setError(response.message || 'Gagal menghapus pelanggan');
+          showError(response.message || 'Gagal menghapus pelanggan');
         }
       } catch (error: any) {
-        setError(error.message || 'Gagal menghapus pelanggan');
+        showError(error.message || 'Gagal menghapus pelanggan');
       }
     }
   };
@@ -406,7 +396,6 @@ export default function PelangganPage() {
     });
     setEditingPelanggan(null);
     setShowModal(false);
-    handleShowAlert();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -687,18 +676,6 @@ export default function PelangganPage() {
             </button>
           </div>
 
-          {/* Alerts */}
-          {error && (
-            <div className="alert-error">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="alert-success">
-              {success}
-            </div>
-          )}
-
           {/* Search */}
           <div className="card">
             <div className="flex flex-col sm:flex-row gap-4">
@@ -883,36 +860,6 @@ export default function PelangganPage() {
                   {editingPelanggan ? 'Edit Pelanggan' : 'Tambah Pelanggan'}
                 </h2>
 
-                {/* Error Alert dalam Modal */}
-                {error && (
-                  <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-md">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                        </svg>
-                      </div>
-                      <div className="ml-3">
-                        <h3 className="text-sm font-medium text-red-800">Error</h3>
-                        <div className="mt-2 text-sm text-red-700">
-                          <p>{error}</p>
-                        </div>
-                      </div>
-                      <div className="ml-auto pl-3">
-                        <div className="-mx-1.5 -my-1.5">
-                          <button
-                            onClick={() => setError('')}
-                            className="inline-flex bg-red-50 rounded-md p-1.5 text-red-500 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-red-50 focus:ring-red-600"
-                          >
-                            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="px-1">

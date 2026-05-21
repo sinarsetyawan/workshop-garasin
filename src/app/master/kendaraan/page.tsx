@@ -11,6 +11,7 @@ import {
   MagnifyingGlassIcon,
   XMarkIcon,
 } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -65,15 +66,11 @@ export default function DaftarKendaraanPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
   const loadData = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await daftarKendaraanApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -91,7 +88,7 @@ export default function DaftarKendaraanPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data kendaraan');
+      showError(err.message || 'Gagal memuat data kendaraan');
     } finally {
       setIsLoading(false);
     }
@@ -108,43 +105,32 @@ export default function DaftarKendaraanPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ merk: '', tipe: '' });
     setEditingItem(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleEdit = (item: DaftarKendaraan) => {
     setEditingItem(item);
     setFormData({ merk: item.merk, tipe: item.tipe });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.merk.trim()) {
-      setError('Merk kendaraan wajib diisi');
+      showError('Merk kendaraan wajib diisi');
       return;
     }
     if (!formData.tipe.trim()) {
-      setError('Tipe kendaraan wajib diisi');
+      showError('Tipe kendaraan wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       if (editingItem) {
@@ -153,18 +139,18 @@ export default function DaftarKendaraanPage() {
           merk: formData.merk.trim(),
           tipe: formData.tipe.trim(),
         });
-        setSuccess('Kendaraan berhasil diperbarui');
+        showSuccess('Kendaraan berhasil diperbarui');
       } else {
         await daftarKendaraanApi.create({
           merk: formData.merk.trim(),
           tipe: formData.tipe.trim(),
         });
-        setSuccess('Kendaraan berhasil ditambahkan');
+        showSuccess('Kendaraan berhasil ditambahkan');
       }
       resetForm();
       await loadData(editingItem ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -175,10 +161,9 @@ export default function DaftarKendaraanPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await daftarKendaraanApi.delete(deleteConfirmId);
-      setSuccess('Kendaraan berhasil dihapus');
+      showSuccess('Kendaraan berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -186,7 +171,7 @@ export default function DaftarKendaraanPage() {
           : pagination.currentPage;
       await loadData(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus kendaraan');
+      showError(err.message || 'Gagal menghapus kendaraan');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -218,10 +203,6 @@ export default function DaftarKendaraanPage() {
               Tambah Kendaraan
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Search */}
           <div className="card">
@@ -403,15 +384,6 @@ export default function DaftarKendaraanPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="kendaraan-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

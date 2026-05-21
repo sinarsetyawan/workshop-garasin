@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { cabangApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
   PencilIcon,
@@ -69,15 +70,11 @@ export default function CabangPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
   const loadCabang = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await cabangApi.getAll({
         page,
         limit: pagination.perPage,
@@ -95,7 +92,7 @@ export default function CabangPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data cabang');
+      showError(err.message || 'Gagal memuat data cabang');
     } finally {
       setIsLoading(false);
     }
@@ -112,20 +109,12 @@ export default function CabangPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
     setFormData({ nama_cabang: '', alamat: '', telepon: '' });
     setEditingCabang(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleEdit = (item: Cabang) => {
@@ -136,19 +125,16 @@ export default function CabangPage() {
       telepon: item.telepon || '',
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.nama_cabang.trim()) {
-      setError('Nama cabang wajib diisi');
+      showError('Nama cabang wajib diisi');
       return;
     }
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     const payload = {
       nama_cabang: formData.nama_cabang.trim(),
@@ -159,15 +145,15 @@ export default function CabangPage() {
     try {
       if (editingCabang) {
         await cabangApi.update(editingCabang.id, payload);
-        setSuccess('Cabang berhasil diperbarui');
+        showSuccess('Cabang berhasil diperbarui');
       } else {
         await cabangApi.create(payload);
-        setSuccess('Cabang berhasil ditambahkan');
+        showSuccess('Cabang berhasil ditambahkan');
       }
       resetForm();
       await loadCabang(editingCabang ? pagination.currentPage : 1);
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -178,10 +164,9 @@ export default function CabangPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await cabangApi.delete(deleteConfirmId);
-      setSuccess('Cabang berhasil dihapus');
+      showSuccess('Cabang berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -189,7 +174,7 @@ export default function CabangPage() {
           : pagination.currentPage;
       await loadCabang(newPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus cabang');
+      showError(err.message || 'Gagal menghapus cabang');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -221,10 +206,6 @@ export default function CabangPage() {
               Tambah Cabang
             </button>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* Search */}
           <div className="card">
@@ -433,15 +414,6 @@ export default function CabangPage() {
 
               {/* Body */}
               <div className="flex-1 overflow-y-auto px-6 py-5">
-                {error && (
-                  <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
-                    <p className="text-sm text-red-700 flex-1">{error}</p>
-                    <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                      <XMarkIcon className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 <form id="cabang-form" onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">

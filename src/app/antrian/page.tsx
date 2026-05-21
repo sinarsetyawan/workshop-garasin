@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { antrianApi } from '@/lib/api';
+import { showSuccess, showError } from '@/lib/toast';
 import {
   PencilIcon,
   TrashIcon,
@@ -181,8 +182,6 @@ export default function AntrianPage() {
   const [carryoverChecking, setCarryoverChecking] = useState(false);
   const [carryoverProcessing, setCarryoverProcessing] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   // ─── Load Today (auto) ──────────────────────────────────────────────────────
 
@@ -199,7 +198,7 @@ export default function AntrianPage() {
       const items: Antrian[] = (res as any)?.data?.data ?? [];
       setTodayList(Array.isArray(items) ? items : []);
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat antrian hari ini');
+      showError(err.message || 'Gagal memuat antrian hari ini');
     } finally {
       setTodayLoading(false);
     }
@@ -213,7 +212,6 @@ export default function AntrianPage() {
 
   const handleCheckCarryover = async () => {
     setCarryoverChecking(true);
-    setError('');
     try {
       const res = await antrianApi.getAll({
         status: 'ON_PROGRESS',
@@ -231,10 +229,10 @@ export default function AntrianPage() {
         setCarryoverList(overdue);
         setCarryoverOpen(true);
       } else {
-        setSuccess('Tidak ada antrian tertunda dari hari sebelumnya');
+        showSuccess('Tidak ada antrian tertunda dari hari sebelumnya');
       }
     } catch (err: any) {
-      setError(err.message || 'Gagal mengecek antrian tertunda');
+      showError(err.message || 'Gagal mengecek antrian tertunda');
     } finally {
       setCarryoverChecking(false);
     }
@@ -245,7 +243,6 @@ export default function AntrianPage() {
   const loadHistory = useCallback(async (page = 1) => {
     try {
       setHistoryLoading(true);
-      setError('');
       const res = await antrianApi.getAll({
         page,
         perPage: pagination.perPage,
@@ -267,7 +264,7 @@ export default function AntrianPage() {
       });
       setHistoryLoaded(true);
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data antrian');
+      showError(err.message || 'Gagal memuat data antrian');
     } finally {
       setHistoryLoading(false);
     }
@@ -287,13 +284,6 @@ export default function AntrianPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTerm, statusFilter, startDate, endDate]);
-
-  // Auto-hide success
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
 
   const refreshAll = useCallback(async () => {
     await loadToday();
@@ -315,7 +305,6 @@ export default function AntrianPage() {
   const processCarryover = async () => {
     if (carryoverList.length === 0) return;
     setCarryoverProcessing(true);
-    setError('');
     try {
       for (const old of carryoverList) {
         await antrianApi.create({
@@ -331,10 +320,10 @@ export default function AntrianPage() {
       const count = carryoverList.length;
       setCarryoverList([]);
       setCarryoverOpen(false);
-      setSuccess(`${count} antrian tertunda berhasil dipindahkan ke hari ini`);
+      showSuccess(`${count} antrian tertunda berhasil dipindahkan ke hari ini`);
       await refreshAll();
     } catch (err: any) {
-      setError(err.message || 'Gagal memproses antrian tertunda');
+      showError(err.message || 'Gagal memproses antrian tertunda');
     } finally {
       setCarryoverProcessing(false);
     }
@@ -351,7 +340,6 @@ export default function AntrianPage() {
     setFormData({ pelangganId: '', statusAntrian: 'WAITING' });
     setEditingAntrian(null);
     setShowModal(false);
-    setError('');
   };
 
   const handleEdit = (item: Antrian) => {
@@ -362,7 +350,6 @@ export default function AntrianPage() {
       statusAntrian: (isNewStatus ? item.statusAntrian : 'WAITING') as AntrianStatus,
     });
     setShowModal(true);
-    setError('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -370,8 +357,6 @@ export default function AntrianPage() {
     if (!editingAntrian) return;
 
     setIsSubmitting(true);
-    setError('');
-    setSuccess('');
 
     try {
       await antrianApi.update({
@@ -379,11 +364,11 @@ export default function AntrianPage() {
         pelangganId: Number(formData.pelangganId),
         statusAntrian: formData.statusAntrian,
       });
-      setSuccess('Antrian berhasil diperbarui');
+      showSuccess('Antrian berhasil diperbarui');
       resetForm();
       await refreshAll();
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -422,7 +407,7 @@ export default function AntrianPage() {
   const handlePrint = (item: Antrian) => {
     const w = window.open('', '_blank', 'width=400,height=600');
     if (!w) {
-      setError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
+      showError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
       return;
     }
 
@@ -498,10 +483,9 @@ export default function AntrianPage() {
   const handleDeleteConfirm = async () => {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
-    setError('');
     try {
       await antrianApi.delete(deleteConfirmId);
-      setSuccess('Antrian berhasil dihapus');
+      showSuccess('Antrian berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         historyList.length === 1 && pagination.currentPage > 1
@@ -512,7 +496,7 @@ export default function AntrianPage() {
         await loadHistory(newPage);
       }
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus antrian');
+      showError(err.message || 'Gagal menghapus antrian');
       setDeleteConfirmId(null);
     } finally {
       setIsDeleting(false);
@@ -643,10 +627,6 @@ export default function AntrianPage() {
               </button>
             </div>
           </div>
-
-          {/* Alerts */}
-          {error && <div className="alert-error">{error}</div>}
-          {success && <div className="alert-success">{success}</div>}
 
           {/* ─── Kanban Today ─── */}
           <div>
@@ -1015,21 +995,6 @@ export default function AntrianPage() {
                 <h2 className="text-2xl font-bold text-white">No. {editingAntrian.nomorAntrian}</h2>
               </div>
 
-              {/* Error */}
-              {error && (
-                <div className="mx-4 mt-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2 flex-shrink-0">
-                  <svg className="h-4 w-4 text-red-400 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 16.5c-.77.833.192 2.5 1.732 2.5z" />
-                  </svg>
-                  <p className="text-sm text-red-700 flex-1">{error}</p>
-                  <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-              )}
-
               <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
                 <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
                   {/* Pelanggan card */}
@@ -1264,11 +1229,6 @@ export default function AntrianPage() {
                   </ul>
                 </div>
 
-                {error && (
-                  <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
-                    {error}
-                  </div>
-                )}
               </div>
 
               <div className="px-5 pb-5 pt-3 border-t border-gray-100 flex-shrink-0 flex gap-3">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi } from '@/lib/api';
@@ -224,8 +225,6 @@ export default function TransaksiPage() {
   const [layananLoading, setLayananLoading] = useState(false);
   const [barangLoading, setBarangLoading] = useState(false);
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   // Printer state
   type PrinterConfig =
@@ -247,7 +246,6 @@ export default function TransaksiPage() {
   const loadTransaksi = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      setError('');
       const res = await transaksiApi.getAll({
         page,
         perPage: 10,
@@ -267,7 +265,7 @@ export default function TransaksiPage() {
         hasPrevious: resData?.hasPrevious ?? false,
       });
     } catch (err: any) {
-      setError(err.message || 'Gagal memuat data transaksi');
+      showError(err.message || 'Gagal memuat data transaksi');
     } finally {
       setIsLoading(false);
     }
@@ -280,17 +278,6 @@ export default function TransaksiPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
-  useEffect(() => {
-    if (!success) return;
-    const t = setTimeout(() => setSuccess(''), 3000);
-    return () => clearTimeout(t);
-  }, [success]);
-
-  useEffect(() => {
-    if (!error) return;
-    const t = setTimeout(() => setError(''), 5000);
-    return () => clearTimeout(t);
-  }, [error]);
 
   // ─── Load Master Data ──────────────────────────────────────────────────────
 
@@ -366,7 +353,7 @@ export default function TransaksiPage() {
     setDiskon(0); setDiskonPersen(0); setMetodeBayar('cash'); setNominalDiterima(0);
     setStatusServis('draft'); setStatusPembayaran('belum');
     setKeluhan(''); setKeterangan(''); setKmServis('');
-    setEditingTransaksi(null); setError('');
+    setEditingTransaksi(null);
   };
 
   const openCreate = async () => {
@@ -409,13 +396,13 @@ export default function TransaksiPage() {
 
   const handleSubmit = async () => {
     if (!editingTransaksi && (!selectedPelanggan || !selectedKendaraan)) {
-      setError('Pilih pelanggan dan kendaraan terlebih dahulu'); return;
+      showError('Pilih pelanggan dan kendaraan terlebih dahulu'); return;
     }
     if (formLayanan.length === 0 && formBarang.length === 0) {
-      setError('Tambahkan minimal satu layanan atau barang'); return;
+      showError('Tambahkan minimal satu layanan atau barang'); return;
     }
 
-    setIsSubmitting(true); setError(''); setSuccess('');
+    setIsSubmitting(true);
     try {
       const payload = {
         pelangganId: editingTransaksi?.pelangganId ?? selectedPelanggan!.id,
@@ -457,7 +444,7 @@ export default function TransaksiPage() {
         await loadTransaksi(1);
       }
     } catch (err: any) {
-      setError(err.message || 'Terjadi kesalahan');
+      showError(err.message || 'Terjadi kesalahan');
     } finally {
       setIsSubmitting(false);
     }
@@ -474,12 +461,12 @@ export default function TransaksiPage() {
       // Validasi: Jika Lunas maka wajib isi nominal & metode bayar
       if (reviewStatus === 'selesai' && newStatusPembayaran === 'lunas') {
         if (nominalDiterima <= 0) {
-          setError('Nominal diterima wajib diisi untuk status Lunas');
+          showError('Nominal diterima wajib diisi untuk status Lunas');
           setIsUpdatingStatus(false);
           return;
         }
         if (!metodeBayar) {
-          setError('Metode bayar wajib dipilih untuk status Lunas');
+          showError('Metode bayar wajib dipilih untuk status Lunas');
           setIsUpdatingStatus(false);
           return;
         }
@@ -508,11 +495,11 @@ export default function TransaksiPage() {
         kmServis: reviewTransaksi.kmServis,
         keluhan: reviewTransaksi.keluhan,
       });
-      setSuccess(`Transaksi berhasil ${isReviewFromUpdate ? 'diperbarui' : 'dibuat'} & status menjadi "${reviewStatus}"`);
+      showSuccess(`Transaksi berhasil ${isReviewFromUpdate ? 'diperbarui' : 'dibuat'} & status menjadi "${reviewStatus}"`);
       setReviewTransaksi(null);
       await loadTransaksi(1);
     } catch (err: any) {
-      setError(err.message || 'Gagal memperbarui status');
+      showError(err.message || 'Gagal memperbarui status');
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -525,11 +512,11 @@ export default function TransaksiPage() {
     setIsDeleting(true);
     try {
       await transaksiApi.delete(deleteConfirmId);
-      setSuccess('Transaksi berhasil dihapus');
+      showSuccess('Transaksi berhasil dihapus');
       setDeleteConfirmId(null);
       await loadTransaksi(pagination.currentPage);
     } catch (err: any) {
-      setError(err.message || 'Gagal menghapus transaksi');
+      showError(err.message || 'Gagal menghapus transaksi');
       setDeleteConfirmId(null);
     } finally { setIsDeleting(false); }
   };
@@ -590,10 +577,10 @@ export default function TransaksiPage() {
         total_harga: 0, status_transaksi: 'testing',
       };
       await printToSerialPort(port, td, baud);
-      setSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
+      showSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
     } catch {
       if (baud === 9600) return testPrintPort(port, index, 115200);
-      setError('Gagal cetak tes port');
+      showError('Gagal cetak tes port');
     } finally { setIsTestingPort(null); }
   };
 
@@ -612,10 +599,10 @@ export default function TransaksiPage() {
         : undefined;
       if (bleDevice) { await connectAndPrint(td, bleDevice); }
       else { await connectAndPrint(td); }
-      setSuccess('✅ Test BLE BERHASIL!');
+      showSuccess('✅ Test BLE BERHASIL!');
     } catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        setError(`Test BLE gagal: ${err.message}`);
+        showError(`Test BLE gagal: ${err.message}`);
     } finally { setIsTestingBluetooth(false); }
   };
 
@@ -637,10 +624,10 @@ export default function TransaksiPage() {
       });
       const name = device.name || 'Bluetooth Printer';
       saveDefaultPrinter({ type: 'bluetooth', name });
-      setSuccess(`Printer "${name}" disimpan`);
+      showSuccess(`Printer "${name}" disimpan`);
     } catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        setError(err.message || 'Gagal memilih printer Bluetooth');
+        showError(err.message || 'Gagal memilih printer Bluetooth');
     } finally { setIsSavingPrinter(false); }
   };
 
@@ -650,15 +637,15 @@ export default function TransaksiPage() {
     try { port = await requestSerialPort(); }
     catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        setError(err.message || 'Gagal memilih port');
+        showError(err.message || 'Gagal memilih port');
       setIsSavingPrinter(false); return;
     }
     try {
       const info = port.getInfo();
       const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
       saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
-      setSuccess('Port USB disimpan');
-    } catch (err: any) { setError(err.message || 'Gagal'); }
+      showSuccess('Port USB disimpan');
+    } catch (err: any) { showError(err.message || 'Gagal'); }
     finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
   };
 
@@ -671,30 +658,30 @@ export default function TransaksiPage() {
         const authorized = await getAuthorizedBluetoothDevices();
         const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
         if (bleDevice) {
-          try { await connectAndPrint(printData, bleDevice); setSuccess('✅ Struk dicetak via Bluetooth'); return; }
+          try { await connectAndPrint(printData, bleDevice); showSuccess('✅ Struk dicetak via Bluetooth'); return; }
           catch (e) {
             const ports = await getAuthorizedSerialPorts();
             if (ports.length > 0) {
               await printToSerialPort(ports[0], printData, (defaultPrinter as any).baud || 115200);
-              setSuccess('✅ Struk dicetak'); return;
+              showSuccess('✅ Struk dicetak'); return;
             }
             throw e;
           }
         }
         await connectAndPrint(printData);
-        setSuccess('✅ Struk dicetak via Bluetooth');
+        showSuccess('✅ Struk dicetak via Bluetooth');
       } else if (defaultPrinter.type === 'usb') {
         const ports = await getAuthorizedSerialPorts();
-        if (!ports.length) { setError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
+        if (!ports.length) { showError('Port USB tidak tersedia. Buka pengaturan printer.'); return; }
         const cfg = defaultPrinter as any;
         const port = ports.find(p => { const i = p.getInfo(); return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid; }) || ports[0];
         await printToSerialPort(port, printData, cfg.baud || 115200);
-        setSuccess('✅ Struk dicetak via USB');
+        showSuccess('✅ Struk dicetak via USB');
       } else {
         printReceiptHTML(printData);
       }
     } catch (err: any) {
-      setError(err.message || 'Gagal mencetak');
+      showError(err.message || 'Gagal mencetak');
     } finally { setIsPrinting(false); }
   };
 
@@ -702,10 +689,10 @@ export default function TransaksiPage() {
     const target = printTarget || detailTransaksi;
     if (!target) return;
     setShowPrintModal(false);
-    try { await connectAndPrint(buildPrintData(target)); setSuccess('Struk dicetak via Bluetooth'); }
+    try { await connectAndPrint(buildPrintData(target)); showSuccess('Struk dicetak via Bluetooth'); }
     catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        setError(err.message || 'Gagal mencetak');
+        showError(err.message || 'Gagal mencetak');
     }
   };
   const handlePrintUSB = async () => {
@@ -715,8 +702,8 @@ export default function TransaksiPage() {
     try { port = await requestSerialPort(); }
     catch { return; }
     setShowPrintModal(false);
-    try { await printToSerialPort(port, buildPrintData(target)); setSuccess('Struk dicetak via USB'); }
-    catch (err: any) { setError(err.message || 'Gagal mencetak USB'); }
+    try { await printToSerialPort(port, buildPrintData(target)); showSuccess('Struk dicetak via USB'); }
+    catch (err: any) { showError(err.message || 'Gagal mencetak USB'); }
   };
   const handlePrintPDF = () => {
     const target = printTarget || detailTransaksi;
@@ -769,21 +756,6 @@ export default function TransaksiPage() {
                 </button>
               </div>
             </div>
-
-            {/* {
-              error && <div className="acttoast acttoast-top acttoast-end">
-                <div className="actalert actalert-info">
-                  <span>{error}</span>
-                </div>
-              </div>
-            }
-            {
-              success && <div className="acttoast acttoast-top acttoast-end">
-                <div className="actalert actalert-success">
-                  <span>{success}</span>
-                </div>
-              </div>
-            } */}
 
             {/* Filter */}
             <div className="card grid grid-cols-1 md:grid-cols-4 gap-3 shadow-sm border border-gray-100">
@@ -1412,7 +1384,7 @@ export default function TransaksiPage() {
                               <button onClick={() => {
                                 const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
                                 saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: 9600, _idxHint: idx } as any);
-                                setSuccess(`Port ${idx + 1} dipilih`);
+                                showSuccess(`Port ${idx + 1} dipilih`);
                               }} className="px-2 py-1 rounded text-[9px] font-bold bg-blue-600 text-white hover:bg-blue-700">Pilih</button>
                             </div>
                           </div>
@@ -1466,39 +1438,6 @@ export default function TransaksiPage() {
             </div>
           )}
 
-          {/* Floating Toast Notification */}
-          {(error || success) && (
-            <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-              {error && (
-                <div
-                  onClick={() => setError('')}
-                  className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center space-x-3 text-white">
-                      <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                      <span className="text-sm font-semibold pr-2">{error}</span>
-                    </div>
-                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                  </div>
-                </div>
-              )}
-              {success && (
-                <div
-                  onClick={() => setSuccess('')}
-                  className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in hover:scale-[1.02] transition-transform duration-200"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center space-x-3 text-white">
-                      <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                      <span className="text-sm font-semibold pr-2">{success}</span>
-                    </div>
-                    <XMarkIcon className="h-5 w-5 text-white/80 shrink-0 hover:text-white" />
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </Layout>
       </ProtectedRoute>
     );
@@ -1696,14 +1635,14 @@ export default function TransaksiPage() {
                             <input type="number" min="1" max={b.stok} value={b.jumlah}
                               onChange={e => {
                                 const newJml = parseInt(e.target.value) || 1;
-                                if (newJml > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (${b.stok})`); return; }
+                                if (newJml > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (${b.stok})`); return; }
                                 setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newJml } : x));
                               }}
                               className="w-10 text-sm font-black text-center font-bold text-gray-900 bg-transparent border-none focus:ring-0 p-0" />
                             <button
                               onClick={() => {
                                 const newVal = b.jumlah + 1;
-                                if (newVal > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi`); return; }
+                                if (newVal > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi`); return; }
                                 setFormBarang(prev => prev.map((x, i) => i === idx ? { ...x, jumlah: newVal } : x));
                               }}
                               className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
@@ -2067,9 +2006,9 @@ export default function TransaksiPage() {
                         </div>
                         <button
                           onClick={() => {
-                            if (!manualNama.trim()) { setError('Nama layanan wajib diisi'); return; }
-                            if (manualHarga <= 0) { setError('Harga harus lebih dari 0'); return; }
-                            if (!manualMekanikId) { setError('Pilih mekanik terlebih dahulu'); return; }
+                            if (!manualNama.trim()) { showError('Nama layanan wajib diisi'); return; }
+                            if (manualHarga <= 0) { showError('Harga harus lebih dari 0'); return; }
+                            if (!manualMekanikId) { showError('Pilih mekanik terlebih dahulu'); return; }
                             const mek = mekanikMaster.find(m => m.id === manualMekanikId);
                             setFormLayanan(prev => [...prev, {
                               type: 'manual', layananId: 0,
@@ -2078,7 +2017,7 @@ export default function TransaksiPage() {
                               keterangan: manualKeterangan,
                             }]);
                             setManualNama(''); setManualHarga(0); setManualMekanikId(0); setManualKeterangan('');
-                            setError(''); setShowLayananModal(false);
+                            setShowLayananModal(false);
                           }}
                           className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
                         >+ Tambah Layanan Manual</button>
@@ -2119,10 +2058,9 @@ export default function TransaksiPage() {
                                     const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
                                     const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
                                     const mekId = parseInt(mekEl?.value);
-                                    if (!mekId) { setError('Pilih mekanik terlebih dahulu'); return; }
+                                    if (!mekId) { showError('Pilih mekanik terlebih dahulu'); return; }
                                     const mek = mekanikMaster.find(m => m.id === mekId);
                                     setFormLayanan(prev => [...prev, { type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
-                                    setError('');
                                   }} className="btn-primary text-sm px-4">Tambah</button>
                                 </div>
                               </div>
@@ -2197,14 +2135,13 @@ export default function TransaksiPage() {
                             <button onClick={() => {
                               const val = (document.getElementById(`jml-${b.id}`) as HTMLInputElement)?.value;
                               const count = parseInt(val) || 1;
-                              if (count > b.stok) { setError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
+                              if (count > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
                               if (existing) {
-                                if (existing.jumlah + count > b.stok) { setError(`Total qty ${b.namaBarang} melebihi stok`); return; }
+                                if (existing.jumlah + count > b.stok) { showError(`Total qty ${b.namaBarang} melebihi stok`); return; }
                                 setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
                               } else {
                                 setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, kodeBarang: b.kodeBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
                               }
-                              setError('');
                             }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
                               {existing ? 'BELI LAGI' : 'PILIH BARANG'}
                             </button>
@@ -2219,33 +2156,6 @@ export default function TransaksiPage() {
           </div>
         )}
 
-        {/* Floating Toast */}
-        {(error || success) && (
-          <div className="fixed top-20 right-6 z-[9999] flex flex-col gap-3 pointer-events-none">
-            {error && (
-              <div onClick={() => setError('')} className="alert alert-error shadow-2xl border-red-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in">
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center space-x-3 text-white">
-                    <ExclamationCircleIcon className="h-6 w-6 shrink-0" />
-                    <span className="text-sm font-semibold pr-2">{error}</span>
-                  </div>
-                  <XMarkIcon className="h-5 w-5 text-white/80 shrink-0" />
-                </div>
-              </div>
-            )}
-            {success && (
-              <div onClick={() => setSuccess('')} className="alert alert-success shadow-2xl border-green-400 pointer-events-auto min-w-[340px] cursor-pointer animate-toast-in">
-                <div className="flex items-center justify-between w-full">
-                  <div className="flex items-center space-x-3 text-white">
-                    <CheckCircleIcon className="h-6 w-6 shrink-0" />
-                    <span className="text-sm font-semibold pr-2">{success}</span>
-                  </div>
-                  <XMarkIcon className="h-5 w-5 text-white/80 shrink-0" />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </Layout>
     </ProtectedRoute >
   );

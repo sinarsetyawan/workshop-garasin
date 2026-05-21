@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { EyeIcon, EyeSlashIcon, BuildingStorefrontIcon } from '@/components/Icons';
+import { showSuccess, showError } from '@/lib/toast';
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -18,8 +19,6 @@ export default function RegisterPage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   
   const { register, isAuthenticated } = useAuth();
@@ -41,17 +40,15 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-    
+
     // Validation
     if (formData.password !== formData.confirmPassword) {
-      setError('Password dan konfirmasi password tidak cocok');
+      showError('Password dan konfirmasi password tidak cocok');
       return;
     }
-    
+
     if (formData.password.length < 6) {
-      setError('Password minimal 6 karakter');
+      showError('Password minimal 6 karakter');
       return;
     }
 
@@ -60,14 +57,14 @@ export default function RegisterPage() {
     try {
       const { confirmPassword, ...registerData } = formData;
       await register(registerData);
-      setSuccess('Registrasi berhasil! Silakan login dengan akun Anda.');
-      
+      showSuccess('Registrasi berhasil! Silakan login dengan akun Anda.');
+
       // Redirect to login after 2 seconds
       setTimeout(() => {
         router.push('/login');
       }, 2000);
     } catch (err: any) {
-      setError(err.message || 'Registrasi gagal. Silakan coba lagi.');
+      showError(err.message || 'Registrasi gagal. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
     }
@@ -93,18 +90,6 @@ export default function RegisterPage() {
           </div>
           
           <form className="space-y-5" onSubmit={handleSubmit}>
-            {error && (
-              <div className="bg-red-400/20 border border-red-400/50 text-white px-4 py-3 mb-4 rounded-lg">
-                {error}
-              </div>
-            )}
-            
-            {success && (
-              <div className="bg-green-400/20 border border-green-400/50 text-white px-4 py-3 mb-4 rounded-lg">
-                {success}
-              </div>
-            )}
-            
             <div className="space-y-4">
               <div>
                 <label htmlFor="nama_bengkel" className="block text-sm font-medium text-purple-100 mb-1">
