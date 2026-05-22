@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -11,9 +12,25 @@ interface SidebarProps {
   onToggleMinimize: () => void;
 }
 
+interface SubMenuItem {
+  title: string;
+  href: string;
+  permission?: string;
+}
+
+interface MenuItem {
+  title: string;
+  href: string;
+  icon: React.ReactNode;
+  permission?: string;
+  hasSubmenu?: boolean;
+  submenu?: SubMenuItem[];
+}
+
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
+  const { hasPermission } = useAuth();
 
   const toggleSubmenu = (title: string) => {
     if (isMinimized) {
@@ -53,10 +70,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     }
   }, [pathname]);
 
-  const menuItems = [
+  const menuItems: MenuItem[] = [
     {
       title: 'Dashboard',
       href: '/',
+      permission: 'MENU_DASHBOARD',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z" />
@@ -66,6 +84,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Pelanggan',
       href: '/pelanggan',
+      permission: 'MENU_PELANGGAN',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
@@ -75,6 +94,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Layanan',
       href: '/layanan',
+      permission: 'MENU_LAYANAN',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -85,6 +105,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Mekanik',
       href: '/mekanik',
+      permission: 'MENU_MEKANIK',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -94,16 +115,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Barang',
       href: '/barang',
+      permission: 'MENU_BARANG',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Data Barang',
-          href: '/barang'
-        },
-        {
-          title: 'Stok Log',
-          href: '/barang/stok-log'
-        }
+        { title: 'Data Barang', href: '/barang', permission: 'MENU_BARANG' },
+        { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -114,20 +130,12 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Transaksi',
       href: '/transaksi',
+      permission: 'MENU_TRANSAKSI',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Service',
-          href: '/transaksi'
-        },
-        {
-          title: 'Penjualan',
-          href: '/transaksi/penjualan'
-        },
-        {
-          title: 'Pembelian',
-          href: '/transaksi/pembelian'
-        }
+        { title: 'Service', href: '/transaksi', permission: 'MENU_TRANSAKSI' },
+        { title: 'Penjualan', href: '/transaksi/penjualan', permission: 'MENU_TRANSAKSI' },
+        { title: 'Pembelian', href: '/transaksi/pembelian', permission: 'MENU_TRANSAKSI' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -138,16 +146,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Pengembalian',
       href: '/retur',
+      permission: 'MENU_PENGEMBALIAN',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Retur Barang',
-          href: '/retur'
-        },
-        {
-          title: 'Refund Service',
-          href: '/refund'
-        }
+        { title: 'Retur Barang', href: '/retur', permission: 'MENU_PENGEMBALIAN' },
+        { title: 'Refund Service', href: '/refund', permission: 'MENU_PENGEMBALIAN' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -158,20 +161,12 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Master',
       href: '/master',
+      permission: 'MENU_MASTER',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Kategori Barang',
-          href: '/master/barang'
-        },
-        {
-          title: 'Daftar Kendaraan',
-          href: '/master/kendaraan'
-        },
-        {
-          title: 'Parameter',
-          href: '/master/parameter'
-        }
+        { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER' },
+        { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER' },
+        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -182,16 +177,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Jadwal',
       href: '/Jadwal',
+      permission: 'MENU_JADWAL',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Operasional',
-          href: '/jadwal/operasional'
-        },
-        {
-          title: 'Libur',
-          href: '/jadwal/operasional-khusus'
-        }
+        { title: 'Operasional', href: '/jadwal/operasional', permission: 'MENU_JADWAL' },
+        { title: 'Libur', href: '/jadwal/operasional-khusus', permission: 'MENU_JADWAL' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -202,6 +192,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Supplier',
       href: '/supplier',
+      permission: 'MENU_SUPPLIER',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -211,6 +202,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Antrian',
       href: '/antrian',
+      permission: 'MENU_ANTRIAN',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
@@ -220,6 +212,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Booking',
       href: '/booking',
+      permission: 'MENU_BOOKING',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
@@ -229,6 +222,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Tagihan Platform',
       href: '/tagihan-platform',
+      permission: 'MENU_TAGIHAN_PLATFORM',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
@@ -238,6 +232,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Cabang',
       href: '/cabang',
+      permission: 'MENU_CABANG',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
@@ -247,6 +242,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Perusahaan',
       href: '/perusahaan',
+      permission: 'MENU_PERUSAHAAN',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -256,20 +252,25 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Management User',
       href: '/user',
+      permission: 'MENU_USER',
       hasSubmenu: true,
       submenu: [
-        {
-          title: 'Cabang',
-          href: '/user/cabang'
-        },
-        {
-          title: 'Admin',
-          href: '/user/admin'
-        }
+        { title: 'Cabang', href: '/user/cabang', permission: 'MENU_USER' },
+        { title: 'Admin', href: '/user/admin', permission: 'MENU_USER' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+        </svg>
+      )
+    },
+    {
+      title: 'Role & Akses',
+      href: '/role',
+      permission: 'MENU_ROLE',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m0 0v2m0-2h2m-2 0h-2m9-6a9 9 0 11-18 0 9 9 0 0118 0zM12 7v4" />
         </svg>
       )
     },
@@ -284,6 +285,17 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     //   )
     // }
   ];
+
+  const visibleMenu: MenuItem[] = menuItems
+    .filter((item: MenuItem) => !item.permission || hasPermission(item.permission))
+    .map((item: MenuItem) => {
+      if (item.submenu) {
+        const filteredSub = item.submenu.filter((s: SubMenuItem) => !s.permission || hasPermission(s.permission));
+        return { ...item, submenu: filteredSub };
+      }
+      return item;
+    })
+    .filter((item: MenuItem) => !item.hasSubmenu || (item.submenu && item.submenu.length > 0));
 
   return (
     <>
@@ -323,7 +335,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
               <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
             )}
 
-            {menuItems.map((item, index) => {
+            {visibleMenu.map((item) => {
               const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href || pathname.startsWith(sub.href + '/')));
               const isSubmenuOpen = openSubmenus.includes(item.title);
 

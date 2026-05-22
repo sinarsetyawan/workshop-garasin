@@ -20,6 +20,7 @@ interface User {
   platformGraceUntil?: string | null;
   createdAt?: string;
   updatedAt?: string;
+  permissions?: string[];
 }
 
 interface AuthContextType {
@@ -38,6 +39,7 @@ interface AuthContextType {
   }) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: any) => Promise<void>;
+  hasPermission: (code: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -198,6 +200,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const hasPermission = (code: string) => {
+    if (!code) return true;
+    return user?.permissions?.includes(code) ?? false;
+  };
+
   const value: AuthContextType = {
     user,
     isLoading,
@@ -207,6 +214,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     register,
     logout,
     updateProfile,
+    hasPermission,
   };
 
   return (

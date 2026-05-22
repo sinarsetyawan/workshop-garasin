@@ -7,6 +7,7 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
   PencilIcon,
@@ -136,6 +137,7 @@ interface HistoriServiceDetail {
 }
 
 export default function PelangganPage() {
+  const { hasPermission } = useAuth();
   const [pelanggan, setPelanggan] = useState<Pelanggan[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -667,13 +669,15 @@ export default function PelangganPage() {
               <h1 className="text-2xl font-bold text-gray-900">Pelanggan</h1>
               <p className="text-gray-600">Kelola data pelanggan bengkel Anda</p>
             </div>
-            <button
-              onClick={() => setShowModal(true)}
-              className="btn-primary flex items-center"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Pelanggan
-            </button>
+            {hasPermission('PELANGGAN_CREATE') && (
+              <button
+                onClick={() => setShowModal(true)}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Pelanggan
+              </button>
+            )}
           </div>
 
           {/* Search */}

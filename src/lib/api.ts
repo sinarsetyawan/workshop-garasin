@@ -1108,4 +1108,26 @@ export const tagihanPlatformApi = {
   delete: (id: number) => apiClient.delete(`/tagihan-platform/${id}`),
 };
 
+// Role API
+export const roleApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    return apiClient.get(`/role?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get(`/role/${id}`),
+  create: (data: { name: string; description?: string; permissionIds: number[] }) =>
+    apiClient.post('/role', data),
+  update: (data: { id: number; name: string; description?: string; permissionIds: number[] }) =>
+    apiClient.post('/role/update-role', data),
+  delete: (id: number) => apiClient.delete(`/role/${id}`),
+};
+
+// Permission API
+export const permissionApi = {
+  getAll: () => apiClient.get('/permission'),
+};
+
 export default apiClient;
