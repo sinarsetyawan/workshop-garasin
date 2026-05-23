@@ -68,7 +68,9 @@ class ApiClient {
         return this.handleResponse<T>(retryResponse);
       }
       // Refresh gagal → cookie sudah expired/tidak valid → redirect ke login.
-      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      const PUBLIC_PATHS = ['/login', '/reset-password'];
+      const isPublic = PUBLIC_PATHS.some(p => window.location.pathname.startsWith(p));
+      if (typeof window !== 'undefined' && !isPublic) {
         window.location.href = '/login';
       }
     }
