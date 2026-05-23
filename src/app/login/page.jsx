@@ -3,10 +3,14 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon } from '@heroicons/react/24/outline';
+import { authApi } from '@/lib/api';
+import { showSuccess } from '@/lib/toast';
+import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState('login');
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
   const [loginData, setLoginData] = useState({
     email: '',
     password: '',
@@ -94,6 +98,31 @@ export default function AuthPage() {
       });
     } catch (err) {
       setError(err?.message || 'Registrasi gagal. Silakan coba lagi.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (!forgotEmail.trim()) {
+      setError('Email wajib diisi');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await authApi.forgotPassword(forgotEmail.trim());
+      const msg = 'Jika email terdaftar, link reset password telah dikirim ke email Anda. Silakan cek inbox.';
+      showSuccess(msg);
+      setSuccess(msg);
+      setForgotEmail('');
+      setForgotMode(false);
+    } catch (err) {
+      // Tetap tampilkan pesan generic supaya tidak leak info. Hanya rate-limit yang
+      // benar-benar 4xx — pesannya tetap aman ditampilkan.
+      setError(err?.message || 'Gagal memproses permintaan. Coba lagi sebentar.');
     } finally {
       setIsLoading(false);
     }
@@ -190,8 +219,70 @@ export default function AuthPage() {
               </div>
             )}
 
+            {/* Forgot Password Form (overrides login tab) */}
+            {activeTab === 'login' && forgotMode && (
+              <form onSubmit={handleForgotSubmit} className="space-y-4">
+                <div className="mb-2">
+                  <button
+                    type="button"
+                    onClick={() => { setForgotMode(false); setError(''); setSuccess(''); }}
+                    className="inline-flex items-center text-sm text-gray-500 hover:text-blue-600"
+                  >
+                    <ArrowLeftIcon className="h-4 w-4 mr-1" />
+                    Kembali ke login
+                  </button>
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900 mb-1">Lupa Password?</h2>
+                  <p className="text-sm text-gray-500">
+                    Masukkan email akun Anda. Kami akan kirim link reset ke email tersebut.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="forgot-email" className="block text-sm font-medium text-gray-700 mb-2">
+                    Email
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <EnvelopeIcon className="h-5 w-5 text-gray-400" />
+                    </div>
+                    <input
+                      id="forgot-email"
+                      type="email"
+                      name="email"
+                      required
+                      autoComplete="email"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                      placeholder="nama@email.com"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 text-white py-3 px-4 rounded-lg font-medium hover:from-blue-700 hover:to-cyan-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl"
+                >
+                  {isLoading ? (
+                    <div className="flex items-center justify-center">
+                      <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Mengirim...
+                    </div>
+                  ) : (
+                    'Kirim Link Reset'
+                  )}
+                </button>
+              </form>
+            )}
+
             {/* Login Form */}
-            {activeTab === 'login' && (
+            {activeTab === 'login' && !forgotMode && (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 <div>
                   <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-2">
@@ -246,6 +337,16 @@ export default function AuthPage() {
                       )}
                     </button>
                   </div>
+                </div>
+
+                <div className="flex justify-end -mt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setForgotMode(true); setError(''); setSuccess(''); setForgotEmail(loginData.email); }}
+                    className="text-sm text-blue-600 hover:text-blue-700 hover:underline"
+                  >
+                    Lupa password?
+                  </button>
                 </div>
 
                 <button
