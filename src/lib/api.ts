@@ -1027,6 +1027,13 @@ export const roleApi = {
     if (params?.search) queryParams.append('search', params.search);
     return apiClient.get(`/role?${queryParams.toString()}`);
   },
+  getAllCabang: (params?: { page?: number; perPage?: number; search?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    return apiClient.get(`/role/cabang?${queryParams.toString()}`);
+  },
   getById: (id: number) => apiClient.get(`/role/${id}`),
   create: (data: { name: string; description?: string; permissionIds: number[] }) =>
     apiClient.post('/role', data),

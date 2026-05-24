@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { userApi, cabangApi } from '@/lib/api';
+import { userApi, cabangApi, roleApi } from '@/lib/api';
 import {
   PlusIcon,
   PencilIcon,
@@ -41,6 +41,12 @@ interface CabangOption {
   kode_cabang: string | null;
 }
 
+interface RoleOption {
+  id: number;
+  name: string;
+  description: string;
+}
+
 interface PaginationInfo {
   currentPage: number;
   perPage: number;
@@ -74,6 +80,7 @@ const statusBadgeClass = (s: string | null) => {
 export default function UserPage() {
   const [list, setList] = useState<UserItem[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
+  const [roleList, setRoleList] = useState<RoleOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -118,9 +125,20 @@ export default function UserPage() {
     }
   }, []);
 
+  const loadRoles = useCallback(async () => {
+    try {
+      const res = await roleApi.getAllCabang({ perPage: 100 });
+      const items: RoleOption[] = (res as any)?.data?.data ?? [];
+      setRoleList(Array.isArray(items) ? items : []);
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
   useEffect(() => {
     loadCabang();
-  }, [loadCabang]);
+    loadRoles();
+  }, [loadCabang, loadRoles]);
 
   // ─── Load users ─────────────────────────────────────────────────────────────
 
@@ -628,15 +646,18 @@ export default function UserPage() {
 
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Role ID
+                        Role
                       </label>
-                      <input
-                        type="number"
+                      <select
                         className="input-field"
-                        placeholder="Contoh: 2"
                         value={formData.roleId}
                         onChange={e => setFormData(prev => ({ ...prev, roleId: e.target.value }))}
-                      />
+                      >
+                        <option value="">Pilih Role</option>
+                        {roleList.map(r => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
