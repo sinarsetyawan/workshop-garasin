@@ -56,6 +56,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/jadwal')) {
       setOpenSubmenus(prev => prev.includes('Jadwal') ? prev : [...prev, 'Jadwal']);
     }
+     if (pathname.startsWith('/profile')) {
+      setOpenSubmenus(prev => prev.includes('Profile & Pengaturan') ? prev : [...prev, 'Profile & Pengaturan']);
+    }
     if (pathname.startsWith('/user')) {
       setOpenSubmenus(prev => prev.includes('Management User') ? prev : [...prev, 'Management User']);
     }
@@ -274,16 +277,15 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         </svg>
       )
     },
-
-    // {
-    //   title: 'Laporan',
-    //   href: '/laporan',
-    //   icon: (
-    //     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    //       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m0-4l4-4m-4-4l4-4m0 0l-4 4m4-4l4-4m-4 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2-2m0 4l-4 4m0-4l4 4m0-8l-4-4m4 4l-4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0-4l-4 4m0-4l4 4m0 4l-2-2m2 2l-2 2m0-4l-2-2m2 2l-2 2m0 4l-4 4m0-4l4 4" />
-    //     </svg>
-    //   )
-    // }
+    {
+      title: 'Profile & Pengaturan',
+      href: '/profile',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m0 0v2m0-2h2m-2 0h-2m9-6a9 9 0 11-18 0 9 9 0 0118 0zM12 7v4" />
+        </svg>
+      )
+    }
   ];
 
   const visibleMenu: MenuItem[] = menuItems

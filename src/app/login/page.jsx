@@ -16,12 +16,11 @@ export default function AuthPage() {
     password: '',
   });
   const [registerData, setRegisterData] = useState({
-    nama_bengkel: '',
-    nama_pemilik: '',
+    nama: '',
     email: '',
     password: '',
     confirmPassword: '',
-    no_telepon: '',
+    noTelepon: '',
     alamat: '',
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -88,12 +87,11 @@ export default function AuthPage() {
       setSuccess('Registrasi berhasil! Silakan login dengan akun Anda.');
       setActiveTab('login');
       setRegisterData({
-        nama_bengkel: '',
-        nama_pemilik: '',
+        nama: '',
         email: '',
         password: '',
         confirmPassword: '',
-        no_telepon: '',
+        noTelepon: '',
         alamat: '',
       });
     } catch (err) {
@@ -410,30 +408,9 @@ export default function AuthPage() {
             {/* Register Form */}
             {activeTab === 'register' && (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-4">                  
                   <div>
-                    <label htmlFor="nama_bengkel" className="block text-sm font-medium text-gray-700 mb-2">
-                      Nama Bengkel
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <BuildingStorefrontIcon className="h-5 w-5 text-gray-400" />
-                      </div>
-                      <input
-                        id="nama_bengkel"
-                        type="text"
-                        name="nama_bengkel"
-                        required
-                        value={registerData.nama_bengkel}
-                        onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                        placeholder="Bengkel ABC"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="nama_pemilik" className="block text-sm font-medium text-gray-700 mb-2">
+                    <label htmlFor="nama" className="block text-sm font-medium text-gray-700 mb-2">
                       Nama Pemilik
                     </label>
                     <div className="relative">
@@ -441,11 +418,11 @@ export default function AuthPage() {
                         <UserIcon className="h-5 w-5 text-gray-400" />
                       </div>
                       <input
-                        id="nama_pemilik"
+                        id="nama"
                         type="text"
-                        name="nama_pemilik"
+                        name="nama"
                         required
-                        value={registerData.nama_pemilik}
+                        value={registerData.nama}
                         onChange={handleRegisterChange}
                         className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
                         placeholder="John Doe"
@@ -475,19 +452,19 @@ export default function AuthPage() {
                   </div>
 
                   <div>
-                    <label htmlFor="no_telepon" className="block text-sm font-medium text-gray-700 mb-2">
-                      No. Telepon
+                    <label htmlFor="noTelepon" className="block text-sm font-medium text-gray-700 mb-2">
+                      No. whatsapp/Telepon
                     </label>
                     <div className="relative">
                       <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <PhoneIcon className="h-5 w-5 text-gray-400" />
                       </div>
                       <input
-                        id="no_telepon"
+                        id="noTelepon"
                         type="tel"
-                        name="no_telepon"
+                        name="noTelepon"
                         required
-                        value={registerData.no_telepon}
+                        value={registerData.noTelepon}
                         onChange={handleRegisterChange}
                         className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
                         placeholder="08123456789"

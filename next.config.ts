@@ -25,7 +25,7 @@ const nextConfig: NextConfig = {
       '/api/auth/register',
       '/api/auth/refresh',
       '/api/auth/logout',
-      '/api/auth/profile',
+      '/api/auth/me',
       '/api/auth/google-auth',
       '/api/auth/forgot-password',
       '/api/auth/reset-password',

@@ -147,20 +147,18 @@ export const apiClient = new ApiClient();
 // Response body hanya berisi data user; tidak lagi memuat access_token / refresh_token.
 export const authApi = {
   register: (data: {
-    nama_bengkel: string;
-    nama_pemilik: string;
+    nama: string;
     email: string;
     password: string;
-    no_telepon: string;
+    noTelepon: string;
     alamat: string;
   }) => apiClient.post('/auth/register', data),
 
   login: (data: { email: string; password: string }) =>
     apiClient.post<any>('/auth/login', data),
 
-  profile: () => apiClient.get('/auth/profile'),
-
-  updateProfile: (data: any) => apiClient.put('/auth/profile', data),
+  // Restore user state via HttpOnly cookie — dipanggil saat AuthContext mount.
+  me: () => apiClient.get('/auth/me'),
 
   // Refresh token dibaca dari HttpOnly cookie REFRESH_TOKEN oleh backend.
   refresh: () => apiClient.post('/auth/refresh', {}),
@@ -538,6 +536,9 @@ const buildUserListQuery = (params?: {
 
 export const userApi = {
   getById: (id: number) => apiClient.get(`/users/${id}`),
+
+  updateSelf: (data: { nama?: string; noTelepon?: string; alamat?: string; newPassword?: string }) =>
+    apiClient.post('/users/me', data),
 
   admin: {
     getAll: (params?: {

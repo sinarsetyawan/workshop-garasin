@@ -8,11 +8,14 @@ interface User {
   id: number;
   email: string;
   nama?: string;
+  noTelepon?: string;
+  alamat?: string;
   role?: string | number;
   roleNama?: string;
   googleId?: string | null;
   profilePicture?: string | null;
   emailVerified?: boolean | string | null;
+  perusahaanId?: number;
   namaPerusahaan?: string;
   namaCabang?: string;
   statusPlatform?: string;
@@ -30,15 +33,14 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   register: (data: {
-    nama_bengkel: string;
-    nama_pemilik: string;
+    nama: string;
     email: string;
     password: string;
-    no_telepon: string;
+    noTelepon: string;
     alamat: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (data: any) => Promise<void>;
+  updateUser: (updates: Partial<User>) => void;
   hasPermission: (code: string) => boolean;
 }
 
@@ -63,28 +65,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const isAuthenticated = !!user;
 
-  // Inisialisasi satu kali saat mount: cek cookie backend.
+  // Restore user state via /api/auth/me — otentikasi pakai HttpOnly cookie.
+  // Tidak ada data sensitif yang dipersist di browser storage.
   useEffect(() => {
     let cancelled = false;
-
-    const initAuth = async () => {
+    (async () => {
       try {
-        const response = await authApi.profile();
+        const response = await authApi.me();
         if (!cancelled && response.status && response.data) {
           setUser(response.data as User);
         }
       } catch {
-        // Tidak authenticated — biarkan user = null.
+        // 401 / cookie invalid → user tetap null
       } finally {
         if (!cancelled) setIsLoading(false);
       }
-    };
-
-    initAuth();
+    })();
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Hanya menangani Google OAuth exchange — hanya jalan saat status berubah jadi 'authenticated'
+  // Google OAuth exchange — hanya jalan saat status berubah jadi 'authenticated'
   // dan user belum terisi (belum exchange ke backend).
   useEffect(() => {
     if (status !== 'authenticated' || !session?.user || user) return;
@@ -134,7 +134,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (result?.error) {
         throw new Error(result.error);
       }
-      // Halaman akan redirect, callback NextAuth → useEffect initAuth → exchange ke backend.
     } catch (error) {
       console.error('Google login error:', error);
       setIsLoading(false);
@@ -143,11 +142,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const register = async (data: {
-    nama_bengkel: string;
-    nama_pemilik: string;
+    nama: string;
     email: string;
     password: string;
-    no_telepon: string;
+    noTelepon: string;
     alamat: string;
   }) => {
     try {
@@ -166,13 +164,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = async () => {
     try {
-      // Panggil backend agar cookie ter-clear & token di-blacklist.
       await authApi.logout();
     } catch (err) {
       console.error('Logout error:', err);
     }
 
-    // Bersihkan session NextAuth (Google).
     if (session) {
       await signOut({ redirect: false });
     }
@@ -183,21 +179,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const updateProfile = async (data: any) => {
-    try {
-      setIsLoading(true);
-      const response = await authApi.updateProfile(data);
-      if (response.status && response.data) {
-        setUser(response.data as User);
-      } else {
-        throw new Error(response.message || 'Profile update failed');
-      }
-    } catch (error) {
-      console.error('Profile update error:', error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
+  // Patch in-memory user state — dipakai setelah update profil / perusahaan
+  // supaya UI langsung reflek tanpa perlu round-trip ke /me.
+  const updateUser = (updates: Partial<User>) => {
+    setUser(prev => (prev ? { ...prev, ...updates } : prev));
   };
 
   const hasPermission = (code: string) => {
@@ -213,7 +198,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     loginWithGoogle,
     register,
     logout,
-    updateProfile,
+    updateUser,
     hasPermission,
   };
 

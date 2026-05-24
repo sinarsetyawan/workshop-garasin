@@ -30,6 +30,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/perusahaan': 'MENU_PERUSAHAAN',
   '/user': 'MENU_USER',
   '/role': 'MENU_ROLE',
+  '/profile': 'MENU_PROFILE',
 };
 
 function resolvePermissionFromPath(pathname: string): string | null {
