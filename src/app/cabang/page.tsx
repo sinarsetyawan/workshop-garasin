@@ -23,8 +23,28 @@ interface Cabang {
   telepon: string | null;
   perusahaan_id: number | null;
   nama_perusahaan: string | null;
+  status: string | null;
   created_at: string | null;
 }
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Semua Status' },
+  { value: '1', label: 'Aktif' },
+  { value: '0', label: 'Non-aktif' },
+];
+
+const statusLabel = (s: string | null) => {
+  if (s === '1') return 'Aktif';
+  if (s === '0') return 'Non-aktif';
+  return '-';
+};
+
+const statusBadgeClass = (s: string | null) =>
+  s === '1'
+    ? 'bg-green-100 text-green-700'
+    : s === '0'
+    ? 'bg-gray-100 text-gray-600'
+    : 'bg-gray-100 text-gray-500';
 
 interface PaginationInfo {
   currentPage: number;
@@ -53,6 +73,7 @@ export default function CabangPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -79,6 +100,7 @@ export default function CabangPage() {
         page,
         limit: pagination.perPage,
         search: searchTerm || undefined,
+        status: statusFilter || undefined,
       });
       const resData = (res as any)?.data;
       const items: Cabang[] = resData?.data ?? [];
@@ -97,7 +119,7 @@ export default function CabangPage() {
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, pagination.perPage]);
+  }, [searchTerm, statusFilter, pagination.perPage]);
 
   useEffect(() => {
     loadCabang(1);
@@ -207,17 +229,28 @@ export default function CabangPage() {
             </button>
           </div>
 
-          {/* Search */}
+          {/* Search & Filter */}
           <div className="card">
-            <div className="relative max-w-sm">
-              <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Cari nama atau kode cabang..."
-                className="input-field pl-10"
-                value={inputSearch}
-                onChange={e => setInputSearch(e.target.value)}
-              />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="relative md:col-span-2">
+                <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Cari nama atau kode cabang..."
+                  className="input-field pl-10"
+                  value={inputSearch}
+                  onChange={e => setInputSearch(e.target.value)}
+                />
+              </div>
+              <select
+                className="input-field"
+                value={statusFilter}
+                onChange={e => setStatusFilter(e.target.value)}
+              >
+                {STATUS_OPTIONS.map(s => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -240,6 +273,7 @@ export default function CabangPage() {
                         <th className="table-header">Alamat</th>
                         <th className="table-header">Telepon</th>
                         <th className="table-header">Perusahaan</th>
+                        <th className="table-header">Status</th>
                         <th className="table-header">Dibuat</th>
                         <th className="table-header">Aksi</th>
                       </tr>
@@ -247,7 +281,7 @@ export default function CabangPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {list.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada cabang yang ditemukan' : 'Belum ada data cabang'}
                           </td>
                         </tr>
@@ -268,6 +302,11 @@ export default function CabangPage() {
                             </td>
                             <td className="table-cell text-sm text-gray-600">
                               {item.nama_perusahaan || '-'}
+                            </td>
+                            <td className="table-cell">
+                              <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(item.status)}`}>
+                                {statusLabel(item.status)}
+                              </span>
                             </td>
                             <td className="table-cell text-sm text-gray-500">
                               {formatDateTime(item.created_at)}
@@ -340,6 +379,12 @@ export default function CabangPage() {
                           <div className="flex justify-between text-xs text-gray-500">
                             <span>Perusahaan:</span>
                             <span className="text-gray-700">{item.nama_perusahaan || '-'}</span>
+                          </div>
+                          <div className="flex justify-between items-center text-xs text-gray-500">
+                            <span>Status:</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium leading-none ${statusBadgeClass(item.status)}`}>
+                              {statusLabel(item.status)}
+                            </span>
                           </div>
                           <div className="flex justify-between text-xs text-gray-500">
                             <span>Dibuat:</span>

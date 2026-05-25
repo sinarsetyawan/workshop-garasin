@@ -598,11 +598,12 @@ export const perusahaanApi = {
 };
 
 export const cabangApi = {
-  getAll: (params?: { page?: number; limit?: number; search?: string }) => {
+  getAll: (params?: { page?: number; limit?: number; search?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('limit', (params?.limit ?? 10).toString());
     if (params?.search) queryParams.append('search', params.search);
+    if (params?.status !== undefined && params.status !== '') queryParams.append('status', params.status);
     return apiClient.get(`/cabang?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/cabang/${id}`),
@@ -1045,6 +1046,16 @@ export const roleApi = {
 // Permission API
 export const permissionApi = {
   getAll: () => apiClient.get('/permission'),
+};
+
+// Report API (daily / monthly / yearly aggregated reports)
+export const reportApi = {
+  getDaily: (date: string, cabangId: number) =>
+    apiClient.get(`/report/daily?date=${encodeURIComponent(date)}&cabangId=${cabangId}`),
+  getMonthly: (month: string, cabangId: number) =>
+    apiClient.get(`/report/monthly?month=${encodeURIComponent(month)}&cabangId=${cabangId}`),
+  getYearly: (year: number, cabangId: number) =>
+    apiClient.get(`/report/yearly?year=${year}&cabangId=${cabangId}`),
 };
 
 export default apiClient;
