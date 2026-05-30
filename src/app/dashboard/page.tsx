@@ -205,10 +205,10 @@ export default function DashboardPage() {
             <h2 className="text-base font-semibold text-gray-700 mb-3">Aksi Cepat</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
-                { href: '/transaksi/create', icon: FileText, label: 'Transaksi Baru', desc: 'Buat servis', bg: 'bg-blue-50 hover:bg-blue-100', icon_color: 'text-blue-600', text_color: 'text-blue-900', desc_color: 'text-blue-500' },
-                { href: '/pelanggan/create', icon: Users, label: 'Pelanggan Baru', desc: 'Tambah pelanggan', bg: 'bg-emerald-50 hover:bg-emerald-100', icon_color: 'text-emerald-600', text_color: 'text-emerald-900', desc_color: 'text-emerald-500' },
-                { href: '/layanan/create', icon: Wrench, label: 'Layanan Baru', desc: 'Tambah layanan', bg: 'bg-purple-50 hover:bg-purple-100', icon_color: 'text-purple-600', text_color: 'text-purple-900', desc_color: 'text-purple-500' },
-                { href: '/barang/create', icon: Package, label: 'Barang Baru', desc: 'Tambah barang', bg: 'bg-orange-50 hover:bg-orange-100', icon_color: 'text-orange-600', text_color: 'text-orange-900', desc_color: 'text-orange-500' },
+                { href: '/transaksi', icon: FileText, label: 'Transaksi Baru', desc: 'Buat servis', bg: 'bg-blue-50 hover:bg-blue-100', icon_color: 'text-blue-600', text_color: 'text-blue-900', desc_color: 'text-blue-500' },
+                { href: '/pelanggan', icon: Users, label: 'Pelanggan Baru', desc: 'Tambah pelanggan', bg: 'bg-emerald-50 hover:bg-emerald-100', icon_color: 'text-emerald-600', text_color: 'text-emerald-900', desc_color: 'text-emerald-500' },
+                { href: '/layanan', icon: Wrench, label: 'Layanan Baru', desc: 'Tambah layanan', bg: 'bg-purple-50 hover:bg-purple-100', icon_color: 'text-purple-600', text_color: 'text-purple-900', desc_color: 'text-purple-500' },
+                { href: '/barang', icon: Package, label: 'Barang Baru', desc: 'Tambah barang', bg: 'bg-orange-50 hover:bg-orange-100', icon_color: 'text-orange-600', text_color: 'text-orange-900', desc_color: 'text-orange-500' },
               ].map(({ href, icon: Icon, label, desc, bg, icon_color, text_color, desc_color }) => (
                 <a key={href} href={href}
                   className={`flex items-center gap-3 p-4 rounded-2xl transition-colors cursor-pointer ${bg}`}>

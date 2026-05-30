@@ -16,6 +16,7 @@ interface User {
   profilePicture?: string | null;
   emailVerified?: boolean | string | null;
   perusahaanId?: number;
+  cabangId?: number;
   namaPerusahaan?: string;
   namaCabang?: string;
   statusPlatform?: string;

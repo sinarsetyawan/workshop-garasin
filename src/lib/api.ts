@@ -463,6 +463,16 @@ export const mekanikApi = {
   delete: (id: number) => apiClient.delete(`/mekanik/${id}`),
 };
 
+// Kuota Antrian API
+export const kuotaApi = {
+  getAll: () => apiClient.get('/kuota'),
+  create: (data: { cabangId: number; kuotaOnline: number; kuotaWalkin: number }) =>
+    apiClient.post('/kuota', data),
+  update: (data: { id: number; kuotaOnline: number; kuotaWalkin: number }) =>
+    apiClient.post('/kuota/update-kuota', data),
+  delete: (id: number) => apiClient.delete(`/kuota/${id}`),
+};
+
 // Antrian API
 export const antrianApi = {
   getAll: (params?: {

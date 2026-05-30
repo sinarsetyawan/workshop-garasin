@@ -31,6 +31,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/user': 'MENU_USER',
   '/role': 'MENU_ROLE',
   '/profile': 'MENU_PROFILE',
+  '/kuota': 'MENU_KUOTA_BOOKING',
 };
 
 function resolvePermissionFromPath(pathname: string): string | null {
