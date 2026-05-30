@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,6 +31,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
   const { hasPermission } = useAuth();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const toggleSubmenu = (title: string) => {
     if (isMinimized) {
@@ -70,6 +71,14 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     }
     if (pathname.startsWith('/retur') || pathname.startsWith('/refund')) {
       setOpenSubmenus(prev => prev.includes('Pengembalian') ? prev : [...prev, 'Pengembalian']);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!scrollContainerRef.current) return;
+    const activeEl = scrollContainerRef.current.querySelector<HTMLElement>('[data-menu-active="true"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }, [pathname]);
 
@@ -357,7 +366,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         </div>
 
         {/* Scrollable Nav Area */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
+        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
           <nav className="space-y-1 px-4">
             {!isMinimized && (
               <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
@@ -372,6 +381,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                   <div key={item.title} className="flex flex-col mb-1">
                     <button
                       onClick={() => toggleSubmenu(item.title)}
+                      data-menu-active={isActive || undefined}
                       className={`group flex items-center justify-between rounded-xl px-3 py-2.5 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
                         }`}
                       title={isMinimized ? item.title : ''}
@@ -414,6 +424,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                   href={item.href}
                   onClick={() => { if (window.innerWidth < 1024) onClose(); }}
                   title={isMinimized ? item.title : ''}
+                  data-menu-active={isActive || undefined}
                   className={`group flex items-center rounded-xl px-3 py-2.5 mb-1 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
                     }`}
                 >
