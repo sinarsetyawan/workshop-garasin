@@ -33,6 +33,16 @@ const formatCurrency = (n: number) =>
 const formatDate = (s: string | null) =>
     s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 
+const formatDurasi = (minutes?: number | null) => {
+    const m = minutes ?? 0;
+    if (m <= 0) return '-';
+    const jam = Math.floor(m / 60);
+    const menit = m % 60;
+    if (jam === 0) return `${menit} menit`;
+    if (menit === 0) return `${jam} jam`;
+    return `${jam} jam ${menit} menit`;
+};
+
 const statusColor: Record<string, string> = {
     lunas: 'bg-green-100 text-green-700',
     selesai: 'bg-green-100 text-green-700',
@@ -962,7 +972,7 @@ export default function RefundPage() {
                                                                 <div key={l.id} className="bg-white border border-orange-100 rounded-xl p-3 flex justify-between items-center">
                                                                     <div>
                                                                         <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
-                                                                        <p className="text-[10px] text-indigo-500 font-mono font-bold uppercase">Layanan</p>
+                                                                        <p className="text-[10px] text-indigo-500 font-mono font-bold uppercase">Layanan{l.durasi ? ` · ⏱ ${formatDurasi(l.durasi)}` : ''}</p>
                                                                         <p className="text-xs text-gray-400 mt-0.5">1 × {formatCurrency(l.hargaLayanan || 0)}</p>
                                                                     </div>
                                                                     <p className="font-black text-gray-700 text-sm">{formatCurrency(l.hargaLayanan || 0)}</p>

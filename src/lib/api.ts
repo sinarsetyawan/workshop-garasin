@@ -265,9 +265,9 @@ export const layananApi = {
     return apiClient.get(`/layanan?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/layanan/${id}`),
-  create: (data: { namaLayanan: string; hargaLayanan: number; statusLayanan: string }) =>
+  create: (data: { namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
     apiClient.post('/layanan', data),
-  update: (data: { id: number; namaLayanan: string; hargaLayanan: number; statusLayanan: string }) =>
+  update: (data: { id: number; namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
     apiClient.post('/layanan/update-layanan', data),
   delete: (id: number) => apiClient.delete(`/layanan/${id}`),
 };
@@ -695,7 +695,7 @@ export const transaksiApi = {
   create: (data: {
     pelangganId: number;
     kendaraanId: number;
-    layanan: Array<{ layananId: number; mekanikId: number; keterangan?: string }>;
+    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikId: number; keterangan?: string }>;
     barang: Array<{ barangId: number; jumlah: number }>;
     diskon?: number;
     diskonPersen?: number;
@@ -711,7 +711,7 @@ export const transaksiApi = {
     id: number;
     pelangganId: number;
     kendaraanId: number;
-    layanan: Array<{ layananId: number; mekanikId: number; keterangan?: string }>;
+    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikId: number; keterangan?: string }>;
     barang: Array<{ barangId: number; jumlah: number }>;
     diskon?: number;
     diskonPersen?: number;

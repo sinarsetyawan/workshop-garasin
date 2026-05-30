@@ -45,6 +45,7 @@ interface Transaksi {
   tanggalServis: string;
   kmServis: number;
   keluhan: string;
+  estimasiPengerjaan?: number;
   subtotalLayanan: number;
   subtotalBarang: number;
   diskon: number;
@@ -70,6 +71,7 @@ interface TransaksiLayananItem {
   id: number;
   layananId: number;
   namaLayanan: string;
+  durasi?: number;
   hargaLayanan: number;
   mekanikId: number;
   namaMekanik: string;
@@ -107,6 +109,7 @@ interface Kendaraan {
 interface LayananData {
   id: number;
   namaLayanan: string;
+  durasi?: number;
   hargaLayanan: number;
   statusLayanan: string;
 }
@@ -141,6 +144,7 @@ interface FormLayanan {
   type: 'master' | 'manual';
   layananId: number;
   namaLayanan: string;
+  durasi: number;
   hargaLayanan: number;
   mekanikId: number;
   namaMekanik: string;
@@ -215,6 +219,7 @@ export default function TransaksiPage() {
   const [layananModalType, setLayananModalType] = useState<'master' | 'manual'>('master');
   const [manualNama, setManualNama] = useState('');
   const [manualHarga, setManualHarga] = useState(0);
+  const [manualDurasi, setManualDurasi] = useState(0);
   const [manualMekanikId, setManualMekanikId] = useState(0);
   const [manualKeterangan, setManualKeterangan] = useState('');
   const [showBarangModal, setShowBarangModal] = useState(false);
@@ -378,7 +383,7 @@ export default function TransaksiPage() {
     // Restore layanan
     setFormLayanan(item.layanan.map(l => ({
       type: (l.layananId ? 'master' : 'manual') as 'master' | 'manual',
-      layananId: l.layananId || 0, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan,
+      layananId: l.layananId || 0, namaLayanan: l.namaLayanan, durasi: l.durasi || 0, hargaLayanan: l.hargaLayanan,
       mekanikId: l.mekanikId, namaMekanik: l.namaMekanik, keterangan: l.keterangan || '',
     })));
     // Restore barang
@@ -391,6 +396,7 @@ export default function TransaksiPage() {
 
   const subtotalLayanan = formLayanan.reduce((s, l) => s + l.hargaLayanan, 0);
   const subtotalBarang = formBarang.reduce((s, b) => s + b.hargaSatuan * b.jumlah, 0);
+  const estimasiPengerjaan = formLayanan.reduce((s, l) => s + (l.durasi || 0), 0);
 
   // ─── Submit ────────────────────────────────────────────────────────────────
 
@@ -412,6 +418,7 @@ export default function TransaksiPage() {
           layananId: l.type === 'master' ? l.layananId : undefined,
           namaLayanan: l.type === 'manual' ? l.namaLayanan : undefined,
           harga: l.hargaLayanan,
+          durasi: l.durasi || 0,
           mekanikId: l.mekanikId,
           keterangan: l.keterangan,
         })),
@@ -481,6 +488,7 @@ export default function TransaksiPage() {
           layananId: l.layananId || undefined,
           namaLayanan: l.layananId ? undefined : l.namaLayanan,
           harga: l.hargaLayanan,
+          durasi: l.durasi || 0,
           mekanikId: l.mekanikId,
           keterangan: l.keterangan,
         })),
@@ -715,6 +723,15 @@ export default function TransaksiPage() {
   // ───────────────────────────────────────────────────────────────────────────
 
   const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
+  const formatDurasi = (minutes?: number | null) => {
+    const m = minutes ?? 0;
+    if (m <= 0) return '-';
+    const jam = Math.floor(m / 60);
+    const menit = m % 60;
+    if (jam === 0) return `${menit} menit`;
+    if (menit === 0) return `${jam} jam`;
+    return `${jam} jam ${menit} menit`;
+  };
   const formatDate = (s: string) => s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
 
   const statusServisColor: Record<string, string> = {
@@ -950,11 +967,18 @@ export default function TransaksiPage() {
                           <div>
                             <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
                             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Mekanik: {l.namaMekanik}</p>
+                            {!!l.durasi && <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">⏱ Durasi: {formatDurasi(l.durasi)}</p>}
                           </div>
                         </div>
                         <span className="font-black text-indigo-600 text-base">{formatCurrency(l.hargaLayanan)}</span>
                       </div>
                     ))}
+                    {!!reviewTransaksi.estimasiPengerjaan && (
+                      <div className="flex justify-between items-center px-1">
+                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Estimasi Pengerjaan</span>
+                        <span className="font-bold text-gray-600 text-sm">⏱ {formatDurasi(reviewTransaksi.estimasiPengerjaan)}</span>
+                      </div>
+                    )}
 
 
                     {/* Goods */}
@@ -1185,11 +1209,18 @@ export default function TransaksiPage() {
                               <p className="font-bold text-gray-900 uppercase">{l.namaLayanan}</p>
                               <div className="flex gap-2 mt-1">
                                 <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Mekanik: {l.namaMekanik}</span>
+                                {!!l.durasi && <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">⏱ {formatDurasi(l.durasi)}</span>}
                               </div>
                             </div>
                             <span className="font-bold text-gray-700">{formatCurrency(l.hargaLayanan)}</span>
                           </div>
                         ))}
+                        {!!detailTransaksi.estimasiPengerjaan && (
+                          <div className="flex justify-between items-center px-2 pt-1">
+                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Estimasi Pengerjaan</span>
+                            <span className="text-xs font-bold text-gray-600">⏱ {formatDurasi(detailTransaksi.estimasiPengerjaan)}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1569,6 +1600,7 @@ export default function TransaksiPage() {
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md uppercase tracking-wider">{l.namaMekanik}</span>
+                              {!!l.durasi && <span className="text-[10px] font-bold text-gray-500 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-md tracking-wider">⏱ {formatDurasi(l.durasi)}</span>}
                               {l.keterangan && <span className="text-[10px] text-gray-500 italic bg-gray-50 px-2 py-0.5 rounded-md border border-gray-100">{l.keterangan}</span>}
                             </div>
                           </div>
@@ -1583,9 +1615,17 @@ export default function TransaksiPage() {
                       </div>
                     ))}
                     {formLayanan.length > 0 && (
-                      <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center px-2">
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Subtotal Layanan</span>
-                        <span className="font-black text-indigo-600 text-lg">{formatCurrency(subtotalLayanan)}</span>
+                      <div className="pt-4 border-t border-dashed border-gray-200 space-y-2 px-2">
+                        {estimasiPengerjaan > 0 && (
+                          <div className="flex justify-between items-center">
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Estimasi Pengerjaan</span>
+                            <span className="font-bold text-gray-600 text-sm">⏱ {formatDurasi(estimasiPengerjaan)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between items-center">
+                          <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Subtotal Layanan</span>
+                          <span className="font-black text-indigo-600 text-lg">{formatCurrency(subtotalLayanan)}</span>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1992,6 +2032,11 @@ export default function TransaksiPage() {
                             value={manualHarga || ''} onChange={e => setManualHarga(parseInt(e.target.value) || 0)} />
                         </div>
                         <div>
+                          <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Durasi (menit)</label>
+                          <input type="number" min={0} placeholder="0" className="input-field text-sm bg-white border-gray-200"
+                            value={manualDurasi || ''} onChange={e => setManualDurasi(parseInt(e.target.value) || 0)} />
+                        </div>
+                        <div>
                           <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Mekanik *</label>
                           <select className="input-field text-sm bg-white border-gray-200"
                             value={manualMekanikId || ''} onChange={e => setManualMekanikId(parseInt(e.target.value) || 0)}>
@@ -2012,11 +2057,11 @@ export default function TransaksiPage() {
                             const mek = mekanikMaster.find(m => m.id === manualMekanikId);
                             setFormLayanan(prev => [...prev, {
                               type: 'manual', layananId: 0,
-                              namaLayanan: manualNama.trim(), hargaLayanan: manualHarga,
+                              namaLayanan: manualNama.trim(), durasi: manualDurasi, hargaLayanan: manualHarga,
                               mekanikId: manualMekanikId, namaMekanik: mek?.nama ?? '',
                               keterangan: manualKeterangan,
                             }]);
-                            setManualNama(''); setManualHarga(0); setManualMekanikId(0); setManualKeterangan('');
+                            setManualNama(''); setManualHarga(0); setManualDurasi(0); setManualMekanikId(0); setManualKeterangan('');
                             setShowLayananModal(false);
                           }}
                           className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
@@ -2043,6 +2088,7 @@ export default function TransaksiPage() {
                               <div>
                                 <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
                                 <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
+                                {!!l.durasi && <p className="text-[11px] font-medium text-gray-400 mt-0.5">⏱ {formatDurasi(l.durasi)}</p>}
                               </div>
                               {alreadyAdded && <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase">✓ Ditambahkan</span>}
                             </div>
@@ -2060,7 +2106,7 @@ export default function TransaksiPage() {
                                     const mekId = parseInt(mekEl?.value);
                                     if (!mekId) { showError('Pilih mekanik terlebih dahulu'); return; }
                                     const mek = mekanikMaster.find(m => m.id === mekId);
-                                    setFormLayanan(prev => [...prev, { type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
+                                    setFormLayanan(prev => [...prev, { type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, durasi: l.durasi || 0, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
                                   }} className="btn-primary text-sm px-4">Tambah</button>
                                 </div>
                               </div>

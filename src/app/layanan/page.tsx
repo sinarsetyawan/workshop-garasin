@@ -17,6 +17,7 @@ import {
 interface Layanan {
   id: number;
   namaLayanan: string;
+  durasi: number; // durasi proses layanan dalam menit
   hargaLayanan: number;
   statusLayanan: string; // "0" = non-aktif, "1" = aktif
   createdAt: string;
@@ -41,6 +42,17 @@ const formatCurrency = (amount: number) =>
     minimumFractionDigits: 0,
   }).format(amount);
 
+// Format durasi (menit) → "45 menit" / "1 jam 30 menit" / "2 jam"
+const formatDurasi = (minutes?: number | null) => {
+  const m = minutes ?? 0;
+  if (m <= 0) return '-';
+  const jam = Math.floor(m / 60);
+  const menit = m % 60;
+  if (jam === 0) return `${menit} menit`;
+  if (menit === 0) return `${jam} jam`;
+  return `${jam} jam ${menit} menit`;
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function LayananPage() {
@@ -62,6 +74,7 @@ export default function LayananPage() {
   const [editingLayanan, setEditingLayanan] = useState<Layanan | null>(null);
   const [formData, setFormData] = useState({
     namaLayanan: '',
+    durasi: '',
     hargaLayanan: '',
     statusLayanan: '1',
   });
@@ -116,7 +129,7 @@ export default function LayananPage() {
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ namaLayanan: '', hargaLayanan: '', statusLayanan: '1' });
+    setFormData({ namaLayanan: '', durasi: '', hargaLayanan: '', statusLayanan: '1' });
     setEditingLayanan(null);
     setShowModal(false);
   };
@@ -130,6 +143,7 @@ export default function LayananPage() {
     setEditingLayanan(item);
     setFormData({
       namaLayanan: item.namaLayanan,
+      durasi: item.durasi?.toString() ?? '',
       hargaLayanan: item.hargaLayanan.toString(),
       statusLayanan: item.statusLayanan,
     });
@@ -147,6 +161,11 @@ export default function LayananPage() {
       showError('Harga tidak valid');
       return;
     }
+    const durasi = parseInt(formData.durasi, 10);
+    if (isNaN(durasi) || durasi < 0) {
+      showError('Durasi tidak valid');
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -155,6 +174,7 @@ export default function LayananPage() {
         await layananApi.update({
           id: editingLayanan.id,
           namaLayanan: formData.namaLayanan.trim(),
+          durasi,
           hargaLayanan: harga,
           statusLayanan: formData.statusLayanan,
         });
@@ -162,6 +182,7 @@ export default function LayananPage() {
       } else {
         await layananApi.create({
           namaLayanan: formData.namaLayanan.trim(),
+          durasi,
           hargaLayanan: harga,
           statusLayanan: formData.statusLayanan,
         });
@@ -261,6 +282,7 @@ export default function LayananPage() {
                       <tr>
                         <th className="table-header">No</th>
                         <th className="table-header">Nama Layanan</th>
+                        <th className="table-header">Durasi</th>
                         <th className="table-header">Harga</th>
                         <th className="table-header">Status</th>
                         <th className="table-header">Aksi</th>
@@ -269,7 +291,7 @@ export default function LayananPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {layananList.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada layanan yang ditemukan' : 'Belum ada layanan'}
                           </td>
                         </tr>
@@ -280,6 +302,7 @@ export default function LayananPage() {
                               {(pagination.currentPage - 1) * pagination.perPage + idx + 1}
                             </td>
                             <td className="table-cell font-medium">{item.namaLayanan}</td>
+                            <td className="table-cell text-gray-600">{formatDurasi(item.durasi)}</td>
                             <td className="table-cell font-semibold text-green-600">
                               {formatCurrency(item.hargaLayanan)}
                             </td>
@@ -389,6 +412,25 @@ export default function LayananPage() {
                       value={formData.namaLayanan}
                       onChange={handleChange}
                     />
+                  </div>
+
+                  {/* Durasi */}
+                  <div>
+                    <label htmlFor="durasi" className="block text-sm font-medium text-gray-700 mb-1">
+                      Durasi Pengerjaan (menit) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      id="durasi"
+                      name="durasi"
+                      required
+                      min="0"
+                      className="input-field"
+                      placeholder="60"
+                      value={formData.durasi}
+                      onChange={handleChange}
+                    />
+                    <p className="text-xs text-gray-400 mt-1">Estimasi lama proses layanan, dipakai menghitung estimasi pengerjaan transaksi.</p>
                   </div>
 
                   {/* Harga */}

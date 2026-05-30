@@ -3,6 +3,7 @@ export interface TransaksiLayanan {
   id: number;
   layananId: number;
   namaLayanan: string;
+  durasi?: number;
   hargaLayanan: number;
   mekanikId: number;
   namaMekanik: string;
@@ -33,6 +34,7 @@ export interface Transaksi {
   tanggalServis: string;
   kmServis: number;
   keluhan: string;
+  estimasiPengerjaan?: number;
   subtotalLayanan: number;
   subtotalBarang: number;
   diskon: number;
@@ -161,6 +163,7 @@ export interface TransaksiInfoDisplay {
   layanan: Array<{
     id: number;
     namaLayanan: string;
+    durasi?: number;
     hargaLayanan: number;
     namaMekanik: string;
   }>;
