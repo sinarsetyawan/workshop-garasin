@@ -29,7 +29,7 @@ export default function AuthPage() {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const { login, loginWithGoogle, register, isAuthenticated } = useAuth();
+  const { login, loginWithGoogle, register, isAuthenticated, googleAuthError, clearGoogleAuthError } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -37,6 +37,13 @@ export default function AuthPage() {
       router.push('/dashboard');
     }
   }, [isAuthenticated, router]);
+
+  useEffect(() => {
+    if (googleAuthError) {
+      setError(googleAuthError);
+      clearGoogleAuthError();
+    }
+  }, [googleAuthError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLoginChange = (e) => {
     const { name, value } = e.target;

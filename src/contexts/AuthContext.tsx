@@ -31,6 +31,8 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  googleAuthError: string | null;
+  clearGoogleAuthError: () => void;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   register: (data: {
@@ -62,6 +64,7 @@ interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(null);
   const { data: session, status } = useSession();
 
   const isAuthenticated = !!user;
@@ -100,8 +103,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         if (!cancelled && response.status && response.data) {
           setUser(response.data as User);
         }
-      } catch (err) {
-        console.error('Google backend auth error:', err);
+      } catch (err: any) {
+        if (!cancelled) {
+          const raw: string = err?.message || 'Google login gagal. Silakan coba lagi.';
+          setGoogleAuthError(raw.replace(/^\d{3}\s/, ''));
+        }
         await signOut({ redirect: false });
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -180,6 +186,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  const clearGoogleAuthError = () => setGoogleAuthError(null);
+
   // Patch in-memory user state — dipakai setelah update profil / perusahaan
   // supaya UI langsung reflek tanpa perlu round-trip ke /me.
   const updateUser = (updates: Partial<User>) => {
@@ -195,6 +203,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user,
     isLoading,
     isAuthenticated,
+    googleAuthError,
+    clearGoogleAuthError,
     login,
     loginWithGoogle,
     register,
