@@ -68,7 +68,7 @@ class ApiClient {
         return this.handleResponse<T>(retryResponse);
       }
       // Refresh gagal → cookie sudah expired/tidak valid → redirect ke login.
-      const PUBLIC_PATHS = ['/login', '/reset-password'];
+      const PUBLIC_PATHS = ['/login', '/reset-password', '/verify-email'];
       const isPublic = PUBLIC_PATHS.some(p => window.location.pathname.startsWith(p));
       if (typeof window !== 'undefined' && !isPublic) {
         window.location.href = '/login';
@@ -147,11 +147,12 @@ export const apiClient = new ApiClient();
 // Response body hanya berisi data user; tidak lagi memuat access_token / refresh_token.
 export const authApi = {
   register: (data: {
+    namaBengkel: string;
     nama: string;
     email: string;
     password: string;
     noTelepon: string;
-    alamat: string;
+    alamat?: string;
   }) => apiClient.post('/auth/register', data),
 
   login: (data: { email: string; password: string }) =>
@@ -173,6 +174,33 @@ export const authApi = {
 
   resetPassword: (token: string, newPassword: string) =>
     apiClient.post('/auth/reset-password', { token, newPassword }),
+
+  verifyEmail: (token: string) =>
+    apiClient.post('/auth/verify-email', { token }),
+};
+
+// Onboarding API
+export const onboardingApi = {
+  getStatus: () => apiClient.get('/onboarding/status'),
+
+  saveProfil: (data: { namaPerusahaan: string; telepon: string; alamat: string; logo?: string }) =>
+    apiClient.put('/onboarding/profil', data),
+
+  saveCabang: (data: { namaCabang: string; alamat?: string; telepon?: string }) =>
+    apiClient.put('/onboarding/cabang', data),
+
+  addUser: (data: { email: string; password: string; nama: string; noTelepon?: string; roleId: number }) =>
+    apiClient.post('/onboarding/user', data),
+
+  addMekanik: (data: { nama: string; noHp?: string; email?: string; spesialisasi?: string }) =>
+    apiClient.post('/onboarding/mekanik', data),
+
+  addLayanan: (data: { namaLayanan: string; hargaLayanan: number; durasi: number }) =>
+    apiClient.post('/onboarding/layanan', data),
+
+  complete: () => apiClient.post('/onboarding/complete', {}),
+
+  resendVerification: () => apiClient.post('/onboarding/resend-verification', {}),
 };
 
 // Merchant API

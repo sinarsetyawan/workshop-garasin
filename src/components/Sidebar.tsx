@@ -30,7 +30,7 @@ interface MenuItem {
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const toggleSubmenu = (title: string) => {
@@ -368,11 +368,17 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         {/* Scrollable Nav Area */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
           <nav className="space-y-1 px-4">
-            {!isMinimized && (
-              <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
-            )}
-
-            {visibleMenu.map((item) => {
+            {user?.onboardingCompleted === false ? (
+              <div className="px-3 py-6 text-center text-sm text-slate-400 space-y-2">
+                <p className="font-medium">Setup belum selesai</p>
+                {!isMinimized && <p>Selesaikan onboarding untuk mengakses menu</p>}
+              </div>
+            ) : (
+              <>
+                {!isMinimized && (
+                  <p className="px-3 mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Overview</p>
+                )}
+                {visibleMenu.map((item) => {
               const isActive = pathname === item.href || (item.submenu && item.submenu.some(sub => pathname === sub.href || pathname.startsWith(sub.href + '/')));
               const isSubmenuOpen = openSubmenus.includes(item.title);
 
@@ -433,6 +439,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                 </Link>
               );
             })}
+              </>
+            )}
           </nav>
         </div>
 

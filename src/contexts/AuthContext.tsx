@@ -22,6 +22,7 @@ interface User {
   statusPlatform?: string;
   platformExpiredAt?: string | null;
   platformGraceUntil?: string | null;
+  onboardingCompleted?: boolean | null;
   createdAt?: string;
   updatedAt?: string;
   permissions?: string[];
@@ -36,11 +37,12 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   register: (data: {
+    namaBengkel: string;
     nama: string;
     email: string;
     password: string;
     noTelepon: string;
-    alamat: string;
+    alamat?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (updates: Partial<User>) => void;
@@ -149,11 +151,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   };
 
   const register = async (data: {
+    namaBengkel: string;
     nama: string;
     email: string;
     password: string;
     noTelepon: string;
-    alamat: string;
+    alamat?: string;
   }) => {
     try {
       setIsLoading(true);

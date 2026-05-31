@@ -16,6 +16,7 @@ export default function AuthPage() {
     password: '',
   });
   const [registerData, setRegisterData] = useState({
+    namaBengkel: '',
     nama: '',
     email: '',
     password: '',
@@ -29,14 +30,18 @@ export default function AuthPage() {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const { login, loginWithGoogle, register, isAuthenticated, googleAuthError, clearGoogleAuthError } = useAuth();
+  const { login, loginWithGoogle, register, isAuthenticated, user, googleAuthError, clearGoogleAuthError } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.push('/dashboard');
+      if (user?.onboardingCompleted === false) {
+        router.push('/onboarding');
+      } else {
+        router.push('/dashboard');
+      }
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, user, router]);
 
   useEffect(() => {
     if (googleAuthError) {
@@ -94,6 +99,7 @@ export default function AuthPage() {
       setSuccess('Registrasi berhasil! Silakan login dengan akun Anda.');
       setActiveTab('login');
       setRegisterData({
+        namaBengkel: '',
         nama: '',
         email: '',
         password: '',
@@ -415,7 +421,28 @@ export default function AuthPage() {
             {/* Register Form */}
             {activeTab === 'register' && (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 gap-4">                  
+                <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label htmlFor="namaBengkel" className="block text-sm font-medium text-gray-700 mb-2">
+                      Nama Bengkel
+                    </label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <BuildingStorefrontIcon className="h-5 w-5 text-gray-400" />
+                      </div>
+                      <input
+                        id="namaBengkel"
+                        type="text"
+                        name="namaBengkel"
+                        required
+                        value={registerData.namaBengkel}
+                        onChange={handleRegisterChange}
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        placeholder="Bengkel Jaya Motor"
+                      />
+                    </div>
+                  </div>
+
                   <div>
                     <label htmlFor="nama" className="block text-sm font-medium text-gray-700 mb-2">
                       Nama Pemilik

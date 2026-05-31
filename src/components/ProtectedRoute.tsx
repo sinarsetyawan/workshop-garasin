@@ -48,7 +48,7 @@ function resolvePermissionFromPath(pathname: string): string | null {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission }) => {
-  const { isAuthenticated, isLoading, hasPermission } = useAuth();
+  const { isAuthenticated, isLoading, hasPermission, user } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -63,11 +63,15 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
       router.push('/login');
       return;
     }
+    if (user?.onboardingCompleted === false) {
+      router.push('/onboarding');
+      return;
+    }
     if (!allowed) {
       showError('Anda tidak memiliki akses ke halaman ini');
       router.push('/');
     }
-  }, [isAuthenticated, isLoading, allowed, router]);
+  }, [isAuthenticated, isLoading, allowed, user, router]);
 
   if (isLoading) {
     return (
@@ -78,7 +82,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
     );
   }
 
-  if (!isAuthenticated || !allowed) {
+  if (!isAuthenticated || user?.onboardingCompleted === false || !allowed) {
     return null;
   }
 
