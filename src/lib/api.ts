@@ -466,9 +466,9 @@ export const mekanikApi = {
 // Kuota Antrian API
 export const kuotaApi = {
   getAll: () => apiClient.get('/kuota'),
-  create: (data: { cabangId: number; kuotaOnline: number; kuotaWalkin: number }) =>
+  create: (data: { cabangId: number; kuotaOnline: number; kuotaWalkin: number; forceWalkin?: boolean }) =>
     apiClient.post('/kuota', data),
-  update: (data: { id: number; kuotaOnline: number; kuotaWalkin: number }) =>
+  update: (data: { id: number; kuotaOnline: number; kuotaWalkin: number; forceWalkin?: boolean }) =>
     apiClient.post('/kuota/update-kuota', data),
   delete: (id: number) => apiClient.delete(`/kuota/${id}`),
 };
@@ -663,6 +663,7 @@ export const bookingApi = {
     statusBooking?: string;
     waktuMulai?: string;
     waktuSelesai?: string;
+    overrideWalkIn?: boolean;
   }) => apiClient.post('/booking-service', data),
   update: (data: {
     id: number;

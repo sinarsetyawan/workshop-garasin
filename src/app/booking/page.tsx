@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { bookingApi, pelangganApi } from '@/lib/api';
@@ -229,6 +229,9 @@ export default function BookingPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
+  const pendingPayloadRef = useRef<Parameters<typeof bookingApi.create>[0] | null>(null);
+
 
   // ─── Calendar ──────────────────────────────────────────────────────────────
 
@@ -374,23 +377,61 @@ export default function BookingPage() {
           channelBooking: formData.channelBooking,
         });
         showSuccess('Booking berhasil diperbarui');
+        resetForm();
+        await loadBooking(pagination.currentPage);
       } else {
-        await bookingApi.create({
+        const payload = {
           pelangganId: Number(formData.pelangganId),
           channelBooking: formData.channelBooking,
           tanggalBooking: fromInputDateTime(formData.tanggalBooking),
           waktuMulai: fromInputTime(formData.waktuMulai),
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
-        });
+        };
+        await bookingApi.create(payload);
         const isWalkInToday = formData.channelBooking === 'WALK_IN'
           && (!formData.tanggalBooking || formData.tanggalBooking.startsWith(new Date().toISOString().slice(0, 10)));
         showSuccess(isWalkInToday
           ? 'Booking ditambahkan & antrian otomatis dibuat (walk-in hari ini).'
           : 'Booking ditambahkan. Antrian akan dibuat saat customer check-in.');
+        resetForm();
+        await loadBooking(1);
       }
+    } catch (err: any) {
+      const msg: string = err.message || '';
+      if (!editingBooking && msg.startsWith('422')) {
+        pendingPayloadRef.current = {
+          pelangganId: Number(formData.pelangganId),
+          channelBooking: formData.channelBooking,
+          tanggalBooking: fromInputDateTime(formData.tanggalBooking),
+          waktuMulai: fromInputTime(formData.waktuMulai),
+          waktuSelesai: fromInputTime(formData.waktuSelesai),
+          statusBooking: formData.statusBooking,
+        };
+        setQuotaWarning(msg.replace(/^422\s*/, ''));
+      } else {
+        showError(msg || 'Terjadi kesalahan');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmOverrideQuota = async () => {
+    if (!pendingPayloadRef.current) return;
+    setIsSubmitting(true);
+    try {
+      await bookingApi.create({ ...pendingPayloadRef.current, overrideWalkIn: true });
+      const isWalkInToday = pendingPayloadRef.current.channelBooking === 'WALK_IN'
+        && (!pendingPayloadRef.current.tanggalBooking
+          || pendingPayloadRef.current.tanggalBooking.startsWith(new Date().toISOString().slice(0, 10)));
+      showSuccess(isWalkInToday
+        ? 'Booking ditambahkan & antrian otomatis dibuat (walk-in hari ini, melebihi kuota).'
+        : 'Booking ditambahkan (melebihi kuota walk-in). Antrian dibuat saat check-in.');
+      pendingPayloadRef.current = null;
+      setQuotaWarning(null);
       resetForm();
-      await loadBooking(editingBooking ? pagination.currentPage : 1);
+      await loadBooking(1);
     } catch (err: any) {
       showError(err.message || 'Terjadi kesalahan');
     } finally {
@@ -1229,6 +1270,39 @@ export default function BookingPage() {
                         : 'Buat Booking'}
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Peringatan Kuota Walk-in ── */}
+        {quotaWarning !== null && (
+          <div className="modal-overlay" onClick={() => setQuotaWarning(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start gap-3 mb-4">
+                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-xl font-bold">
+                  ⚠
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900">Kuota Walk-in Penuh</h2>
+                  <p className="text-gray-600 mt-1 text-sm">{quotaWarning}</p>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => { setQuotaWarning(null); pendingPayloadRef.current = null; }}
+                  className="btn-secondary"
+                  disabled={isSubmitting}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleConfirmOverrideQuota}
+                  className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 font-medium"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? 'Menyimpan...' : 'Tetap Booking'}
+                </button>
               </div>
             </div>
           </div>

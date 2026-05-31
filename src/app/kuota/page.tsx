@@ -17,6 +17,7 @@ interface Kuota {
   kodeCabang: string;
   kuotaOnline: number;
   kuotaWalkin: number;
+  forceWalkin: boolean;
   usageOnline: number;
   usageWalkin: number;
   createdAt: string;
@@ -66,7 +67,7 @@ export default function KuotaPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingKuota, setEditingKuota] = useState<Kuota | null>(null);
   const [activeCabang, setActiveCabang] = useState<{ id: number; nama: string; kode: string | null } | null>(null);
-  const [formData, setFormData] = useState({ kuotaOnline: '0', kuotaWalkin: '0' });
+  const [formData, setFormData] = useState({ kuotaOnline: '0', kuotaWalkin: '0', forceWalkin: false });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // ─── Load data ──────────────────────────────────────────────────────────────
@@ -97,14 +98,14 @@ export default function KuotaPage() {
       nama: user?.namaCabang ?? `Cabang #${user?.cabangId}`,
       kode: null,
     });
-    setFormData({ kuotaOnline: '0', kuotaWalkin: '0' });
+    setFormData({ kuotaOnline: '0', kuotaWalkin: '0', forceWalkin: false });
     setShowModal(true);
   };
 
   const openEdit = (item: Kuota) => {
     setEditingKuota(item);
     setActiveCabang({ id: item.cabangId, nama: item.namaCabang, kode: item.kodeCabang });
-    setFormData({ kuotaOnline: String(item.kuotaOnline), kuotaWalkin: String(item.kuotaWalkin) });
+    setFormData({ kuotaOnline: String(item.kuotaOnline), kuotaWalkin: String(item.kuotaWalkin), forceWalkin: item.forceWalkin ?? false });
     setShowModal(true);
   };
 
@@ -126,6 +127,7 @@ export default function KuotaPage() {
           id: editingKuota.id,
           kuotaOnline: Number(formData.kuotaOnline),
           kuotaWalkin: Number(formData.kuotaWalkin),
+          forceWalkin: formData.forceWalkin,
         });
         showSuccess('Kuota berhasil diperbarui');
       } else {
@@ -133,6 +135,7 @@ export default function KuotaPage() {
           cabangId: activeCabang.id,
           kuotaOnline: Number(formData.kuotaOnline),
           kuotaWalkin: Number(formData.kuotaWalkin),
+          forceWalkin: formData.forceWalkin,
         });
         showSuccess('Kuota berhasil dibuat');
       }
@@ -252,14 +255,22 @@ export default function KuotaPage() {
 
                     {/* Walk-in quota */}
                     <div className="bg-emerald-50 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <div className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                         <span className="text-xs font-bold text-emerald-700 uppercase tracking-wide">Walk-in / Frontdesk</span>
+                        {kuota.forceWalkin ? (
+                          <span className="text-[10px] bg-green-100 text-green-700 font-semibold px-1.5 py-0.5 rounded-full">Mode Melebihi Batas</span>
+                        ) : (
+                          <span className="text-[10px] bg-orange-100 text-orange-700 font-semibold px-1.5 py-0.5 rounded-full">Mode Ketat</span>
+                        )}
                         {kuota.kuotaWalkin === 0 && (
                           <span className="ml-auto text-[10px] bg-red-100 text-red-600 font-semibold px-1.5 py-0.5 rounded-full">Diblokir</span>
                         )}
-                        {walkinFull && (
+                        {walkinFull && !kuota.forceWalkin && (
                           <span className="ml-auto text-[10px] bg-red-100 text-red-600 font-semibold px-1.5 py-0.5 rounded-full">Penuh</span>
+                        )}
+                        {walkinFull && kuota.forceWalkin && (
+                          <span className="ml-auto text-[10px] bg-amber-100 text-amber-700 font-semibold px-1.5 py-0.5 rounded-full">Penuh (Melebihi Batas)</span>
                         )}
                       </div>
                       <UsageBar usage={kuota.usageWalkin} quota={kuota.kuotaWalkin} color="bg-emerald-500" />
@@ -345,6 +356,38 @@ export default function KuotaPage() {
                   <p className="text-[11px] text-gray-400 mt-1">
                     Maksimum gabungan booking <b>WALK_IN</b> + <b>FRONTDESK</b> per hari. Isi 0 untuk memblokir.
                   </p>
+                </div>
+
+                {/* Mode Walk-in */}
+                <div className="bg-gray-50 rounded-xl p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-gray-700 uppercase tracking-widest mb-0.5">
+                        Mode Walk-in
+                      </p>
+                      <p className="text-[11px] text-gray-500 leading-relaxed">
+                        {formData.forceWalkin
+                          ? <><span className="text-green-600 font-semibold">Mode melebihi batas</span> — walk-in tetap bisa masuk meskipun kuota penuh.</>
+                          : <><span className="text-orange-600 font-semibold">Mode Ketat</span> — walk-in diblokir ketika kuota sudah penuh.</>
+                        }
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={formData.forceWalkin}
+                      onClick={() => setFormData(prev => ({ ...prev, forceWalkin: !prev.forceWalkin }))}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                        formData.forceWalkin ? 'bg-green-500' : 'bg-gray-300'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                          formData.forceWalkin ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex gap-3 pt-2">
