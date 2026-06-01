@@ -16,19 +16,36 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/pelanggan': 'MENU_PELANGGAN',
   '/layanan': 'MENU_LAYANAN',
   '/mekanik': 'MENU_MEKANIK',
-  '/barang': 'MENU_BARANG',
-  '/transaksi': 'MENU_TRANSAKSI',
-  '/retur': 'MENU_PENGEMBALIAN',
-  '/refund': 'MENU_PENGEMBALIAN',
-  '/master': 'MENU_MASTER',
-  '/jadwal': 'MENU_JADWAL',
+  // Barang (per-submenu)
+  '/barang': 'MENU_BARANG_DATA',
+  '/barang/stok-log': 'MENU_BARANG_STOK_LOG',
+  // Transaksi (per-submenu)
+  '/transaksi': 'MENU_TRANSAKSI_SERVICE',
+  '/transaksi/penjualan': 'MENU_TRANSAKSI_PENJUALAN',
+  '/transaksi/pembelian': 'MENU_TRANSAKSI_PEMBELIAN',
+  // Pengembalian (per-submenu)
+  '/retur': 'MENU_PENGEMBALIAN_RETUR',
+  '/refund': 'MENU_PENGEMBALIAN_REFUND',
+  // Master (per-submenu)
+  '/master/barang': 'MENU_MASTER_KATEGORI',
+  '/master/kendaraan': 'MENU_MASTER_KENDARAAN',
+  '/master/parameter': 'MENU_MASTER_PARAMETER',
+  // Report (per-submenu)
+  '/report/daily': 'MENU_REPORT_DAILY',
+  '/report/monthly': 'MENU_REPORT_MONTHLY',
+  '/report/yearly': 'MENU_REPORT_YEARLY',
+  // Jadwal (per-submenu)
+  '/jadwal/operasional': 'MENU_JADWAL_OPERASIONAL',
+  '/jadwal/operasional-khusus': 'MENU_JADWAL_LIBUR',
   '/supplier': 'MENU_SUPPLIER',
   '/antrian': 'MENU_ANTRIAN',
   '/booking': 'MENU_BOOKING',
   '/tagihan-platform': 'MENU_TAGIHAN_PLATFORM',
   '/cabang': 'MENU_CABANG',
   '/perusahaan': 'MENU_PERUSAHAAN',
-  '/user': 'MENU_USER',
+  // Management User (per-submenu)
+  '/user/cabang': 'MENU_USER_CABANG',
+  '/user/admin': 'MENU_USER_ADMIN',
   '/role': 'MENU_ROLE',
   '/profile': 'MENU_PROFILE',
   '/kuota': 'MENU_KUOTA_BOOKING',

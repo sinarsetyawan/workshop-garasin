@@ -127,11 +127,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Barang',
       href: '/barang',
-      permission: 'MENU_BARANG',
       hasSubmenu: true,
       submenu: [
-        { title: 'Data Barang', href: '/barang', permission: 'MENU_BARANG' },
-        { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG' }
+        { title: 'Data Barang', href: '/barang', permission: 'MENU_BARANG_DATA' },
+        { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG_STOK_LOG' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -142,12 +141,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Transaksi',
       href: '/transaksi',
-      permission: 'MENU_TRANSAKSI',
       hasSubmenu: true,
       submenu: [
-        { title: 'Service', href: '/transaksi', permission: 'MENU_TRANSAKSI' },
-        { title: 'Penjualan', href: '/transaksi/penjualan', permission: 'MENU_TRANSAKSI' },
-        { title: 'Pembelian', href: '/transaksi/pembelian', permission: 'MENU_TRANSAKSI' }
+        { title: 'Service', href: '/transaksi', permission: 'MENU_TRANSAKSI_SERVICE' },
+        { title: 'Penjualan', href: '/transaksi/penjualan', permission: 'MENU_TRANSAKSI_PENJUALAN' },
+        { title: 'Pembelian', href: '/transaksi/pembelian', permission: 'MENU_TRANSAKSI_PEMBELIAN' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -158,11 +156,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Pengembalian',
       href: '/retur',
-      permission: 'MENU_PENGEMBALIAN',
       hasSubmenu: true,
       submenu: [
-        { title: 'Retur Barang', href: '/retur', permission: 'MENU_PENGEMBALIAN' },
-        { title: 'Refund Service', href: '/refund', permission: 'MENU_PENGEMBALIAN' }
+        { title: 'Retur Barang', href: '/retur', permission: 'MENU_PENGEMBALIAN_RETUR' },
+        { title: 'Refund Service', href: '/refund', permission: 'MENU_PENGEMBALIAN_REFUND' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -173,12 +170,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Master',
       href: '/master',
-      permission: 'MENU_MASTER',
       hasSubmenu: true,
       submenu: [
-        { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER' },
-        { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER' },
-        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER' }
+        { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER_KATEGORI' },
+        { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER_KENDARAAN' },
+        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -189,12 +185,11 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Report',
       href: '/report',
-      permission: 'MENU_REPORT',
       hasSubmenu: true,
       submenu: [
-        { title: 'Laporan Harian', href: '/report/daily', permission: 'MENU_REPORT' },
-        { title: 'Laporan Bulanan', href: '/report/monthly', permission: 'MENU_REPORT' },
-        { title: 'Laporan Tahunan', href: '/report/yearly', permission: 'MENU_REPORT' }
+        { title: 'Laporan Harian', href: '/report/daily', permission: 'MENU_REPORT_DAILY' },
+        { title: 'Laporan Bulanan', href: '/report/monthly', permission: 'MENU_REPORT_MONTHLY' },
+        { title: 'Laporan Tahunan', href: '/report/yearly', permission: 'MENU_REPORT_YEARLY' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -205,11 +200,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Jadwal',
       href: '/Jadwal',
-      permission: 'MENU_JADWAL',
       hasSubmenu: true,
       submenu: [
-        { title: 'Operasional', href: '/jadwal/operasional', permission: 'MENU_JADWAL' },
-        { title: 'Libur', href: '/jadwal/operasional-khusus', permission: 'MENU_JADWAL' }
+        { title: 'Operasional', href: '/jadwal/operasional', permission: 'MENU_JADWAL_OPERASIONAL' },
+        { title: 'Libur', href: '/jadwal/operasional-khusus', permission: 'MENU_JADWAL_LIBUR' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -290,11 +284,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     {
       title: 'Management User',
       href: '/user',
-      permission: 'MENU_USER',
       hasSubmenu: true,
       submenu: [
-        { title: 'Cabang', href: '/user/cabang', permission: 'MENU_USER' },
-        { title: 'Admin', href: '/user/admin', permission: 'MENU_USER' }
+        { title: 'Cabang', href: '/user/cabang', permission: 'MENU_USER_CABANG' },
+        { title: 'Admin', href: '/user/admin', permission: 'MENU_USER_ADMIN' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
