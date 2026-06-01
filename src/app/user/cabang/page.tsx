@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { userApi, cabangApi, roleApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
   PencilIcon,
@@ -78,6 +79,11 @@ const statusBadgeClass = (s: string | null) => {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function UserPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('USER_CREATE');
+  const canUpdate = hasPermission('USER_UPDATE');
+  const canDelete = hasPermission('USER_DELETE');
+
   const [list, setList] = useState<UserItem[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
   const [roleList, setRoleList] = useState<RoleOption[]>([]);
@@ -316,10 +322,12 @@ export default function UserPage() {
               <h1 className="text-2xl font-bold text-gray-900">Manajemen User</h1>
               <p className="text-gray-600">Kelola user dalam perusahaan ini.</p>
             </div>
-            <button onClick={handleAdd} className="btn-primary flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah User
-            </button>
+            {canCreate && (
+              <button onClick={handleAdd} className="btn-primary flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah User
+              </button>
+            )}
           </div>
 
           {/* Filter & Search */}
@@ -418,20 +426,27 @@ export default function UserPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Nonaktifkan"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Nonaktifkan"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {!canUpdate && !canDelete && (
+                                  <span className="text-xs text-gray-400">-</span>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -466,12 +481,16 @@ export default function UserPage() {
                             </div>
                           </div>
                           <div className="flex space-x-1">
-                            <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
+                            {canUpdate && (
+                              <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="space-y-1 pt-2 border-t border-gray-50">
