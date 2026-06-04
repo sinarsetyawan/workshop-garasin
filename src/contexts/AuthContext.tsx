@@ -22,6 +22,10 @@ interface User {
   statusPlatform?: string;
   platformExpiredAt?: string | null;
   platformGraceUntil?: string | null;
+  trialEndedAt?: string | null;
+  platformLimitedUntil?: string | null;
+  platformSuspendedUntil?: string | null;
+  terminatedAt?: string | null;
   onboardingCompleted?: boolean | null;
   createdAt?: string;
   updatedAt?: string;

@@ -200,9 +200,27 @@ export default function ProfilPage() {
 
   // ── Helpers ──────────────────────────────────────────────────────────
   const statusColor = (status?: string) => {
-    if (status === 'ACTIVE') return 'bg-green-100 text-green-700 border-green-200';
-    if (status === 'INACTIVE') return 'bg-red-100 text-red-700 border-red-200';
-    return 'bg-gray-100 text-gray-600 border-gray-200';
+    switch (status) {
+      case 'ACTIVE':         return 'bg-green-100 text-green-700 border-green-200';
+      case 'TRIAL':          return 'bg-cyan-100 text-cyan-700 border-cyan-200';
+      case 'GRACE_PERIOD':   return 'bg-amber-100 text-amber-700 border-amber-200';
+      case 'EXPIRED_LIMITED':return 'bg-orange-100 text-orange-700 border-orange-200';
+      case 'SUSPENDED':      return 'bg-red-100 text-red-700 border-red-200';
+      case 'TERMINATED':     return 'bg-gray-200 text-gray-500 border-gray-300';
+      default:               return 'bg-gray-100 text-gray-600 border-gray-200';
+    }
+  };
+
+  const statusLabel = (status?: string) => {
+    switch (status) {
+      case 'ACTIVE':          return 'Aktif';
+      case 'TRIAL':           return 'Masa Coba';
+      case 'GRACE_PERIOD':    return 'Masa Toleransi';
+      case 'EXPIRED_LIMITED': return 'Terbatas';
+      case 'SUSPENDED':       return 'Ditangguhkan';
+      case 'TERMINATED':      return 'Dihentikan';
+      default:                return status || '-';
+    }
   };
 
   const initials = (nama?: string) => {
@@ -241,7 +259,7 @@ export default function ProfilPage() {
               </div>
               {user?.statusPlatform && (
                 <span className={`shrink-0 text-xs px-3 py-1 rounded-full border font-medium ${statusColor(user.statusPlatform)} bg-white`}>
-                  {user.statusPlatform}
+                  {statusLabel(user.statusPlatform)}
                 </span>
               )}
             </div>
@@ -479,7 +497,7 @@ export default function ProfilPage() {
                 </div>
                 {perusahaanDetail?.statusPlatform && (
                   <span className={`text-xs px-3 py-1 rounded-full border font-medium ${statusColor(perusahaanDetail.statusPlatform)}`}>
-                    {perusahaanDetail.statusPlatform}
+                    {statusLabel(perusahaanDetail.statusPlatform)}
                   </span>
                 )}
               </div>
@@ -572,15 +590,67 @@ export default function ProfilPage() {
                     </div>
                   </div>
 
-                  {/* Info platform jika sudah ada */}
-                  {perusahaanDetail?.platform_expired_at && (
-                    <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl text-sm text-blue-700">
-                      <p className="font-medium mb-0.5">Info Langganan Platform</p>
-                      <p className="text-xs text-blue-500">
-                        Aktif hingga: {new Date(perusahaanDetail.platform_expired_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}
-                      </p>
-                    </div>
-                  )}
+                  {/* Info / peringatan status langganan platform */}
+                  {(() => {
+                    const s = perusahaanDetail?.statusPlatform;
+                    const fmt = (d: string | null | undefined) =>
+                      d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
+                    if (s === 'ACTIVE') return (
+                      <div className="p-4 bg-green-50 border border-green-100 rounded-xl text-sm text-green-700">
+                        <p className="font-medium mb-0.5">Langganan Aktif</p>
+                        <p className="text-xs text-green-600">Platform Anda sedang aktif. Tagihan diproses tiap awal bulan.</p>
+                      </div>
+                    );
+                    if (s === 'TRIAL') return (
+                      <div className="p-4 bg-cyan-50 border border-cyan-100 rounded-xl text-sm text-cyan-700">
+                        <p className="font-medium mb-0.5">Masa Coba (Trial)</p>
+                        <p className="text-xs text-cyan-600">
+                          Masa coba Anda berakhir pada{' '}
+                          <span className="font-semibold">{fmt(perusahaanDetail?.trialEndedAt ?? perusahaanDetail?.trial_ended_at)}</span>.
+                          Lakukan pembayaran untuk melanjutkan akses penuh.
+                        </p>
+                      </div>
+                    );
+                    if (s === 'GRACE_PERIOD') return (
+                      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-700">
+                        <p className="font-medium mb-0.5">⚠ Masa Toleransi Berlaku</p>
+                        <p className="text-xs text-amber-600">
+                          Tagihan belum dilunasi. Masa toleransi berakhir{' '}
+                          <span className="font-semibold">{fmt(perusahaanDetail?.platformGraceUntil ?? perusahaanDetail?.platform_grace_until)}</span>.
+                          Segera lunasi tagihan untuk menghindari pembatasan akses.
+                        </p>
+                      </div>
+                    );
+                    if (s === 'EXPIRED_LIMITED') return (
+                      <div className="p-4 bg-orange-50 border border-orange-200 rounded-xl text-sm text-orange-700">
+                        <p className="font-medium mb-0.5">⚠ Akses Terbatas</p>
+                        <p className="text-xs text-orange-600">
+                          Langganan kedaluwarsa. Fitur dibatasi hingga{' '}
+                          <span className="font-semibold">{fmt(perusahaanDetail?.platformLimitedUntil ?? perusahaanDetail?.platform_limited_until)}</span>.
+                          Lunasi tagihan sekarang untuk memulihkan akses penuh.
+                        </p>
+                      </div>
+                    );
+                    if (s === 'SUSPENDED') return (
+                      <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+                        <p className="font-medium mb-0.5">✕ Akun Ditangguhkan</p>
+                        <p className="text-xs text-red-600">
+                          Platform Anda ditangguhkan karena tagihan belum dilunasi. Penangguhan berlaku hingga{' '}
+                          <span className="font-semibold">{fmt(perusahaanDetail?.platformSuspendedUntil ?? perusahaanDetail?.platform_suspended_until)}</span>.
+                          Hubungi admin atau lunasi tagihan untuk reaktivasi.
+                        </p>
+                      </div>
+                    );
+                    if (s === 'TERMINATED') return (
+                      <div className="p-4 bg-gray-100 border border-gray-300 rounded-xl text-sm text-gray-600">
+                        <p className="font-medium mb-0.5">✕ Akun Dihentikan</p>
+                        <p className="text-xs text-gray-500">
+                          Akun perusahaan ini telah dihentikan secara permanen. Hubungi admin untuk informasi lebih lanjut.
+                        </p>
+                      </div>
+                    );
+                    return null;
+                  })()}
 
                   <div className="flex justify-end pt-2">
                     <button

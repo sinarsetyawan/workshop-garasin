@@ -24,6 +24,10 @@ interface Perusahaan {
   status_platform: string | null;
   platform_expired_at: string | null;
   platform_grace_until: string | null;
+  trial_ended_at: string | null;
+  platform_limited_until: string | null;
+  platform_suspended_until: string | null;
+  terminated_at: string | null;
   created_at: string | null;
 }
 
@@ -48,21 +52,27 @@ const formatDateTime = (s: string | null) =>
     : '-';
 
 const statusBadgeClass = (s: string | null) => {
-  const v = s?.toUpperCase();
-  if (v === 'ACTIVE') return 'bg-green-100 text-green-700';
-  if (v === 'INACTIVE') return 'bg-gray-100 text-gray-600';
-  if (v === 'EXPIRED') return 'bg-red-100 text-red-700';
-  if (v === 'GRACE') return 'bg-yellow-100 text-yellow-700';
-  return 'bg-gray-100 text-gray-600';
+  switch (s) {
+    case 'ACTIVE':          return 'bg-green-100 text-green-700';
+    case 'TRIAL':           return 'bg-cyan-100 text-cyan-700';
+    case 'GRACE_PERIOD':    return 'bg-amber-100 text-amber-700';
+    case 'EXPIRED_LIMITED': return 'bg-orange-100 text-orange-700';
+    case 'SUSPENDED':       return 'bg-red-100 text-red-700';
+    case 'TERMINATED':      return 'bg-gray-200 text-gray-500';
+    default:                return 'bg-gray-100 text-gray-600';
+  }
 };
 
 const statusLabel = (s: string | null) => {
-  const v = s?.toUpperCase();
-  if (v === 'ACTIVE') return 'Aktif';
-  if (v === 'INACTIVE') return 'Nonaktif';
-  if (v === 'EXPIRED') return 'Expired';
-  if (v === 'GRACE') return 'Grace';
-  return s || '-';
+  switch (s) {
+    case 'ACTIVE':          return 'Aktif';
+    case 'TRIAL':           return 'Masa Coba';
+    case 'GRACE_PERIOD':    return 'Masa Toleransi';
+    case 'EXPIRED_LIMITED': return 'Terbatas';
+    case 'SUSPENDED':       return 'Ditangguhkan';
+    case 'TERMINATED':      return 'Dihentikan';
+    default:                return s || '-';
+  }
 };
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -538,7 +548,7 @@ export default function PerusahaanPage() {
             <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
               <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Nonaktifkan</h2>
               <p className="text-gray-600 mb-6">
-                Apakah Anda yakin ingin menonaktifkan perusahaan ini? Status platform akan diset ke INACTIVE dan dapat diaktifkan kembali nanti.
+                Apakah Anda yakin ingin menangguhkan perusahaan ini? Status platform akan diset ke <strong>SUSPENDED</strong>. Perusahaan dapat diaktifkan kembali setelah melunasi tagihan.
               </p>
               <div className="flex justify-end space-x-3">
                 <button
