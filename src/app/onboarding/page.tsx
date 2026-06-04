@@ -810,7 +810,7 @@ function Step6Selesai({
 // ─── Main Onboarding Page ─────────────────────────────────────────────────────
 
 export default function OnboardingPage() {
-  const { user, isAuthenticated, isLoading, updateUser } = useAuth();
+  const { user, isAuthenticated, isLoading, updateUser, isSuperAdmin, homePath } = useAuth();
   const router = useRouter();
   const [step, setStep] = useState(1);
 
@@ -830,10 +830,15 @@ export default function OnboardingPage() {
       router.push('/login');
       return;
     }
+    // SuperAdmin (pemilik aplikasi) tidak punya bengkel untuk di-onboarding.
+    if (isSuperAdmin) {
+      router.push(homePath);
+      return;
+    }
     if (user?.onboardingCompleted === true) {
       router.push('/dashboard');
     }
-  }, [isAuthenticated, isLoading, user, router]);
+  }, [isAuthenticated, isLoading, user, isSuperAdmin, homePath, router]);
 
   // Inisialisasi status verifikasi email dari data user (boolean/string "true")
   useEffect(() => {

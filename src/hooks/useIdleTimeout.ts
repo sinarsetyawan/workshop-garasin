@@ -8,7 +8,7 @@ const ACTIVITY_THROTTLE_MS = 1000; // throttle event aktivitas (1 detik)
 const TICK_INTERVAL_MS = 1000; // cek tiap 1 detik
 const STORAGE_KEY = 'idle:lastActivity';
 
-const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
+const ACTIVITY_EVENTS: string[] = [
   'mousemove',
   'mousedown',
   'keydown',

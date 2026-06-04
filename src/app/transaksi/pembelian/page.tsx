@@ -120,7 +120,7 @@ interface FormBarang {
 
 type PageView = 'list' | 'form';
 
-export default function beliPage() {
+export default function BeliPage() {
     const [view, setView] = useState<PageView>('list');
     const [editingPembelian, setEditingPembelian] = useState<Pembelian | null>(null);
 

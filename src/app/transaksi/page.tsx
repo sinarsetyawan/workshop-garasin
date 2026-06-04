@@ -945,7 +945,7 @@ export default function TransaksiPage() {
                           {reviewTransaksi.keluhan && (
                             <div className="flex items-start gap-2 pt-3 border-t border-gray-50 mt-1">
                               <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                              <p className="text-xs text-gray-500 font-medium leading-relaxed italic">"{reviewTransaksi.keluhan}"</p>
+                              <p className="text-xs text-gray-500 font-medium leading-relaxed italic">&quot;{reviewTransaksi.keluhan}&quot;</p>
                             </div>
                           )}
                         </div>
@@ -1191,7 +1191,7 @@ export default function TransaksiPage() {
                     {detailTransaksi.keluhan && (
                       <div className="flex flex-col gap-1 pt-3 border-t border-slate-200/60">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Keluhan</p>
-                        <p className="text-xs text-slate-600 font-medium italic">"{detailTransaksi.keluhan}"</p>
+                        <p className="text-xs text-slate-600 font-medium italic">&quot;{detailTransaksi.keluhan}&quot;</p>
                       </div>
                     )}
                   </div>

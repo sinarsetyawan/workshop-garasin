@@ -5,6 +5,18 @@ interface ApiResponse<T = any> {
   message: string;
   data?: T;
   errors?: Record<string, string[]>;
+  // Beberapa endpoint backend menyertakan metadata di level atas response.
+  pagination?: any;
+  search_info?: any;
+}
+
+// Satu pilihan perusahaan (membership aktif) milik user — dipakai untuk
+// pemilihan & perpindahan tenant (multi-aktif).
+export interface TenantOption {
+  perusahaanId: number;
+  namaPerusahaan: string;
+  role?: string;
+  statusPlatform?: string;
 }
 
 // Baca cookie dengan nama tertentu (dipakai untuk CSRF token).
@@ -105,7 +117,7 @@ class ApiClient {
     } as ApiResponse<T>;
   }
 
-  private async request<T>(method: string, endpoint: string, body?: any): Promise<ApiResponse<T>> {
+  private async request<T = any>(method: string, endpoint: string, body?: any): Promise<ApiResponse<T>> {
     const init: RequestInit = {
       method,
       credentials: 'include',
@@ -119,23 +131,23 @@ class ApiClient {
     return this.handleResponse<T>(response, makeRequest);
   }
 
-  async get<T>(endpoint: string): Promise<ApiResponse<T>> {
+  async get<T = any>(endpoint: string): Promise<ApiResponse<T>> {
     return this.request<T>('GET', endpoint);
   }
 
-  async post<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+  async post<T = any>(endpoint: string, data: any): Promise<ApiResponse<T>> {
     return this.request<T>('POST', endpoint, data);
   }
 
-  async put<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+  async put<T = any>(endpoint: string, data: any): Promise<ApiResponse<T>> {
     return this.request<T>('PUT', endpoint, data);
   }
 
-  async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
+  async delete<T = any>(endpoint: string): Promise<ApiResponse<T>> {
     return this.request<T>('DELETE', endpoint);
   }
 
-  async patch<T>(endpoint: string, data: any): Promise<ApiResponse<T>> {
+  async patch<T = any>(endpoint: string, data: any): Promise<ApiResponse<T>> {
     return this.request<T>('PATCH', endpoint, data);
   }
 }
@@ -160,6 +172,13 @@ export const authApi = {
 
   // Restore user state via HttpOnly cookie — dipanggil saat AuthContext mount.
   me: () => apiClient.get('/auth/me'),
+
+  // Daftar perusahaan (membership aktif) milik user untuk pemilihan/switch tenant.
+  myPerusahaan: () => apiClient.get<TenantOption[]>('/auth/my-perusahaan'),
+
+  // Memilih / berpindah perusahaan aktif sesi. Backend menerbitkan ulang cookie token.
+  selectTenant: (perusahaanId: number) =>
+    apiClient.post<any>('/auth/select-tenant', { perusahaanId }),
 
   // Refresh token dibaca dari HttpOnly cookie REFRESH_TOKEN oleh backend.
   refresh: () => apiClient.post('/auth/refresh', {}),

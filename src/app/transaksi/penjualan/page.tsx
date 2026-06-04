@@ -1332,7 +1332,7 @@ export default function JualPage() {
                   )}
 
                   <div className="mt-2 p-3 bg-red-50 rounded-xl border border-red-100">
-                    <p className="text-[10px] font-bold text-red-700 mb-1">💡 Solusi Error "Failed to open port":</p>
+                    <p className="text-[10px] font-bold text-red-700 mb-1">💡 Solusi Error &quot;Failed to open port&quot;:</p>
                     <ul className="text-[9px] text-red-600 space-y-1 list-disc pl-3">
                       <li>Pastikan Bluetooth printer statusnya <b>DONE/CONNECTED</b> di menu Mac.</li>
                       <li><b>JANGAN PAKAI DRIVER</b>: Jika anda menginstall driver .pkg/.dmg untuk printer ini, hapus dulu. Web Serial hanya butuh Bluetooth pairing standar.</li>
@@ -1577,7 +1577,7 @@ export default function JualPage() {
 
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-500 font-medium">Total Barang</span>
-                    <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan ? editingPenjualan.subtotalPenjualan : subtotalBarang)}</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan ? editingPenjualan.totalPenjualan : subtotalBarang)}</span>
                   </div>
 
                   {/* Diskon side-by-side */}
@@ -1629,7 +1629,7 @@ export default function JualPage() {
                       {(editingPenjualan.pembulatan ?? 0) !== 0 && (
                         <div className="flex justify-between text-sm items-center text-gray-500">
                           <span className="font-medium">Pembulatan</span>
-                          <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.pembulatan)}</span>
+                          <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.pembulatan ?? 0)}</span>
                         </div>
                       )}
                     </>
@@ -1652,7 +1652,7 @@ export default function JualPage() {
                     <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
                       <div className="flex justify-between items-center">
                         <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
-                        <span className="font-black text-2xl text-blue-600">{formatCurrency(editingPenjualan.finalTotal)}</span>
+                        <span className="font-black text-2xl text-blue-600">{formatCurrency(editingPenjualan.finalTotal ?? 0)}</span>
                       </div>
                     </div>
                   )}

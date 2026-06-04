@@ -30,18 +30,20 @@ export default function AuthPage() {
   const [success, setSuccess] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const { login, loginWithGoogle, register, isAuthenticated, user, googleAuthError, clearGoogleAuthError } = useAuth();
+  const { login, loginWithGoogle, register, isAuthenticated, needsTenantSelection, needsOnboarding, homePath, googleAuthError, clearGoogleAuthError } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (isAuthenticated) {
-      if (user?.onboardingCompleted === false) {
+      if (needsTenantSelection) {
+        router.push('/pilih-perusahaan');
+      } else if (needsOnboarding) {
         router.push('/onboarding');
       } else {
-        router.push('/dashboard');
+        router.push(homePath);
       }
     }
-  }, [isAuthenticated, user, router]);
+  }, [isAuthenticated, needsTenantSelection, needsOnboarding, homePath, router]);
 
   useEffect(() => {
     if (googleAuthError) {
@@ -72,8 +74,10 @@ export default function AuthPage() {
     setIsLoading(true);
 
     try {
-      await login(loginData.email, loginData.password);
-      router.push('/dashboard');
+      const { requiresTenantSelection } = await login(loginData.email, loginData.password);
+      // Untuk kasus non-tenant, arahkan ke home ('/') agar precedence (onboarding/peran)
+      // dihitung ulang oleh page.tsx dengan data user terbaru.
+      router.push(requiresTenantSelection ? '/pilih-perusahaan' : '/');
     } catch (err) {
       setError(err?.message || 'Login gagal. Silakan coba lagi.');
     } finally {

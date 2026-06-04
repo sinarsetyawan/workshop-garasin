@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authApi } from '@/lib/api';
+import { authApi, type TenantOption } from '@/lib/api';
 import { signIn, signOut, useSession } from 'next-auth/react';
 
 interface User {
@@ -36,10 +36,22 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  // True bila user terautentikasi sebagai SuperAdmin (pemilik aplikasi, tanpa perusahaan).
+  isSuperAdmin: boolean;
+  // True bila user terautentikasi tetapi belum memilih perusahaan aktif (multi-tenant).
+  needsTenantSelection: boolean;
+  // True bila user wajib menyelesaikan onboarding (Owner baru); SuperAdmin dikecualikan.
+  needsOnboarding: boolean;
+  // Halaman "home" sesuai peran (SuperAdmin: /perusahaan, lainnya: /dashboard).
+  homePath: string;
   googleAuthError: string | null;
   clearGoogleAuthError: () => void;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<{ requiresTenantSelection: boolean }>;
   loginWithGoogle: () => Promise<void>;
+  // Memilih / berpindah perusahaan aktif; mengembalikan user terbaru.
+  selectTenant: (perusahaanId: number) => Promise<User>;
+  // Daftar perusahaan (membership aktif) milik user.
+  loadMyPerusahaan: () => Promise<TenantOption[]>;
   register: (data: {
     namaBengkel: string;
     nama: string;
@@ -74,6 +86,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const { data: session, status } = useSession();
 
   const isAuthenticated = !!user;
+  const isSuperAdmin = user?.roleNama === 'SuperAdmin';
+  // Authenticated tapi belum punya perusahaan terpilih → wajib pilih tenant.
+  // SuperAdmin (pemilik aplikasi) bersifat global tanpa perusahaan → tidak perlu pilih tenant.
+  const needsTenantSelection =
+    isAuthenticated && !user?.perusahaanId && !isSuperAdmin;
+  // SuperAdmin global tidak punya perusahaan untuk di-onboarding.
+  const needsOnboarding =
+    isAuthenticated && user?.onboardingCompleted === false && !isSuperAdmin;
+  // Halaman "home" sesuai peran (SuperAdmin: kelola perusahaan lintas-tenant).
+  const homePath = isSuperAdmin ? '/perusahaan' : '/dashboard';
 
   // Restore user state via /api/auth/me — otentikasi pakai HttpOnly cookie.
   // Tidak ada data sensitif yang dipersist di browser storage.
@@ -123,21 +145,44 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return () => { cancelled = true; };
   }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<{ requiresTenantSelection: boolean }> => {
     try {
       setIsLoading(true);
       const response = await authApi.login({ email, password });
-      if (response.status && response.data) {
-        setUser(response.data as User);
-      } else {
+      if (!response.status) {
         throw new Error(response.message || 'Login failed');
       }
+      const data: any = response.data;
+      // Multi-perusahaan: backend minta pemilihan tenant — jangan set user dulu.
+      if (data?.requires_tenant_selection) {
+        setUser(null);
+        return { requiresTenantSelection: true };
+      }
+      if (data) {
+        setUser(data as User);
+      }
+      return { requiresTenantSelection: false };
     } catch (error) {
       console.error('Login error:', error);
       throw error;
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const selectTenant = async (perusahaanId: number): Promise<User> => {
+    const response = await authApi.selectTenant(perusahaanId);
+    if (!response.status || !response.data) {
+      throw new Error(response.message || 'Gagal memilih perusahaan');
+    }
+    const data = response.data as User;
+    setUser(data);
+    return data;
+  };
+
+  const loadMyPerusahaan = async (): Promise<TenantOption[]> => {
+    const response = await authApi.myPerusahaan();
+    return (response.data as TenantOption[]) ?? [];
   };
 
   const loginWithGoogle = async () => {
@@ -210,10 +255,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user,
     isLoading,
     isAuthenticated,
+    isSuperAdmin,
+    needsTenantSelection,
+    needsOnboarding,
+    homePath,
     googleAuthError,
     clearGoogleAuthError,
     login,
     loginWithGoogle,
+    selectTenant,
+    loadMyPerusahaan,
     register,
     logout,
     updateUser,

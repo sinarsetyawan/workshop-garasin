@@ -30,7 +30,7 @@ interface MenuItem {
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
-  const { hasPermission, user } = useAuth();
+  const { hasPermission, needsOnboarding } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const toggleSubmenu = (title: string) => {
@@ -361,7 +361,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         {/* Scrollable Nav Area */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
           <nav className="space-y-1 px-4">
-            {user?.onboardingCompleted === false ? (
+            {needsOnboarding ? (
               <div className="px-3 py-6 text-center text-sm text-slate-400 space-y-2">
                 <p className="font-medium">Setup belum selesai</p>
                 {!isMinimized && <p>Selesaikan onboarding untuk mengakses menu</p>}

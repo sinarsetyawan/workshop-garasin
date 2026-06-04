@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function Home() {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, needsTenantSelection, needsOnboarding, homePath } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -14,12 +14,14 @@ export default function Home() {
       router.push('/login');
       return;
     }
-    if (user?.onboardingCompleted === false) {
+    if (needsTenantSelection) {
+      router.push('/pilih-perusahaan');
+    } else if (needsOnboarding) {
       router.push('/onboarding');
     } else {
-      router.push('/dashboard');
+      router.push(homePath);
     }
-  }, [isAuthenticated, isLoading, user, router]);
+  }, [isAuthenticated, isLoading, needsTenantSelection, needsOnboarding, homePath, router]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">

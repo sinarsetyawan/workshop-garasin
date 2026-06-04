@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
       '/api/auth/forgot-password',
       '/api/auth/reset-password',
       '/api/auth/verify-email',
+      '/api/auth/my-perusahaan',
+      '/api/auth/select-tenant',
     ];
 
     return {

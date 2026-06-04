@@ -698,7 +698,7 @@ export default function PelangganPage() {
             {/* Search Info */}
             {searchInfo?.is_search && (
               <div className="mt-3 text-sm text-gray-600">
-                Menampilkan hasil pencarian untuk "{searchInfo.search_term}"
+                Menampilkan hasil pencarian untuk &quot;{searchInfo.search_term}&quot;
                 {searchInfo.search_type !== 'all' && (
                   <span> di kolom {searchInfo.search_type.replace('_', ' ')}</span>
                 )}

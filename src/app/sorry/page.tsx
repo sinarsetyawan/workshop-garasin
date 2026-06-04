@@ -1,3 +1,6 @@
+'use client';
+
+import Link from 'next/link';
 import Layout from '../../components/Layout';
 
 export default function SorryPage() {
@@ -58,12 +61,12 @@ export default function SorryPage() {
               >
                 Kembali
               </button>
-              <a
+              <Link
                 href="/"
                 className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-3 px-6 rounded-lg transition duration-200 ease-in-out transform hover:scale-105 inline-block text-center focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2"
               >
                 Ke Dashboard
-              </a>
+              </Link>
             </div>
             
             {/* Quick Navigation */}

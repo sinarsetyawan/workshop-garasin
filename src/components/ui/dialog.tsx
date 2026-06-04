@@ -21,21 +21,23 @@ const Dialog: React.FC<DialogProps> = ({ open: controlledOpen, onOpenChange, chi
     <>
       {React.Children.map(children, (child) => {
         if (React.isValidElement(child) && child.type === DialogTrigger) {
-          return React.cloneElement(child, {
+          const el = child as React.ReactElement<any>;
+          return React.cloneElement(el, {
             onClick: (e: React.MouseEvent) => {
-              child.props.onClick?.(e);
+              el.props.onClick?.(e);
               handleOpenChange(true);
             },
           });
         }
         if (React.isValidElement(child) && child.type === DialogContent) {
+          const el = child as React.ReactElement<any>;
           return open ? (
             <div className="fixed inset-0 z-50 flex items-center justify-center">
-              <div 
-                className="fixed inset-0 bg-black/50" 
+              <div
+                className="fixed inset-0 bg-black/50"
                 onClick={() => handleOpenChange(false)}
               />
-              {React.cloneElement(child, {
+              {React.cloneElement(el, {
                 onClose: () => handleOpenChange(false),
               })}
             </div>
@@ -52,11 +54,12 @@ const DialogTrigger = React.forwardRef<
   React.ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }
 >(({ className, children, asChild, ...props }, ref) => {
   if (asChild && React.isValidElement(children)) {
-    return React.cloneElement(children, {
+    const el = children as React.ReactElement<any>;
+    return React.cloneElement(el, {
       ...props,
       ref,
       onClick: (e: React.MouseEvent) => {
-        children.props.onClick?.(e);
+        el.props.onClick?.(e);
         props.onClick?.(e as React.MouseEvent<HTMLButtonElement>);
       },
     });

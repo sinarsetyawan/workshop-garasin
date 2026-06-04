@@ -14,6 +14,7 @@ interface StokKeluar {
   satuan: string;
   jumlah: number;
   harga_satuan: number;
+  harga_jual?: number;
   total_harga: number;
   id_transaksi: number;
   kode_transaksi: string;
@@ -116,7 +117,7 @@ const StokKeluarPage = () => {
 
   const fetchTransaksi = async () => {
     try {
-      const response = await transaksiApi.getAll({ limit: '100' });
+      const response = await transaksiApi.getAll({ perPage: 100 });
       if (response.status) {
         setTransaksiList(response.data);
       }
@@ -348,7 +349,7 @@ const StokKeluarPage = () => {
                     </td>
                     <td className="table-cell font-medium">{item.nama_barang}</td>
                     <td className="table-cell">{item.jumlah} {item.satuan}</td>
-                    <td className="table-cell">{formatCurrency(item.harga_jual)}</td>
+                    <td className="table-cell">{formatCurrency(item.harga_jual ?? item.harga_satuan)}</td>
                     <td className="table-cell font-semibold text-green-600">{formatCurrency(item.total_harga)}</td>
                     <td className="table-cell">{item.kode_transaksi}</td>
                     <td className="table-cell">{item.keterangan || '-'}</td>
