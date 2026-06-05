@@ -248,6 +248,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const hasPermission = (code: string) => {
     if (!code) return true;
+    if (isSuperAdmin) return true;
     return user?.permissions?.includes(code) ?? false;
   };
 

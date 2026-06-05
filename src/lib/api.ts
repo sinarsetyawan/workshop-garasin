@@ -30,6 +30,10 @@ function getCookie(name: string): string | null {
 
 const NON_GET_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+// ─── SuperAdmin tenant override (module scope) ─────────────────────────────
+let _superAdminPerusahaanId: number | null = null;
+let _superAdminCabangId: number | null = null;
+
 class ApiClient {
   private isRefreshing = false;
   private refreshPromise: Promise<boolean> | null = null;
@@ -132,7 +136,8 @@ class ApiClient {
   }
 
   async get<T = any>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>('GET', endpoint);
+    const url = _superAdminPerusahaanId ? appendSuperAdminParams(endpoint) : endpoint;
+    return this.request<T>('GET', url);
   }
 
   async post<T = any>(endpoint: string, data: any): Promise<ApiResponse<T>> {
@@ -153,6 +158,24 @@ class ApiClient {
 }
 
 export const apiClient = new ApiClient();
+
+// ─── SuperAdmin tenant override ────────────────────────────────────────────
+export function setSuperAdminTenantOverride(
+  perusahaanId: number | null,
+  cabangId: number | null,
+) {
+  _superAdminPerusahaanId = perusahaanId;
+  _superAdminCabangId = cabangId;
+}
+
+/** Tambahkan ?perusahaanId=X[&cabangId=Y] ke URL bila SuperAdmin override aktif. */
+export function appendSuperAdminParams(url: string): string {
+  if (!_superAdminPerusahaanId) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  let result = `${url}${sep}perusahaanId=${_superAdminPerusahaanId}`;
+  if (_superAdminCabangId) result += `&cabangId=${_superAdminCabangId}`;
+  return result;
+}
 
 // Auth API
 // Note: token sekarang diset/dibaca dari HttpOnly cookie oleh backend.
@@ -655,6 +678,10 @@ export const perusahaanApi = {
 };
 
 export const cabangApi = {
+  admin: {
+    getByPerusahaan: (perusahaanId: number) =>
+      apiClient.get(`/cabang/admin?perusahaanId=${perusahaanId}`),
+  },
   getAll: (params?: { page?: number; limit?: number; search?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());

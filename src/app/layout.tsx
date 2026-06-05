@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from '@/contexts/AuthContext';
+import { SuperAdminProvider } from '@/contexts/SuperAdminContext';
 import { AppToaster } from '@/components/Toast';
 import SessionProvider from '@/components/SessionProvider';
 
@@ -19,7 +20,9 @@ export default function RootLayout({
       <body className="antialiased">
         <SessionProvider>
           <AuthProvider>
-            {children}
+            <SuperAdminProvider>
+              {children}
+            </SuperAdminProvider>
           </AuthProvider>
         </SessionProvider>
         <AppToaster />

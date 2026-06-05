@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSuperAdmin, type PerusahaanOption, type CabangOption } from '@/contexts/SuperAdminContext';
+import { perusahaanApi, cabangApi } from '@/lib/api';
 
 interface SidebarProps {
   isOpen: boolean;
@@ -30,8 +32,56 @@ interface MenuItem {
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
-  const { hasPermission, needsOnboarding } = useAuth();
+  const { hasPermission, needsOnboarding, isSuperAdmin } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const { selectedPerusahaan, selectedCabang, selectPerusahaan, selectCabang, clearSelection } = useSuperAdmin();
+  const [perusahaanList, setPerusahaanList] = useState<PerusahaanOption[]>([]);
+  const [cabangList, setCabangList] = useState<CabangOption[]>([]);
+  const [loadingPerusahaan, setLoadingPerusahaan] = useState(false);
+  const [loadingCabang, setLoadingCabang] = useState(false);
+
+  const loadPerusahaan = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    setLoadingPerusahaan(true);
+    try {
+      const res = await perusahaanApi.admin.getAll({ perPage: 100 });
+      const raw: any[] = (res.data as any)?.data ?? [];
+      setPerusahaanList(raw.map(p => ({
+        id: p.id,
+        namaPerusahaan: p.nama_perusahaan ?? p.namaPerusahaan ?? '',
+      })));
+    } catch { /* silent */ } finally {
+      setLoadingPerusahaan(false);
+    }
+  }, [isSuperAdmin]);
+
+  const loadCabang = useCallback(async (perusahaanId: number) => {
+    setLoadingCabang(true);
+    try {
+      const res = await cabangApi.admin.getByPerusahaan(perusahaanId);
+      const raw: any[] = (res.data as any) ?? [];
+      setCabangList(raw.map(c => ({
+        id: c.id,
+        namaCabang: c.nama_cabang ?? c.namaCabang ?? '',
+        kodeCabang: c.kode_cabang ?? c.kodeCabang,
+      })));
+    } catch { /* silent */ } finally {
+      setLoadingCabang(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isSuperAdmin) loadPerusahaan();
+  }, [isSuperAdmin, loadPerusahaan]);
+
+  useEffect(() => {
+    if (selectedPerusahaan) {
+      loadCabang(selectedPerusahaan.id);
+    } else {
+      setCabangList([]);
+    }
+  }, [selectedPerusahaan, loadCabang]);
 
   const toggleSubmenu = (title: string) => {
     if (isMinimized) {
@@ -357,6 +407,66 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
             <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
+
+        {/* SuperAdmin Tenant Switcher */}
+        {isSuperAdmin && !isMinimized && (
+          <div className="shrink-0 bg-gradient-to-br from-blue-600 to-blue-700 px-4 py-3">
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/20">
+                <svg className="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
+                </svg>
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100">SuperAdmin View</p>
+            </div>
+            <div className="space-y-1.5">
+              <select
+                value={selectedPerusahaan?.id ?? ''}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  if (!id) { clearSelection(); return; }
+                  const p = perusahaanList.find(x => x.id === id) ?? null;
+                  selectPerusahaan(p ? { id: p.id, namaPerusahaan: p.namaPerusahaan } : null);
+                }}
+                disabled={loadingPerusahaan}
+                className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white placeholder-blue-200 focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
+              >
+                <option value="">— Semua Perusahaan —</option>
+                {perusahaanList.map(p => (
+                  <option key={p.id} value={p.id}>{p.namaPerusahaan}</option>
+                ))}
+              </select>
+
+              {selectedPerusahaan && (
+                <select
+                  value={selectedCabang?.id ?? ''}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    if (!id) { selectCabang(null); return; }
+                    const c = cabangList.find(x => x.id === id) ?? null;
+                    selectCabang(c ? { id: c.id, namaCabang: c.namaCabang, kodeCabang: c.kodeCabang } : null);
+                  }}
+                  disabled={loadingCabang}
+                  className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
+                >
+                  <option value="">— Semua Cabang —</option>
+                  {cabangList.map(c => (
+                    <option key={c.id} value={c.id}>{c.namaCabang}</option>
+                  ))}
+                </select>
+              )}
+
+              {selectedPerusahaan && (
+                <button
+                  onClick={clearSelection}
+                  className="w-full text-[10px] text-blue-200 hover:text-white transition-colors text-right pr-0.5"
+                >
+                  Reset ke Semua ×
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Scrollable Nav Area */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-hidden py-6 custom-scrollbar">
