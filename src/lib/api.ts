@@ -652,6 +652,38 @@ export const userApi = {
   },
 };
 
+// User Perusahaan (membership) Management API — admin/superadmin scope
+export const userPerusahaanApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    status?: string;
+    roleId?: number;
+    cabangId?: number;
+    perusahaanId?: number;
+  }) => apiClient.get(`/user-perusahaan?${buildUserListQuery(params)}`),
+
+  getById: (id: number) => apiClient.get(`/user-perusahaan/${id}`),
+
+  create: (data: {
+    userId: number;
+    perusahaanId?: number;
+    cabangId?: number;
+    roleId: number;
+    status?: string;
+  }) => apiClient.post('/user-perusahaan', data),
+
+  update: (id: number, data: {
+    perusahaanId?: number;
+    cabangId?: number;
+    roleId?: number;
+    status?: string;
+  }) => apiClient.post(`/user-perusahaan/update-user-perusahaan/${id}`, data),
+
+  delete: (id: number) => apiClient.delete(`/user-perusahaan/${id}`),
+};
+
 // Perusahaan Management API (admin-only)
 type PerusahaanPayload = {
   nama_perusahaan: string;

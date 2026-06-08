@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api';
@@ -162,10 +163,14 @@ export default function AuthPage() {
       <div className="w-full max-w-md">
         {/* Logo/Brand */}
         <div className="text-center mb-8">
-          <div className="mx-auto w-16 h-16 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg">
-            <BuildingStorefrontIcon className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Mitra Bengkel</h1>
+          <Image
+            src="/logo.png"
+            alt="GARASIN - Garasi Indonesia"
+            width={400}
+            height={266}
+            priority
+            className="mx-auto mb-4 h-28 w-auto object-contain"
+          />
           <p className="text-gray-600 text-sm">Kelola bengkel Anda dengan mudah</p>
         </div>
 
@@ -621,7 +626,7 @@ export default function AuthPage() {
         {/* Footer */}
         <div className="text-center mt-6">
           <p className="text-sm text-gray-500">
-            © 2024 Mitra Bengkel. Semua hak dilindungi.
+            © 2026 GARASIN. Semua hak dilindungi.
           </p>
         </div>
       </div>

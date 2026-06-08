@@ -6,8 +6,8 @@ import { AppToaster } from '@/components/Toast';
 import SessionProvider from '@/components/SessionProvider';
 
 export const metadata: Metadata = {
-  title: "Sistem Bengkel",
-  description: "Sistem manajemen bengkel",
+  title: "GARASIN - Garasi Indonesia",
+  description: "GARASIN - Sistem manajemen bengkel",
 };
 
 export default function RootLayout({

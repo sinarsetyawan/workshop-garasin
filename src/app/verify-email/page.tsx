@@ -2,11 +2,11 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { authApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  BuildingStorefrontIcon,
   CheckCircleIcon,
   XCircleIcon,
 } from '@heroicons/react/24/outline';
@@ -52,10 +52,14 @@ function VerifyEmailContent() {
       <div className="w-full max-w-md">
         {/* Logo / Brand */}
         <div className="text-center mb-8">
-          <div className="mx-auto w-16 h-16 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg">
-            <BuildingStorefrontIcon className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Mitra Bengkel</h1>
+          <Image
+            src="/logo.png"
+            alt="GARASIN - Garasi Indonesia"
+            width={220}
+            height={64}
+            priority
+            className="mx-auto mb-4 h-16 w-auto object-contain"
+          />
           <p className="text-gray-600 text-sm">Verifikasi alamat email Anda</p>
         </div>
 
@@ -115,7 +119,7 @@ function VerifyEmailContent() {
         </div>
 
         <div className="text-center mt-6">
-          <p className="text-sm text-gray-500">© 2024 Mitra Bengkel. Semua hak dilindungi.</p>
+          <p className="text-sm text-gray-500">© 2026 GARASIN. Semua hak dilindungi.</p>
         </div>
       </div>
     </div>

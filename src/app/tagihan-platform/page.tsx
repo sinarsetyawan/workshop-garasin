@@ -63,14 +63,17 @@ const NAMA_BULAN = [
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const formatCurrency = (n: number | string | null | undefined) => {
-  const num = typeof n === 'string' ? parseFloat(n) : (n ?? 0);
-  return new Intl.NumberFormat('id-ID', {
+const toNumber = (v: number | string | null | undefined) => {
+  const num = typeof v === 'string' ? parseFloat(v) : (v ?? 0);
+  return isNaN(num as number) ? 0 : (num as number);
+};
+
+const formatCurrency = (n: number | string | null | undefined) =>
+  new Intl.NumberFormat('id-ID', {
     style: 'currency',
     currency: 'IDR',
     minimumFractionDigits: 0,
-  }).format(isNaN(num as number) ? 0 : (num as number));
-};
+  }).format(toNumber(n));
 
 const formatDate = (s: string | null) =>
   s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
@@ -351,7 +354,7 @@ export default function TagihanPlatformPage() {
                       <tr>
                         <th className="table-header">Invoice</th>
                         <th className="table-header">Periode</th>
-                        <th className="table-header text-right">Total Transaksi</th>
+                        <th className="table-header text-right" title="Jumlah transaksi lunas pada periode">Total Transaksi</th>
                         <th className="table-header text-right">Total Fee</th>
                         <th className="table-header">Jatuh Tempo</th>
                         <th className="table-header">Status</th>
@@ -447,7 +450,7 @@ export default function TagihanPlatformPage() {
                           </div>
                           <div className="space-y-2 mt-2 pt-2 border-t border-gray-50">
                             <div className="flex justify-between">
-                              <span className="text-xs text-gray-500">Total Transaksi:</span>
+                              <span className="text-xs text-gray-500" title="Jumlah transaksi lunas">Total Transaksi:</span>
                               <span className="text-xs text-gray-900 font-medium tabular-nums">{item.totalTransaksi || 0}</span>
                             </div>
                             <div className="flex justify-between">
@@ -537,7 +540,7 @@ export default function TagihanPlatformPage() {
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between"><span className="text-gray-500">Invoice</span><span className="font-medium">{detailItem.invoiceNumber || '-'}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Periode</span><span>{formatPeriode(detailItem.periodeBulan, detailItem.periodeTahun)}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Total Transaksi</span><span className="tabular-nums">{detailItem.totalTransaksi || 0}</span></div>
+                <div className="flex justify-between"><span className="text-gray-500" title="Jumlah transaksi lunas">Total Transaksi</span><span className="tabular-nums">{detailItem.totalTransaksi || 0}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Total Fee Platform</span><span className="font-medium tabular-nums">{formatCurrency(detailItem.totalFeePlatform)}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Status</span>
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(detailItem.status)}`}>
@@ -610,24 +613,48 @@ export default function TagihanPlatformPage() {
                           ))}
                         </tbody>
                         <tfoot className="bg-gray-50">
-                          <tr>
-                            <td colSpan={2} className="px-3 py-2 text-xs font-semibold text-gray-700 uppercase">Total</td>
-                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
-                              {detailItem.details.reduce((sum, d) => sum + (d.jumlahTransaksi ?? 0), 0)}
-                            </td>
-                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
-                              {formatCurrency(detailItem.details.reduce((sum, d) => {
-                                const v = typeof d.totalPembayaran === 'string' ? parseFloat(d.totalPembayaran) : (d.totalPembayaran ?? 0);
-                                return sum + (isNaN(v) ? 0 : v);
-                              }, 0))}
-                            </td>
-                            <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
-                              {formatCurrency(detailItem.details.reduce((sum, d) => {
-                                const v = typeof d.feePlatform === 'string' ? parseFloat(d.feePlatform) : (d.feePlatform ?? 0);
-                                return sum + (isNaN(v) ? 0 : v);
-                              }, 0))}
-                            </td>
-                          </tr>
+                          {(() => {
+                            const sumDetailFee = detailItem.details!.reduce((s, d) => s + toNumber(d.feePlatform), 0);
+                            const headerFee = toNumber(detailItem.totalFeePlatform);
+                            const minAdjustment = headerFee - sumDetailFee;
+                            const isFloored = minAdjustment > 0;
+                            return (
+                              <>
+                                <tr>
+                                  <td colSpan={2} className="px-3 py-2 text-xs font-semibold text-gray-700 uppercase">
+                                    {isFloored ? 'Subtotal' : 'Total'}
+                                  </td>
+                                  <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                                    {detailItem.details!.reduce((sum, d) => sum + (d.jumlahTransaksi ?? 0), 0)}
+                                  </td>
+                                  <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                                    {formatCurrency(detailItem.details!.reduce((sum, d) => sum + toNumber(d.totalPembayaran), 0))}
+                                  </td>
+                                  <td className="px-3 py-2 text-sm text-right tabular-nums font-semibold text-gray-900">
+                                    {formatCurrency(sumDetailFee)}
+                                  </td>
+                                </tr>
+                                {isFloored && (
+                                  <>
+                                    <tr>
+                                      <td colSpan={4} className="px-3 py-2 text-xs text-amber-700">
+                                        Penyesuaian biaya minimum platform
+                                      </td>
+                                      <td className="px-3 py-2 text-sm text-right tabular-nums text-amber-700">
+                                        +{formatCurrency(minAdjustment)}
+                                      </td>
+                                    </tr>
+                                    <tr className="border-t border-gray-200">
+                                      <td colSpan={4} className="px-3 py-2 text-xs font-bold text-gray-800 uppercase">Total Ditagih</td>
+                                      <td className="px-3 py-2 text-sm text-right tabular-nums font-bold text-gray-900">
+                                        {formatCurrency(headerFee)}
+                                      </td>
+                                    </tr>
+                                  </>
+                                )}
+                              </>
+                            );
+                          })()}
                         </tfoot>
                       </table>
                     </div>
@@ -661,13 +688,46 @@ export default function TagihanPlatformPage() {
                           </div>
                         </div>
                       ))}
+                      {(() => {
+                        const sumDetailFee = detailItem.details!.reduce((s, d) => s + toNumber(d.feePlatform), 0);
+                        const headerFee = toNumber(detailItem.totalFeePlatform);
+                        const minAdjustment = headerFee - sumDetailFee;
+                        if (minAdjustment <= 0) return null;
+                        return (
+                          <div className="bg-white rounded-lg p-3 border border-gray-200 space-y-1">
+                            <div className="flex justify-between">
+                              <span className="text-xs text-gray-500">Subtotal Fee:</span>
+                              <span className="text-xs tabular-nums">{formatCurrency(sumDetailFee)}</span>
+                            </div>
+                            <div className="flex justify-between text-amber-700">
+                              <span className="text-xs">Penyesuaian biaya minimum:</span>
+                              <span className="text-xs tabular-nums">+{formatCurrency(minAdjustment)}</span>
+                            </div>
+                            <div className="flex justify-between pt-1 border-t border-gray-200">
+                              <span className="text-xs font-bold text-gray-800">Total Ditagih:</span>
+                              <span className="text-xs font-bold tabular-nums">{formatCurrency(headerFee)}</span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </>
+                ) : toNumber(detailItem.totalFeePlatform) > 0 ? (
+                  <div className="text-center py-4 px-3 text-xs text-gray-600 bg-amber-50 rounded-lg border border-amber-200">
+                    Tidak ada transaksi lunas pada periode ini. Dikenakan biaya minimum
+                    langganan sebesar{' '}
+                    <span className="font-semibold text-gray-800">{formatCurrency(detailItem.totalFeePlatform)}</span>.
+                  </div>
                 ) : (
                   <div className="text-center py-4 text-xs text-gray-400 bg-gray-50 rounded-lg border border-gray-200">
                     Tidak ada data detail untuk tagihan ini
                   </div>
                 )}
+
+                <p className="mt-3 text-xs text-gray-400">
+                  Fee platform hanya dihitung dari transaksi servis &amp; penjualan berstatus Lunas.
+                  Berlaku biaya minimum langganan per bulan.
+                </p>
               </div>
 
               <div className="flex justify-end pt-4 mt-4 border-t border-gray-200">

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { type TenantOption } from '@/lib/api';
@@ -89,9 +90,14 @@ export default function PilihPerusahaanPage() {
     <div className="min-h-screen bg-gradient-to-b from-gray-50 to-gray-100 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-lg">
         <div className="text-center mb-8">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-600 shadow-lg shadow-blue-600/20">
-            <Building2 className="h-7 w-7 text-white" />
-          </div>
+          <Image
+            src="/logo.png"
+            alt="GARASIN - Garasi Indonesia"
+            width={220}
+            height={64}
+            priority
+            className="mx-auto mb-4 h-16 w-auto object-contain"
+          />
           <h1 className="text-2xl font-bold text-slate-800">Pilih Perusahaan</h1>
           <p className="mt-1 text-sm text-slate-500">
             Akun Anda terhubung ke beberapa bengkel. Pilih salah satu untuk melanjutkan.

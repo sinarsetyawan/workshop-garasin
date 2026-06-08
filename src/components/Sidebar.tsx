@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSuperAdmin, type PerusahaanOption, type CabangOption } from '@/contexts/SuperAdminContext';
@@ -332,6 +333,16 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       )
     },
     {
+      title: 'User Lintas Perusahaan',
+      href: '/user-perusahaan',
+      permission: 'USER_LINTAS_PERUSAHAAN',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      )
+    },
+    {
       title: 'Management User',
       href: '/user',
       hasSubmenu: true,
@@ -394,12 +405,16 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
           }`}
       >
         {/* Logo Area */}
-        <div className="flex h-16 items-center justify-between px-6 bg-white shrink-0">
-          <Link href="/" className="flex items-center space-x-3 overflow-hidden overflow-ellipsis whitespace-nowrap">
-            <div className="flex w-8 h-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white font-bold shadow-md">
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" /></svg>
-            </div>
-            {!isMinimized && <span className="text-xl font-bold truncate text-slate-800 tracking-tight">Bengkel App</span>}
+        <div className="flex h-20 items-center justify-between px-4 bg-white shrink-0">
+          <Link href="/" className="flex items-center overflow-hidden whitespace-nowrap">
+            <Image
+              src="/logo.png"
+              alt="GARASIN - Garasi Indonesia"
+              width={400}
+              height={266}
+              priority
+              className={`object-contain object-left ${isMinimized ? 'h-12 w-12' : 'h-16 w-auto'}`}
+            />
           </Link>
 
           {/* Close button mobile */}
