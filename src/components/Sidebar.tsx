@@ -415,7 +415,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
           }`}
       >
         {/* Logo Area */}
-        <div className="flex h-20 items-center justify-between px-4 bg-white shrink-0">
+        <div className={`flex h-20 px-4 bg-white shrink-0 ${isMinimized ? 'flex-col items-center justify-center gap-1' : 'flex-row items-center justify-between'}`}>
           <Link href="/" className="flex items-center overflow-hidden whitespace-nowrap">
             <Image
               src="/logo.png"
@@ -423,9 +423,23 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
               width={400}
               height={266}
               priority
-              className={`object-contain object-left ${isMinimized ? 'h-12 w-12' : 'h-16 w-auto'}`}
+              className={`object-contain object-left ${isMinimized ? 'h-10 w-10' : 'h-16 w-auto'}`}
             />
+            {!isMinimized && <span className="ml-2 text-xl font-bold text-slate-800">Garasin</span>}
           </Link>
+
+          {/* Toggle minimize (desktop) */}
+          <button
+            onClick={onToggleMinimize}
+            className="hidden lg:flex items-center justify-center rounded-lg p-2 text-slate-400 hover:bg-slate-50 hover:text-blue-600 transition-colors border border-slate-200"
+            aria-label={isMinimized ? 'Perbesar sidebar' : 'Perkecil sidebar'}
+          >
+            {isMinimized ? (
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+            ) : (
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+            )}
+          </button>
 
           {/* Close button mobile */}
           <button className="lg:hidden text-slate-400 hover:text-slate-600" onClick={onClose}>
@@ -570,20 +584,6 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
               </>
             )}
           </nav>
-        </div>
-
-        {/* Minimize Toggle (Desktop only) */}
-        <div className="hidden lg:flex items-center justify-center border-t border-slate-100 p-4 bg-white">
-          <button
-            onClick={onToggleMinimize}
-            className="rounded-lg p-2 text-slate-400 hover:bg-slate-50 hover:text-blue-600 transition-colors border border-slate-200"
-          >
-            {isMinimized ? (
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
-            ) : (
-              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
-            )}
-          </button>
         </div>
       </aside>
     </>
