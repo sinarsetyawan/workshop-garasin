@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { penjualanApi, pelangganApi, barangApi } from '@/lib/api';
+import { penjualanApi, pelangganApi, barangApi, promoApi } from '@/lib/api';
+import type { Promo } from '@/types/promo';
 import {
   connectAndPrint,
   requestSerialPort,
@@ -127,6 +128,12 @@ export default function JualPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [detailPenjualan, setDetailPenjualan] = useState<Penjualan | null>(null);
 
+  // Pakai Promo
+  const [promoTarget, setPromoTarget] = useState<Penjualan | null>(null);
+  const [activePromos, setActivePromos] = useState<Promo[]>([]);
+  const [isLoadingPromos, setIsLoadingPromos] = useState(false);
+  const [applyingPromoId, setApplyingPromoId] = useState<number | null>(null);
+
   const [printTarget, setPrintTarget] = useState<Penjualan | null>(null);
 
 
@@ -210,6 +217,36 @@ export default function JualPage() {
   }, [searchTerm, statusFilter, startDate, endDate]);
 
   useEffect(() => { loadPenjualan(1); }, [loadPenjualan]);
+
+  // ─── Pakai Promo ────────────────────────────────────────────────────────────
+  const openPromoModal = async (item: Penjualan) => {
+    setPromoTarget(item);
+    setIsLoadingPromos(true);
+    try {
+      const res = await promoApi.getAll({ page: 1, perPage: 100, status: '1' });
+      setActivePromos((res as any)?.data?.data ?? []);
+    } catch (err: any) {
+      showError(err.message || 'Gagal memuat daftar promo');
+      setActivePromos([]);
+    } finally {
+      setIsLoadingPromos(false);
+    }
+  };
+
+  const handleApplyPromo = async (promoId: number) => {
+    if (!promoTarget) return;
+    setApplyingPromoId(promoId);
+    try {
+      await promoApi.applyPenjualan(promoTarget.id, promoId);
+      showSuccess('Promo berhasil diterapkan');
+      setPromoTarget(null);
+      await loadPenjualan(pagination.currentPage);
+    } catch (err: any) {
+      showError(err.message || 'Gagal menerapkan promo');
+    } finally {
+      setApplyingPromoId(null);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
@@ -846,6 +883,11 @@ export default function JualPage() {
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
+                                <button onClick={() => openPromoModal(item)} className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" title="Pakai Promo">
+                                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                                  </svg>
+                                </button>
                                 <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                   <TrashIcon className="h-4 w-4" />
                                 </button>
@@ -871,6 +913,50 @@ export default function JualPage() {
                 </>
               )}
             </div>
+
+            {/* Pakai Promo Modal */}
+            {promoTarget !== null && (
+              <div className="modal-overlay" onClick={() => setPromoTarget(null)}>
+                <div className="modal-content max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                  <div className="flex justify-between items-center mb-1">
+                    <h2 className="text-lg font-bold text-gray-900">Pakai Promo</h2>
+                    <button onClick={() => setPromoTarget(null)} className="p-1 text-gray-400 hover:text-gray-600">
+                      <XMarkIcon className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <p className="text-sm text-gray-500 mb-4">
+                    Faktur <span className="font-medium">{promoTarget.noFaktur}</span> · Total{' '}
+                    {formatCurrency(promoTarget.finalTotal || promoTarget.totalPenjualan)}
+                  </p>
+                  {isLoadingPromos ? (
+                    <div className="text-center py-8">
+                      <div className="loading-spinner mx-auto mb-3"></div>
+                      <p className="text-gray-600 text-sm">Memuat promo...</p>
+                    </div>
+                  ) : activePromos.length === 0 ? (
+                    <p className="text-gray-500 text-sm text-center py-8">Tidak ada promo aktif.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {activePromos.map(p => (
+                        <div key={p.id} className="flex items-center justify-between border border-gray-200 rounded-lg p-3">
+                          <div className="min-w-0">
+                            <div className="font-medium text-gray-900 truncate">{p.nama}</div>
+                            <div className="text-xs text-gray-500">{p.kode ? `Kode: ${p.kode}` : 'Tanpa kode'}</div>
+                          </div>
+                          <button
+                            onClick={() => handleApplyPromo(p.id)}
+                            disabled={applyingPromoId !== null}
+                            className="btn-primary text-sm px-3 py-1.5 disabled:opacity-50 shrink-0 ml-3"
+                          >
+                            {applyingPromoId === p.id ? 'Menerapkan...' : 'Pakai'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Modals within List View */}
             {deleteConfirmId !== null && (

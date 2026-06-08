@@ -342,6 +342,47 @@ export const layananApi = {
   delete: (id: number) => apiClient.delete(`/layanan/${id}`),
 };
 
+// Promo API — promo engine generik (target/rule/benefit)
+export interface PromoPayload {
+  id?: number;
+  kode?: string | null;
+  nama: string;
+  deskripsi?: string | null;
+  promoKind: string;
+  cabangId?: number | null;
+  tanggalMulai: string; // ISO LocalDateTime, mis. 2026-06-01T00:00:00
+  tanggalSelesai: string;
+  kuota?: number | null;
+  status: string;
+  targets: Array<{ targetType: string; targetId?: number | null }>;
+  rules: Array<{ ruleType: string; operator?: string | null; ruleValue?: string | null }>;
+  benefits: Array<{ benefitType: string; benefitValue?: number | null; targetType?: string | null; targetId?: number | null }>;
+}
+
+export const promoApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('status', params?.status ?? '');
+    return apiClient.get(`/promo?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get(`/promo/${id}`),
+  create: (data: PromoPayload) => apiClient.post('/promo', data),
+  update: (data: PromoPayload) => apiClient.post('/promo/update-promo', data),
+  delete: (id: number) => apiClient.delete(`/promo/${id}`),
+  evaluasi: (data: {
+    pelangganId?: number | null;
+    kode?: string | null;
+    items: Array<{ targetType: string; refId?: number | null; qty: number; harga: number }>;
+  }) => apiClient.post('/promo/evaluasi', data),
+  applyTransaksi: (transaksiId: number, promoId: number) =>
+    apiClient.post(`/promo/apply/transaksi/${transaksiId}/${promoId}`, {}),
+  applyPenjualan: (penjualanId: number, promoId: number) =>
+    apiClient.post(`/promo/apply/penjualan/${penjualanId}/${promoId}`, {}),
+};
+
 // Kategori Barang API
 export const kategoriBarangApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {

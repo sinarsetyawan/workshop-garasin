@@ -38,6 +38,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/jadwal/operasional': 'MENU_JADWAL_OPERASIONAL',
   '/jadwal/operasional-khusus': 'MENU_JADWAL_LIBUR',
   '/supplier': 'MENU_SUPPLIER',
+  '/promo': 'MENU_PROMO',
   '/antrian': 'MENU_ANTRIAN',
   '/booking': 'MENU_BOOKING',
   '/tagihan-platform': 'MENU_TAGIHAN_PLATFORM',
