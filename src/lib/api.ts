@@ -391,6 +391,14 @@ export const promoApi = {
     apiClient.post(`/promo/apply/transaksi/${transaksiId}/${promoId}`, {}),
   applyPenjualan: (penjualanId: number, promoId: number) =>
     apiClient.post(`/promo/apply/penjualan/${penjualanId}/${promoId}`, {}),
+  applyTransaksiByKode: (transaksiId: number, kode: string) =>
+    apiClient.post(`/promo/apply-kode/transaksi/${transaksiId}`, { kode }),
+  applyPenjualanByKode: (penjualanId: number, kode: string) =>
+    apiClient.post(`/promo/apply-kode/penjualan/${penjualanId}`, { kode }),
+  removeFromTransaksi: (transaksiId: number) =>
+    apiClient.delete(`/promo/transaksi/${transaksiId}`),
+  removeFromPenjualan: (penjualanId: number) =>
+    apiClient.delete(`/promo/penjualan/${penjualanId}`),
 };
 
 // Kategori Barang API

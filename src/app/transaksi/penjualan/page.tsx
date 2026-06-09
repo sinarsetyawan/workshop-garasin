@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { penjualanApi, pelangganApi, barangApi, promoApi } from '@/lib/api';
-import type { Promo } from '@/types/promo';
+import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi } from '@/lib/api';
+import type { PromoValid } from '@/types/promo';
 import {
   connectAndPrint,
   requestSerialPort,
@@ -41,6 +41,7 @@ interface Penjualan {
   pelangganEmail: string;
   pelangganAlamat: string;
   tanggalBayar: string;
+  subtotalPenjualan?: number;
   totalPenjualan: number;
   pembulatan: number | null;
   finalTotal: number | null;
@@ -49,6 +50,10 @@ interface Penjualan {
   nilaiPajak: number;
   diskonPersen: number;
   diskon: number;
+  promoId?: number | null;
+  promoKode?: string | null;
+  promoNama?: string | null;
+  nominalPromo?: number;
   metodeBayar: string;
   nominalDiterima: number;
   kembalian: number;
@@ -128,11 +133,11 @@ export default function JualPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [detailPenjualan, setDetailPenjualan] = useState<Penjualan | null>(null);
 
-  // Pakai Promo
-  const [promoTarget, setPromoTarget] = useState<Penjualan | null>(null);
-  const [activePromos, setActivePromos] = useState<Promo[]>([]);
-  const [isLoadingPromos, setIsLoadingPromos] = useState(false);
-  const [applyingPromoId, setApplyingPromoId] = useState<number | null>(null);
+  // Promo klaim (dropdown searchable) — sumber dari /promo/evaluasi
+  const [claimablePromos, setClaimablePromos] = useState<PromoValid[]>([]);
+  const [isLoadingClaimable, setIsLoadingClaimable] = useState(false);
+  const [promoSearch, setPromoSearch] = useState('');
+  const [showPromoDropdown, setShowPromoDropdown] = useState(false);
 
   const [printTarget, setPrintTarget] = useState<Penjualan | null>(null);
 
@@ -146,15 +151,19 @@ export default function JualPage() {
   const [formBarang, setFormBarang] = useState<FormBarang[]>([]);
   const [diskon, setDiskon] = useState(0);
   const [diskonPersen, setDiskonPersen] = useState(0);
+  const [kodePromo, setKodePromo] = useState('');
+  const [claimedPromo, setClaimedPromo] = useState<{ nama: string; discountAmount: number } | null>(null);
   const [metodeBayar, setMetodeBayar] = useState('cash');
   const [nominalDiterima, setNominalDiterima] = useState(0);
   const [statusPembayaran, setStatusPembayaran] = useState('draft');
   const [keterangan, setKeterangan] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Konfigurasi tarif (pajak% & fee platform) dari master_data — untuk kalkulasi total realtime.
+  const [tarif, setTarif] = useState({ pajakPersen: 0, feePlatform: 0 });
 
-  // Review modal after create
+  // Review modal (preview sebelum simpan)
   const [reviewPenjualan, setReviewPenjualan] = useState<Penjualan | null>(null);
   const [reviewStatusPembayaran, setReviewStatusPembayaran] = useState('draft');
+  const [isReviewFromUpdate, setIsReviewFromUpdate] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   // Modal state
@@ -181,10 +190,24 @@ export default function JualPage() {
 
   const subtotalBarang = formBarang.reduce((acc, b) => acc + (b.hargaJual * b.jumlah), 0);
 
-  // Derived calculations for summary
-  const nilaiDiskon = diskonPersen > 0 ? (subtotalBarang * diskonPersen / 100) : diskon;
-  // Based on Penjualan API, we assume fixed 11% tax and 3000 fee for "Ringkasan Sementara" if needed
-  // But we'll stay close to the pembelian style where we show input for now.
+  // ─── Kalkulasi total realtime (mirror PenjualanService.calculateAndApplyFinancials) ───
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const calc = useMemo(() => {
+    const sub = subtotalBarang;
+    const diskonAmount = diskonPersen > 0 ? round2((sub * diskonPersen) / 100) : (diskon || 0);
+    const nominalPromo = claimedPromo?.discountAmount ?? 0;
+    const base = sub - diskonAmount - nominalPromo;
+    const nilaiPajak = round2((base * tarif.pajakPersen) / 100);
+    const feePlatform = tarif.feePlatform || 0;
+    const totalBiaya = base + nilaiPajak + feePlatform;
+    const finalTotalBiaya = Math.ceil(totalBiaya / 100) * 100;
+    const pembulatan = finalTotalBiaya - totalBiaya;
+    return {
+      sub, diskonAmount, nominalPromo, base,
+      pajakPersen: tarif.pajakPersen, nilaiPajak, feePlatform,
+      totalBiaya, finalTotalBiaya, pembulatan,
+    };
+  }, [subtotalBarang, diskon, diskonPersen, claimedPromo, tarif]);
 
   // ─── Load List ─────────────────────────────────────────────────────────────
 
@@ -218,34 +241,56 @@ export default function JualPage() {
 
   useEffect(() => { loadPenjualan(1); }, [loadPenjualan]);
 
-  // ─── Pakai Promo ────────────────────────────────────────────────────────────
-  const openPromoModal = async (item: Penjualan) => {
-    setPromoTarget(item);
-    setIsLoadingPromos(true);
+  // Ambil konfigurasi tarif (pajak% & fee platform) sekali saat mount untuk kalkulasi realtime.
+  useEffect(() => {
+    masterDataApi.getTarifConfig()
+      .then(res => {
+        const d = (res as any)?.data ?? {};
+        setTarif({
+          pajakPersen: Number(d.pajakPersen) || 0,
+          feePlatform: Number(d.feePlatform) || 0,
+        });
+      })
+      .catch(() => { /* fallback ke 0 */ });
+  }, []);
+
+  // ─── Promo klaim (evaluasi keranjang) ────────────────────────────────────────
+  // Ambil daftar promo yang valid utk keranjang saat ini + estimasi nominal diskon.
+  const loadClaimablePromos = async () => {
+    const items = formBarang.map(b => ({ targetType: 'PRODUCT', refId: b.barangId, qty: b.jumlah, harga: b.hargaJual }));
+    if (items.length === 0) {
+      setClaimablePromos([]);
+      return;
+    }
+    const pelangganId = editingPenjualan?.pelangganId ?? selectedPelanggan?.id ?? null;
+    setIsLoadingClaimable(true);
     try {
-      const res = await promoApi.getAll({ page: 1, perPage: 100, status: '1' });
-      setActivePromos((res as any)?.data?.data ?? []);
+      const res = await promoApi.evaluasi({ pelangganId, items });
+      setClaimablePromos(((res as any)?.data ?? []) as PromoValid[]);
     } catch (err: any) {
-      showError(err.message || 'Gagal memuat daftar promo');
-      setActivePromos([]);
+      showError(err.message || 'Gagal memuat promo');
+      setClaimablePromos([]);
     } finally {
-      setIsLoadingPromos(false);
+      setIsLoadingClaimable(false);
     }
   };
 
-  const handleApplyPromo = async (promoId: number) => {
-    if (!promoTarget) return;
-    setApplyingPromoId(promoId);
-    try {
-      await promoApi.applyPenjualan(promoTarget.id, promoId);
-      showSuccess('Promo berhasil diterapkan');
-      setPromoTarget(null);
-      await loadPenjualan(pagination.currentPage);
-    } catch (err: any) {
-      showError(err.message || 'Gagal menerapkan promo');
-    } finally {
-      setApplyingPromoId(null);
-    }
+  const openPromoDropdown = () => {
+    setShowPromoDropdown(true);
+    loadClaimablePromos();
+  };
+
+  const selectPromo = (p: PromoValid) => {
+    setKodePromo(p.kode ?? '');
+    setClaimedPromo({ nama: p.nama, discountAmount: Number(p.discountAmount) || 0 });
+    setShowPromoDropdown(false);
+    setPromoSearch('');
+  };
+
+  const clearPromo = () => {
+    setKodePromo('');
+    setClaimedPromo(null);
+    setPromoSearch('');
   };
 
   useEffect(() => {
@@ -461,7 +506,8 @@ export default function JualPage() {
   const resetForm = () => {
     setSelectedPelanggan(null);
     setFormBarang([]);
-    setDiskon(0); setDiskonPersen(0); setMetodeBayar('cash'); setNominalDiterima(0);
+    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setNominalDiterima(0);
+    setClaimablePromos([]); setPromoSearch(''); setShowPromoDropdown(false);
     setStatusPembayaran('draft');
     setKeterangan('');
     setEditingPenjualan(null);
@@ -479,6 +525,10 @@ export default function JualPage() {
     setEditingPenjualan(item);
     setDiskon(item.diskon);
     setDiskonPersen(item.diskonPersen ?? 0);
+    if (item.promoNama) {
+      setKodePromo(item.promoKode ?? '');
+      setClaimedPromo({ nama: item.promoNama, discountAmount: item.nominalPromo ?? 0 });
+    }
     setMetodeBayar(item.metodeBayar);
     setNominalDiterima(item.nominalDiterima);
     setStatusPembayaran(item.statusPembayaran);
@@ -488,6 +538,26 @@ export default function JualPage() {
       satuan: 'pcs', stok: 999, jumlah: b.jumlah,
     })));
     setView('form');
+  };
+
+  // ─── Klaim Promo (kode voucher) ──────────────────────────────────────────────
+  // Backend resolve kode → promo & apply berdasarkan record tersimpan (sumber kebenaran).
+  const claimPromo = async (penjualanId: number) => {
+    const kode = kodePromo.trim();
+    if (!kode) return;
+    try {
+      const res = await promoApi.applyPenjualanByKode(penjualanId, kode);
+      const data = (res as any)?.data;
+      if (data) setClaimedPromo({ nama: data.nama, discountAmount: Number(data.discountAmount) || 0 });
+      showSuccess('Promo berhasil diklaim');
+    } catch (err: any) {
+      const msg = err?.message || '';
+      if (msg.toLowerCase().includes('sudah diterapkan')) {
+        // promo sama sudah terpasang (kasus update) — perlakukan sebagai sukses
+        return;
+      }
+      showError(msg || 'Gagal menerapkan promo');
+    }
   };
 
   // ─── Submit ────────────────────────────────────────────────────────────────
@@ -500,63 +570,124 @@ export default function JualPage() {
       showError('Tambahkan minimal satu barang'); return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        pelangganId: editingPenjualan?.pelangganId ?? selectedPelanggan!.id,
-        diskon, diskonPersen, metodeBayar, nominalDiterima,
-        statusPembayaran, keterangan,
-        details: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
-      };
+    // Bangun PREVIEW dari data klien + calc — TANPA call API. Penyimpanan dilakukan
+    // saat user menekan "Simpan & Selesai" di modal review (handleConfirmStatus).
+    const previewDetails: PenjualanDetail[] = formBarang.map((b, i) => ({
+      id: -(i + 1),
+      barangId: b.barangId,
+      kodeBarang: b.kodeBarang,
+      namaBarangSnapshot: b.namaBarang,
+      jumlah: b.jumlah,
+      totalHarga: b.hargaJual * b.jumlah,
+      hargaBarangSnapshot: b.hargaJual,
+    }));
 
-      if (editingPenjualan) {
-        const res = await penjualanApi.update({ id: editingPenjualan.id, ...payload });
-        const updated = (res as any)?.data as Penjualan || editingPenjualan;
-        setReviewPenjualan(updated);
-        setReviewStatusPembayaran(updated.statusPembayaran || 'belum');
-        setView('list');
-        resetForm();
-        await loadPenjualan(1);
-      } else {
-        const res = await penjualanApi.create(payload);
-        const created = (res as any)?.data as Penjualan;
-        setReviewPenjualan(created);
-        setReviewStatusPembayaran(created.statusPembayaran || 'belum');
-        setView('list');
-        resetForm();
-        await loadPenjualan(1);
-      }
-    } catch (err: any) {
-      showError(err.message || 'Terjadi kesalahan');
-    } finally {
-      setIsSubmitting(false);
+    const financials = {
+      subtotalPenjualan: calc.sub,
+      diskon, diskonPersen,
+      nominalPromo: calc.nominalPromo,
+      promoNama: claimedPromo?.nama ?? null,
+      promoKode: kodePromo || null,
+      nilaiPajak: calc.nilaiPajak,
+      pajakPersen: calc.pajakPersen,
+      feePlatform: calc.feePlatform,
+      totalPenjualan: calc.totalBiaya,
+      finalTotal: calc.finalTotalBiaya,
+      pembulatan: calc.pembulatan,
+      keterangan,
+      details: previewDetails,
+    };
+
+    let preview: Penjualan;
+    if (editingPenjualan) {
+      preview = { ...editingPenjualan, ...financials } as Penjualan;
+      setIsReviewFromUpdate(true);
+      setReviewStatusPembayaran(editingPenjualan.statusPembayaran || 'draft');
+    } else {
+      preview = {
+        id: 0,
+        noFaktur: '(PREVIEW)',
+        pelangganId: selectedPelanggan!.id,
+        pelangganNama: selectedPelanggan!.nama_pelanggan,
+        pelangganHp: selectedPelanggan!.no_hp,
+        pelangganEmail: selectedPelanggan!.email,
+        pelangganAlamat: selectedPelanggan!.alamat,
+        tanggalBayar: '',
+        metodeBayar, nominalDiterima, kembalian: 0,
+        statusPembayaran: 'draft',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        ...financials,
+      } as Penjualan;
+      setIsReviewFromUpdate(false);
+      setReviewStatusPembayaran('draft');
     }
+    setReviewPenjualan(preview);
   };
 
   const handleConfirmStatus = async () => {
     if (!reviewPenjualan) return;
-    if (reviewStatusPembayaran === 'lunas' && nominalDiterima <= 0) {
-      showError('Nominal diterima wajib diisi jika status Lunas');
-      return;
+    if (reviewStatusPembayaran === 'lunas') {
+      if (nominalDiterima <= 0) {
+        showError('Nominal diterima wajib diisi jika status Lunas');
+        return;
+      }
+      if (!metodeBayar) {
+        showError('Metode bayar wajib dipilih jika status Lunas');
+        return;
+      }
     }
     setIsUpdatingStatus(true);
     try {
-      await penjualanApi.update({
-        id: reviewPenjualan.id,
+      const payload = {
         pelangganId: reviewPenjualan.pelangganId,
         details: reviewPenjualan.details.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
         diskon: reviewPenjualan.diskon,
-        diskonPersen: reviewPenjualan.diskonPersen,
-        metodeBayar: metodeBayar,
-        nominalDiterima: nominalDiterima,
-        statusPembayaran: reviewStatusPembayaran,
+        diskonPersen: reviewPenjualan.diskonPersen ?? 0,
+        metodeBayar,
         keterangan: reviewPenjualan.keterangan,
-      });
-      showSuccess(`Penjualan berhasil diperbarui`);
+      };
+      const currentKode = kodePromo.trim();
+
+      if (isReviewFromUpdate && editingPenjualan) {
+        // ── Edit: 1x update; lepas/ganti promo bila berubah (kecuali penjualan lunas) ──
+        const oldKode = editingPenjualan.promoKode ?? '';
+        const hadPromo = !!editingPenjualan.promoId;
+        const promoChanged = currentKode !== oldKode;
+        const isLunas = editingPenjualan.statusPembayaran === 'lunas';
+
+        if (!isLunas && hadPromo && promoChanged) {
+          await promoApi.removeFromPenjualan(editingPenjualan.id);
+        }
+        await penjualanApi.update({
+          id: editingPenjualan.id,
+          ...payload,
+          nominalDiterima,
+          statusPembayaran: reviewStatusPembayaran,
+        });
+        if (!isLunas && currentKode.length > 0 && promoChanged) {
+          await claimPromo(editingPenjualan.id);
+        }
+      } else {
+        // ── Buat baru: 1x create (boleh langsung lunas) + apply promo ──
+        const res = await penjualanApi.create({
+          ...payload,
+          nominalDiterima,
+          statusPembayaran: reviewStatusPembayaran,
+        });
+        const created = (res as any)?.data as Penjualan;
+        if (currentKode.length > 0 && created?.id) {
+          await claimPromo(created.id);
+        }
+      }
+
+      showSuccess(`Penjualan berhasil ${isReviewFromUpdate ? 'diperbarui' : 'dibuat'}`);
       setReviewPenjualan(null);
+      resetForm();
+      setView('list');
       await loadPenjualan(1);
     } catch (err: any) {
-      showError(err.message || 'Gagal memperbarui status');
+      showError(err.message || 'Gagal menyimpan penjualan');
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -770,6 +901,152 @@ export default function JualPage() {
 
 
 
+  // ─── Review Modal (dirender di list & form view) ───────────────────────────
+  const reviewModal = reviewPenjualan && (
+    <div className="modal-overlay animate-fade-in" onClick={() => setReviewPenjualan(null)}>
+      <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="p-6 bg-gradient-to-br from-blue-600 to-indigo-700 text-white sticky top-0 z-20">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold">Review Penjualan</h2>
+              <p className="text-blue-100 text-xs font-mono mt-1">{reviewPenjualan.noFaktur}</p>
+            </div>
+            <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10`}>
+              {reviewStatusPembayaran.replace('_', ' ')}
+            </span>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-6">
+          <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="bg-white p-2 rounded-lg shadow-sm">
+                <UserCircleIcon className="h-5 w-5 text-blue-600" />
+              </div>
+              <p className="font-bold text-blue-900 uppercase tracking-tight text-lg">{reviewPenjualan.pelangganNama}</p>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 border-t border-blue-100/50">
+              <div className="flex items-center text-blue-700">
+                <PhoneIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                <span className="text-xs font-bold tracking-tight">{reviewPenjualan.pelangganHp}</span>
+              </div>
+              {reviewPenjualan.pelangganEmail && (
+                <div className="flex items-center text-blue-700">
+                  <EnvelopeIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
+                  <span className="text-xs font-medium">{reviewPenjualan.pelangganEmail}</span>
+                </div>
+              )}
+              {reviewPenjualan.pelangganAlamat && (
+                <div className="flex items-center text-blue-700 w-full">
+                  <MapPinIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500 flex-shrink-0" />
+                  <span className="text-xs font-medium line-clamp-1">{reviewPenjualan.pelangganAlamat}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {reviewPenjualan.details.length > 0 && (
+            <div>
+              <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Item Barang</h4>
+              <div className="space-y-2">
+                {reviewPenjualan.details.map(b => (
+                  <div key={b.id} className="flex justify-between items-center text-sm p-3 bg-gray-50 border border-gray-100 rounded-xl">
+                    <div>
+                      <p className="font-bold text-gray-900 uppercase">{b.namaBarangSnapshot}</p>
+                      <p className="font-bold text-gray-600 font-medium text-xs lowercase">{b.kodeBarang}</p>
+                      <p className="text-xs text-gray-500 mt-0.5 font-medium">Qty: {b.jumlah}</p>
+                    </div>
+                    <span className="font-bold text-gray-700">{formatCurrency(b.totalHarga)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
+            <div className="flex justify-between text-gray-500 font-medium italic">
+              <span>Subtotal Barang</span><span>{formatCurrency(reviewPenjualan.subtotalPenjualan ?? reviewPenjualan.totalPenjualan)}</span>
+            </div>
+            <div className="flex justify-between text-red-500 font-bold">
+              <span>Diskon ({reviewPenjualan.diskonPersen ?? 0}%)</span><span>- {formatCurrency(reviewPenjualan.diskon)}</span>
+            </div>
+            {(reviewPenjualan.nominalPromo ?? 0) > 0 && (
+              <div className="flex justify-between text-green-600 font-bold">
+                <span>Promo{reviewPenjualan.promoNama ? ` (${reviewPenjualan.promoNama})` : ''}</span><span>- {formatCurrency(reviewPenjualan.nominalPromo ?? 0)}</span>
+              </div>
+            )}
+            <div className="flex justify-between text-gray-500 font-medium">
+              <span>Pajak ({reviewPenjualan.pajakPersen ?? 0}%)</span><span>{formatCurrency(reviewPenjualan.nilaiPajak)}</span>
+            </div>
+            <div className="flex justify-between text-gray-500 font-medium">
+              <span>Fee Platform</span><span>{formatCurrency(reviewPenjualan.feePlatform)}</span>
+            </div>
+            <div className="flex justify-between text-gray-500 font-medium">
+              <span>Total Biaya</span><span>{formatCurrency(reviewPenjualan.totalPenjualan || 0)}</span>
+            </div>
+            {(reviewPenjualan.pembulatan ?? 0) !== 0 && (
+              <div className="flex justify-between text-gray-400 text-xs italic">
+                <span>Pembulatan</span><span>{formatCurrency(reviewPenjualan.pembulatan || 0)}</span>
+              </div>
+            )}
+            <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
+              <span className="font-bold text-gray-900 uppercase tracking-wider">Total Penjualan</span>
+              <span className="text-2xl font-black text-green-600">{formatCurrency(reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)}</span>
+            </div>
+          </div>
+
+          <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 space-y-4">
+            <h4 className="font-bold text-indigo-900 text-xs uppercase tracking-widest flex items-center gap-2">
+              <CheckCircleIcon className="h-4 w-4 text-indigo-600" /> Konfirmasi Penjualan
+            </h4>
+
+            <div>
+              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Update Status</label>
+              <select className="input-field py-2.5 border-indigo-200 bg-white sm:max-w-xs font-bold" value={reviewStatusPembayaran} onChange={e => setReviewStatusPembayaran(e.target.value)}>
+                <option value="draft">⏳ draft</option>
+                <option value="lunas">✅ lunas</option>
+              </select>
+            </div>
+
+            {reviewStatusPembayaran === 'lunas' && (
+              <>
+                <div className="grid grid-cols-2 gap-4 animate-fade-in">
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
+                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                      <option value="cash">💵 Cash</option>
+                      <option value="transfer">🏦 Transfer</option>
+                      <option value="qris">📱 QRIS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
+                    <input type="number" min="0" className="input-field py-2.5 text-sm border-emerald-400 bg-white font-bold text-right focus:ring-emerald-500" value={nominalDiterima}
+                      onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="Wajib diisi..." />
+                  </div>
+                </div>
+
+                {nominalDiterima > 0 && (
+                  <div className={`p-4 rounded-xl border flex items-center justify-between animate-fade-in ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+                    <span className="text-xs font-bold uppercase tracking-widest">{(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}</span>
+                    <span className="text-lg font-black">{formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}</span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="p-4 bg-gray-50 border-t border-gray-100 sticky bottom-0 z-20 flex justify-end gap-3 rounded-b-2xl">
+          <button onClick={() => setReviewPenjualan(null)} className="btn-secondary px-6" disabled={isUpdatingStatus}>Nanti Saja</button>
+          <button onClick={handleConfirmStatus} disabled={isUpdatingStatus} className="btn-primary px-8 bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
+            {isUpdatingStatus ? 'Menyimpan...' : 'Simpan & Selesai'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   // ─── Render ────────────────────────────────────────────────────────────────
 
   if (view === 'list') {
@@ -883,11 +1160,6 @@ export default function JualPage() {
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
-                                <button onClick={() => openPromoModal(item)} className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" title="Pakai Promo">
-                                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                                  </svg>
-                                </button>
                                 <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                   <TrashIcon className="h-4 w-4" />
                                 </button>
@@ -914,50 +1186,6 @@ export default function JualPage() {
               )}
             </div>
 
-            {/* Pakai Promo Modal */}
-            {promoTarget !== null && (
-              <div className="modal-overlay" onClick={() => setPromoTarget(null)}>
-                <div className="modal-content max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                  <div className="flex justify-between items-center mb-1">
-                    <h2 className="text-lg font-bold text-gray-900">Pakai Promo</h2>
-                    <button onClick={() => setPromoTarget(null)} className="p-1 text-gray-400 hover:text-gray-600">
-                      <XMarkIcon className="h-5 w-5" />
-                    </button>
-                  </div>
-                  <p className="text-sm text-gray-500 mb-4">
-                    Faktur <span className="font-medium">{promoTarget.noFaktur}</span> · Total{' '}
-                    {formatCurrency(promoTarget.finalTotal || promoTarget.totalPenjualan)}
-                  </p>
-                  {isLoadingPromos ? (
-                    <div className="text-center py-8">
-                      <div className="loading-spinner mx-auto mb-3"></div>
-                      <p className="text-gray-600 text-sm">Memuat promo...</p>
-                    </div>
-                  ) : activePromos.length === 0 ? (
-                    <p className="text-gray-500 text-sm text-center py-8">Tidak ada promo aktif.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {activePromos.map(p => (
-                        <div key={p.id} className="flex items-center justify-between border border-gray-200 rounded-lg p-3">
-                          <div className="min-w-0">
-                            <div className="font-medium text-gray-900 truncate">{p.nama}</div>
-                            <div className="text-xs text-gray-500">{p.kode ? `Kode: ${p.kode}` : 'Tanpa kode'}</div>
-                          </div>
-                          <button
-                            onClick={() => handleApplyPromo(p.id)}
-                            disabled={applyingPromoId !== null}
-                            className="btn-primary text-sm px-3 py-1.5 disabled:opacity-50 shrink-0 ml-3"
-                          >
-                            {applyingPromoId === p.id ? 'Menerapkan...' : 'Pakai'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* Modals within List View */}
             {deleteConfirmId !== null && (
               <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
@@ -975,146 +1203,8 @@ export default function JualPage() {
               </div>
             )}
 
-            {/* Review Modal within List View */}
-            {reviewPenjualan && (
-              <div className="modal-overlay animate-fade-in" onClick={() => setReviewPenjualan(null)}>
-                <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
-                  <div className="p-6 bg-gradient-to-br from-blue-600 to-indigo-700 text-white sticky top-0 z-20">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h2 className="text-xl font-bold">Review Penjualan</h2>
-                        <p className="text-blue-100 text-xs font-mono mt-1">{reviewPenjualan.noFaktur}</p>
-                      </div>
-                      <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10`}>
-                        {reviewPenjualan.statusPembayaran.replace('_', ' ')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-6 space-y-6">
-                    <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-3">
-                      <div className="flex items-center gap-3">
-                        <div className="bg-white p-2 rounded-lg shadow-sm">
-                          <UserCircleIcon className="h-5 w-5 text-blue-600" />
-                        </div>
-                        <p className="font-bold text-blue-900 uppercase tracking-tight text-lg">{reviewPenjualan.pelangganNama}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 border-t border-blue-100/50">
-                        <div className="flex items-center text-blue-700">
-                          <PhoneIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
-                          <span className="text-xs font-bold tracking-tight">{reviewPenjualan.pelangganHp}</span>
-                        </div>
-                        {reviewPenjualan.pelangganEmail && (
-                          <div className="flex items-center text-blue-700">
-                            <EnvelopeIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
-                            <span className="text-xs font-medium">{reviewPenjualan.pelangganEmail}</span>
-                          </div>
-                        )}
-                        {reviewPenjualan.pelangganAlamat && (
-                          <div className="flex items-center text-blue-700 w-full">
-                            <MapPinIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500 flex-shrink-0" />
-                            <span className="text-xs font-medium line-clamp-1">{reviewPenjualan.pelangganAlamat}</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {reviewPenjualan.details.length > 0 && (
-                      <div>
-                        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Item Barang</h4>
-                        <div className="space-y-2">
-                          {reviewPenjualan.details.map(b => (
-                            <div key={b.id} className="flex justify-between items-center text-sm p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                              <div>
-                                <p className="font-bold text-gray-900 uppercase">{b.namaBarangSnapshot}</p>
-                                <p className="font-bold text-gray-600 font-medium text-xs lowercase">{b.kodeBarang}</p>
-                                <p className="text-xs text-gray-500 mt-0.5 font-medium">Qty: {b.jumlah}</p>
-                              </div>
-                              <span className="font-bold text-gray-700">{formatCurrency(b.totalHarga)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
-                      <div className="flex justify-between text-gray-500 font-medium italic">
-                        <span>Subtotal Barang</span><span>{formatCurrency(reviewPenjualan.totalPenjualan)}</span>
-                      </div>
-                      <div className="flex justify-between text-red-500 font-bold">
-                        <span>Diskon ({reviewPenjualan.diskonPersen ?? 0}%)</span><span>- {formatCurrency(reviewPenjualan.diskon)}</span>
-                      </div>
-                      <div className="flex justify-between text-gray-500 font-medium">
-                        <span>Pajak ({reviewPenjualan.pajakPersen ?? 0}%)</span><span>{formatCurrency(reviewPenjualan.nilaiPajak)}</span>
-                      </div>
-                      <div className="flex justify-between text-gray-500 font-medium">
-                        <span>Fee Platform</span><span>{formatCurrency(reviewPenjualan.feePlatform)}</span>
-                      </div>
-                      <div className="flex justify-between text-gray-500 font-medium">
-                        <span>Total Biaya</span><span>{formatCurrency(reviewPenjualan.totalPenjualan || 0)}</span>
-                      </div>
-                      {(reviewPenjualan.pembulatan ?? 0) !== 0 && (
-                        <div className="flex justify-between text-gray-400 text-xs italic">
-                          <span>Pembulatan</span><span>{formatCurrency(reviewPenjualan.pembulatan || 0)}</span>
-                        </div>
-                      )}
-                      <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-                        <span className="font-bold text-gray-900 uppercase tracking-wider">Total Penjualan</span>
-                        <span className="text-2xl font-black text-green-600">{formatCurrency(reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)}</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 space-y-4">
-                      <h4 className="font-bold text-indigo-900 text-xs uppercase tracking-widest flex items-center gap-2">
-                        <CheckCircleIcon className="h-4 w-4 text-indigo-600" /> Konfirmasi Penjualan
-                      </h4>
-
-                      <div>
-                        <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Update Status</label>
-                        <select className="input-field py-2.5 border-indigo-200 bg-white sm:max-w-xs font-bold" value={reviewStatusPembayaran} onChange={e => setReviewStatusPembayaran(e.target.value)}>
-                          <option value="draft">⏳ draft</option>
-                          <option value="lunas">✅ lunas</option>
-                        </select>
-                      </div>
-
-                      {reviewStatusPembayaran === 'lunas' && (
-                        <>
-                          <div className="grid grid-cols-2 gap-4 animate-fade-in">
-                            <div>
-                              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                              <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
-                                <option value="cash">💵 Cash</option>
-                                <option value="transfer">🏦 Transfer</option>
-                                <option value="qris">📱 QRIS</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
-                              <input type="number" min="0" className="input-field py-2.5 text-sm border-emerald-400 bg-white font-bold text-right focus:ring-emerald-500" value={nominalDiterima}
-                                onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="Wajib diisi..." />
-                            </div>
-                          </div>
-
-                          {nominalDiterima > 0 && (
-                            <div className={`p-4 rounded-xl border flex items-center justify-between animate-fade-in ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                              <span className="text-xs font-bold uppercase tracking-widest">{(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}</span>
-                              <span className="text-lg font-black">{formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}</span>
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-gray-50 border-t border-gray-100 sticky bottom-0 z-20 flex justify-end gap-3 rounded-b-2xl">
-                    <button onClick={() => setReviewPenjualan(null)} className="btn-secondary px-6" disabled={isUpdatingStatus}>Nanti Saja</button>
-                    <button onClick={handleConfirmStatus} disabled={isUpdatingStatus} className="btn-primary px-8 bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
-                      {isUpdatingStatus ? 'Menyimpan...' : 'Simpan & Selesai'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* Review Modal (didefinisikan sebagai const, dirender di list & form view) */}
+            {reviewModal}
 
             {detailPenjualan && (
               <div className="modal-overlay animate-fade-in" onClick={() => setDetailPenjualan(null)}>
@@ -1490,6 +1580,8 @@ export default function JualPage() {
   return (
     <ProtectedRoute>
       <Layout>
+        {/* Review Modal juga dirender di form view agar popup muncul setelah "Lanjut ke Pembayaran" */}
+        {reviewModal}
         <div className="space-y-6 pb-10">
           {/* Form Header */}
           <div className="flex items-center gap-4">
@@ -1662,8 +1754,8 @@ export default function JualPage() {
                   </div>
 
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500 font-medium">Total Barang</span>
-                    <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan ? editingPenjualan.totalPenjualan : subtotalBarang)}</span>
+                    <span className="text-gray-500 font-medium">Subtotal Barang</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(subtotalBarang)}</span>
                   </div>
 
                   {/* Diskon side-by-side */}
@@ -1694,54 +1786,95 @@ export default function JualPage() {
                     </div>
                   </div>
 
-                  {editingPenjualan && (
-                    <>
-                      <div className="flex justify-between text-sm items-center pt-2">
-                        <span className="text-gray-500 font-medium">Fee Platform</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.feePlatform)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-500 font-medium">Diskon ({editingPenjualan.diskonPersen}%)</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.diskon)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-500 font-medium">Pajak ({editingPenjualan.pajakPersen}%)</span>
-                        <span className="font-bold text-gray-900">{formatCurrency((editingPenjualan as any).nilaiPajak)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-500 font-medium">Total Penjualan</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.totalPenjualan)}</span>
-                      </div>
-                      {(editingPenjualan.pembulatan ?? 0) !== 0 && (
-                        <div className="flex justify-between text-sm items-center text-gray-500">
-                          <span className="font-medium">Pembulatan</span>
-                          <span className="font-bold text-gray-900">{formatCurrency(editingPenjualan.pembulatan ?? 0)}</span>
+                  {/* Promo — dropdown searchable, hanya promo yang bisa diklaim */}
+                  <div className="pt-2 relative">
+                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">PROMO</label>
+                    {claimedPromo ? (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-green-50 border border-green-200 rounded-xl">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-green-700 truncate">{claimedPromo.nama}{kodePromo ? ` · ${kodePromo}` : ''}</p>
+                          <p className="text-[10px] font-bold text-green-600">− {formatCurrency(claimedPromo.discountAmount)}</p>
                         </div>
-                      )}
-                    </>
-                  )}
-
-                  {!editingPenjualan && (
-                    <div className="flex items-start gap-2.5 p-3.5 bg-blue-50/80 border border-blue-100/50 rounded-xl mt-4">
-                      <div className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
-                        <svg className="h-3 w-3 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+                        <button type="button" onClick={clearPromo} className="p-1 text-green-500 hover:text-red-500 shrink-0" title="Hapus promo">
+                          <XMarkIcon className="h-4 w-4" />
+                        </button>
                       </div>
-                      <p className="text-[11px] text-blue-700 font-medium leading-relaxed">
-                        Fee platform, pajak, dan pembulatan dihitung otomatis saat review atau setelah disimpan.
-                      </p>
+                    ) : (
+                      <>
+                        <input type="text" value={promoSearch}
+                          onFocus={openPromoDropdown}
+                          onChange={e => { setPromoSearch(e.target.value); setShowPromoDropdown(true); }}
+                          className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-amber-100 transition-all" placeholder="Cari & pilih promo…" />
+                        {showPromoDropdown && (
+                          <>
+                            <div className="fixed inset-0 z-10" onClick={() => setShowPromoDropdown(false)} />
+                            <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+                              {isLoadingClaimable ? (
+                                <p className="px-3 py-3 text-sm text-gray-500">Memuat promo…</p>
+                              ) : (() => {
+                                const q = promoSearch.toLowerCase();
+                                const filtered = claimablePromos.filter(p =>
+                                  (p.nama ?? '').toLowerCase().includes(q) || (p.kode ?? '').toLowerCase().includes(q));
+                                return filtered.length === 0 ? (
+                                  <p className="px-3 py-3 text-sm text-gray-500">Tidak ada promo yang bisa diklaim</p>
+                                ) : filtered.map(p => (
+                                  <button type="button" key={p.promoId} onClick={() => selectPromo(p)}
+                                    className="w-full text-left px-3 py-2.5 hover:bg-amber-50 transition-colors border-b border-gray-50 last:border-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-bold text-gray-900 truncate">{p.nama}</p>
+                                        <p className="text-[10px] text-gray-500">{p.kode ? `Kode: ${p.kode}` : 'Tanpa kode'}</p>
+                                      </div>
+                                      <span className="text-[11px] font-black text-green-600 shrink-0">− {formatCurrency(Number(p.discountAmount) || 0)}</span>
+                                    </div>
+                                  </button>
+                                ));
+                              })()}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Rincian dihitung realtime di sisi klien (mirror PenjualanService) */}
+                  {calc.diskonAmount > 0 && (
+                    <div className="flex justify-between text-sm items-center pt-2 text-red-500">
+                      <span className="font-medium">Diskon {diskonPersen > 0 ? `(${diskonPersen}%)` : ''}</span>
+                      <span className="font-bold">− {formatCurrency(calc.diskonAmount)}</span>
+                    </div>
+                  )}
+                  {calc.nominalPromo > 0 && (
+                    <div className="flex justify-between text-sm items-center text-green-600">
+                      <span className="font-medium">Promo{claimedPromo?.nama ? ` (${claimedPromo.nama})` : ''}</span>
+                      <span className="font-bold">− {formatCurrency(calc.nominalPromo)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm items-center pt-2">
+                    <span className="text-gray-500 font-medium">Pajak ({calc.pajakPersen}%)</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.nilaiPajak)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm items-center">
+                    <span className="text-gray-500 font-medium">Fee Platform</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.feePlatform)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm items-center">
+                    <span className="text-gray-500 font-medium">Total Biaya</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.totalBiaya)}</span>
+                  </div>
+                  {calc.pembulatan !== 0 && (
+                    <div className="flex justify-between text-sm items-center text-gray-500">
+                      <span className="font-medium">Pembulatan</span>
+                      <span className="font-bold text-gray-900">{formatCurrency(calc.pembulatan)}</span>
                     </div>
                   )}
 
-                  {editingPenjualan && (
-                    <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
-                      <div className="flex justify-between items-center">
-                        <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
-                        <span className="font-black text-2xl text-blue-600">{formatCurrency(editingPenjualan.finalTotal ?? 0)}</span>
-                      </div>
+                  <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
+                    <div className="flex justify-between items-center">
+                      <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
+                      <span className="font-black text-2xl text-blue-600">{formatCurrency(calc.finalTotalBiaya)}</span>
                     </div>
-                  )}
+                  </div>
                 </div>
               </div>
 
@@ -1760,14 +1893,10 @@ export default function JualPage() {
                 </div>
               </div>
 
-              {/* Submit Button */}
-              <button onClick={handleSubmit} disabled={isSubmitting}
+              {/* Submit Button — buka preview (tanpa call API); penyimpanan saat konfirmasi */}
+              <button onClick={handleSubmit}
                 className="w-full py-4 rounded-xl font-bold text-white shadow-xl shadow-blue-600/20 bg-blue-600 hover:bg-blue-700 hover:shadow-blue-600/30 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] transition-all flex items-center justify-center gap-2">
-                {isSubmitting ? (
-                  <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Menyimpan...</>
-                ) : (
-                  <><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>{editingPenjualan ? 'Simpan Perubahan' : 'Lanjut ke Pembayaran'}</>
-                )}
+                <><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>{editingPenjualan ? 'Simpan Perubahan' : 'Lanjut ke Pembayaran'}</>
               </button>
             </div>
           </div>
