@@ -1439,6 +1439,19 @@ export default function TransaksiPage() {
                       <div className="flex justify-between text-red-500 font-bold text-xs uppercase tracking-wide">
                         <span>Diskon ({detailTransaksi.diskonPersen ?? 0}%)</span><span>- {formatCurrency(detailTransaksi.diskon)}</span>
                       </div>
+                      {!!detailTransaksi.nominalPromo && (
+                        <div className="flex justify-between items-start text-emerald-600 font-bold text-xs uppercase tracking-wide">
+                          <span className="flex flex-col">
+                            <span>Promo</span>
+                            {detailTransaksi.promoNama && (
+                              <span className="text-[10px] font-medium normal-case text-emerald-500/80">
+                                {detailTransaksi.promoNama}{detailTransaksi.promoKode ? ` · ${detailTransaksi.promoKode}` : ''}
+                              </span>
+                            )}
+                          </span>
+                          <span>- {formatCurrency(detailTransaksi.nominalPromo)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-gray-500 font-medium text-xs">
                         <span>Pajak ({detailTransaksi.pajakPersen}%)</span><span>{formatCurrency(detailTransaksi.nilaiPajak)}</span>
                       </div>
