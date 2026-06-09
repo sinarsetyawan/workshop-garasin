@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi } from '@/lib/api';
-import type { Promo } from '@/types/promo';
+import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi } from '@/lib/api';
+import type { PromoValid } from '@/types/promo';
 import {
   PlusIcon,
   TrashIcon,
@@ -51,6 +51,10 @@ interface Transaksi {
   subtotalBarang: number;
   diskon: number;
   diskonPersen: number;
+  promoId?: number | null;
+  promoKode?: string | null;
+  promoNama?: string | null;
+  nominalPromo?: number;
   feePlatform: number;
   pajakPersen: number;
   nilaiPajak: number;
@@ -185,11 +189,11 @@ export default function TransaksiPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [detailTransaksi, setDetailTransaksi] = useState<Transaksi | null>(null);
 
-  // Pakai Promo
-  const [promoTarget, setPromoTarget] = useState<Transaksi | null>(null);
-  const [activePromos, setActivePromos] = useState<Promo[]>([]);
-  const [isLoadingPromos, setIsLoadingPromos] = useState(false);
-  const [applyingPromoId, setApplyingPromoId] = useState<number | null>(null);
+  // Promo klaim (dropdown searchable) — sumber dari /promo/evaluasi
+  const [claimablePromos, setClaimablePromos] = useState<PromoValid[]>([]);
+  const [isLoadingClaimable, setIsLoadingClaimable] = useState(false);
+  const [promoSearch, setPromoSearch] = useState('');
+  const [showPromoDropdown, setShowPromoDropdown] = useState(false);
 
   // Form master data
   const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
@@ -204,6 +208,10 @@ export default function TransaksiPage() {
   const [formBarang, setFormBarang] = useState<FormBarang[]>([]);
   const [diskon, setDiskon] = useState(0);
   const [diskonPersen, setDiskonPersen] = useState(0);
+  // Konfigurasi tarif (pajak% & fee platform) dari master_data — untuk kalkulasi total realtime.
+  const [tarif, setTarif] = useState({ pajakPersen: 0, feePlatform: 0 });
+  const [kodePromo, setKodePromo] = useState('');
+  const [claimedPromo, setClaimedPromo] = useState<{ nama: string; discountAmount: number } | null>(null);
   const [metodeBayar, setMetodeBayar] = useState('cash');
   const [nominalDiterima, setNominalDiterima] = useState(0);
   const [statusServis, setStatusServis] = useState('draft');
@@ -211,7 +219,6 @@ export default function TransaksiPage() {
   const [keluhan, setKeluhan] = useState('');
   const [keterangan, setKeterangan] = useState('');
   const [kmServis, setKmServis] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Review modal after create
   const [reviewTransaksi, setReviewTransaksi] = useState<Transaksi | null>(null);
@@ -285,34 +292,59 @@ export default function TransaksiPage() {
 
   useEffect(() => { loadTransaksi(1); }, [loadTransaksi]);
 
-  // ─── Pakai Promo ────────────────────────────────────────────────────────────
-  const openPromoModal = async (item: Transaksi) => {
-    setPromoTarget(item);
-    setIsLoadingPromos(true);
+  // Ambil konfigurasi tarif (pajak% & fee platform) sekali saat mount untuk kalkulasi realtime.
+  useEffect(() => {
+    masterDataApi.getTarifConfig()
+      .then(res => {
+        const d = (res as any)?.data ?? {};
+        setTarif({
+          pajakPersen: Number(d.pajakPersen) || 0,
+          feePlatform: Number(d.feePlatform) || 0,
+        });
+      })
+      .catch(() => { /* fallback ke 0 — total tetap tampil tanpa pajak/fee */ });
+  }, []);
+
+  // ─── Promo klaim (evaluasi keranjang) ────────────────────────────────────────
+  // Ambil daftar promo yang valid utk keranjang saat ini + estimasi nominal diskon.
+  const loadClaimablePromos = async () => {
+    const items = [
+      ...formLayanan.map(l => ({ targetType: 'SERVICE', refId: l.layananId || null, qty: 1, harga: l.hargaLayanan })),
+      ...formBarang.map(b => ({ targetType: 'PRODUCT', refId: b.barangId, qty: b.jumlah, harga: b.hargaSatuan })),
+    ];
+    if (items.length === 0) {
+      setClaimablePromos([]);
+      return;
+    }
+    const pelangganId = editingTransaksi?.pelangganId ?? selectedPelanggan?.id ?? null;
+    setIsLoadingClaimable(true);
     try {
-      const res = await promoApi.getAll({ page: 1, perPage: 100, status: '1' });
-      setActivePromos((res as any)?.data?.data ?? []);
+      const res = await promoApi.evaluasi({ pelangganId, items });
+      setClaimablePromos(((res as any)?.data ?? []) as PromoValid[]);
     } catch (err: any) {
-      showError(err.message || 'Gagal memuat daftar promo');
-      setActivePromos([]);
+      showError(err.message || 'Gagal memuat promo');
+      setClaimablePromos([]);
     } finally {
-      setIsLoadingPromos(false);
+      setIsLoadingClaimable(false);
     }
   };
 
-  const handleApplyPromo = async (promoId: number) => {
-    if (!promoTarget) return;
-    setApplyingPromoId(promoId);
-    try {
-      await promoApi.applyTransaksi(promoTarget.id, promoId);
-      showSuccess('Promo berhasil diterapkan');
-      setPromoTarget(null);
-      await loadTransaksi(pagination.currentPage);
-    } catch (err: any) {
-      showError(err.message || 'Gagal menerapkan promo');
-    } finally {
-      setApplyingPromoId(null);
-    }
+  const openPromoDropdown = () => {
+    setShowPromoDropdown(true);
+    loadClaimablePromos();
+  };
+
+  const selectPromo = (p: PromoValid) => {
+    setKodePromo(p.kode ?? '');
+    setClaimedPromo({ nama: p.nama, discountAmount: Number(p.discountAmount) || 0 });
+    setShowPromoDropdown(false);
+    setPromoSearch('');
+  };
+
+  const clearPromo = () => {
+    setKodePromo('');
+    setClaimedPromo(null);
+    setPromoSearch('');
   };
 
   useEffect(() => {
@@ -392,7 +424,8 @@ export default function TransaksiPage() {
   const resetForm = () => {
     setSelectedPelanggan(null); setSelectedKendaraan(null);
     setFormLayanan([]); setFormBarang([]);
-    setDiskon(0); setDiskonPersen(0); setMetodeBayar('cash'); setNominalDiterima(0);
+    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setNominalDiterima(0);
+    setClaimablePromos([]); setPromoSearch(''); setShowPromoDropdown(false);
     setStatusServis('draft'); setStatusPembayaran('belum');
     setKeluhan(''); setKeterangan(''); setKmServis('');
     setEditingTransaksi(null);
@@ -410,6 +443,10 @@ export default function TransaksiPage() {
     setEditingTransaksi(item);
     setDiskon(item.diskon);
     setDiskonPersen(item.diskonPersen ?? 0);
+    if (item.promoNama) {
+      setKodePromo(item.promoKode ?? '');
+      setClaimedPromo({ nama: item.promoNama, discountAmount: item.nominalPromo ?? 0 });
+    }
     setMetodeBayar(item.metodeBayar);
     setNominalDiterima(item.nominalDiterima);
     setStatusServis(item.statusServis);
@@ -435,6 +472,47 @@ export default function TransaksiPage() {
   const subtotalBarang = formBarang.reduce((s, b) => s + b.hargaSatuan * b.jumlah, 0);
   const estimasiPengerjaan = formLayanan.reduce((s, l) => s + (l.durasi || 0), 0);
 
+  // ─── Kalkulasi total realtime (mirror TransaksiService) ───────────────────────
+  // HALF_UP 2 desimal — sama dengan RoundingMode.HALF_UP di backend.
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const calc = useMemo(() => {
+    const sub = subtotalLayanan + subtotalBarang;
+    const diskonAmount = diskonPersen > 0 ? round2((sub * diskonPersen) / 100) : (diskon || 0);
+    const nominalPromo = claimedPromo?.discountAmount ?? 0;
+    const base = sub - diskonAmount - nominalPromo;
+    const nilaiPajak = round2((base * tarif.pajakPersen) / 100);
+    const feePlatform = tarif.feePlatform || 0;
+    const totalBiaya = base + nilaiPajak + feePlatform;
+    // Pembulatan ke atas kelipatan 100 (RoundingMode.CEILING).
+    const finalTotalBiaya = Math.ceil(totalBiaya / 100) * 100;
+    const pembulatan = finalTotalBiaya - totalBiaya;
+    return {
+      sub, diskonAmount, nominalPromo, base,
+      pajakPersen: tarif.pajakPersen, nilaiPajak, feePlatform,
+      totalBiaya, finalTotalBiaya, pembulatan,
+    };
+  }, [subtotalLayanan, subtotalBarang, diskon, diskonPersen, claimedPromo, tarif]);
+
+  // ─── Klaim Promo (kode voucher) ──────────────────────────────────────────────
+  // Backend resolve kode → promo & apply berdasarkan record tersimpan (sumber kebenaran).
+  const claimPromo = async (transaksiId: number) => {
+    const kode = kodePromo.trim();
+    if (!kode) return;
+    try {
+      const res = await promoApi.applyTransaksiByKode(transaksiId, kode);
+      const data = (res as any)?.data;
+      if (data) setClaimedPromo({ nama: data.nama, discountAmount: Number(data.discountAmount) || 0 });
+      showSuccess('Promo berhasil diklaim');
+    } catch (err: any) {
+      const msg = err?.message || '';
+      if (msg.toLowerCase().includes('sudah diterapkan')) {
+        // promo sama sudah terpasang (kasus update) — perlakukan sebagai sukses
+        return;
+      }
+      showError(msg || 'Gagal menerapkan promo');
+    }
+  };
+
   // ─── Submit ────────────────────────────────────────────────────────────────
 
   const handleSubmit = async () => {
@@ -445,53 +523,73 @@ export default function TransaksiPage() {
       showError('Tambahkan minimal satu layanan atau barang'); return;
     }
 
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        pelangganId: editingTransaksi?.pelangganId ?? selectedPelanggan!.id,
-        kendaraanId: editingTransaksi?.kendaraanId ?? selectedKendaraan!.id,
-        layanan: formLayanan.map(l => ({
-          type: l.type,
-          layananId: l.type === 'master' ? l.layananId : undefined,
-          namaLayanan: l.type === 'manual' ? l.namaLayanan : undefined,
-          harga: l.hargaLayanan,
-          durasi: l.durasi || 0,
-          mekanikId: l.mekanikId,
-          keterangan: l.keterangan,
-        })),
-        barang: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
-        diskon, diskonPersen, metodeBayar, nominalDiterima,
-        statusServis, statusPembayaran, keterangan, kmServis: parseInt(kmServis) || 0, keluhan,
-      };
+    // Bangun PREVIEW dari data klien + calc — TANPA call API. Penyimpanan dilakukan
+    // saat user menekan "Simpan & Selesai" di modal review (handleConfirmStatus).
+    const previewLayanan: TransaksiLayananItem[] = formLayanan.map((l, i) => ({
+      id: -(i + 1),
+      layananId: l.type === 'master' ? l.layananId : 0,
+      namaLayanan: l.namaLayanan,
+      durasi: l.durasi,
+      hargaLayanan: l.hargaLayanan,
+      mekanikId: l.mekanikId,
+      namaMekanik: l.namaMekanik,
+      keterangan: l.keterangan,
+    }));
+    const previewBarang: TransaksiBarangItem[] = formBarang.map((b, i) => ({
+      id: -(i + 1),
+      barangId: b.barangId,
+      namaBarang: b.namaBarang,
+      kodeBarang: b.kodeBarang,
+      jumlah: b.jumlah,
+      hargaSatuan: b.hargaSatuan,
+      subtotal: b.hargaSatuan * b.jumlah,
+      satuan: b.satuan,
+    }));
 
-      if (editingTransaksi) {
-        const res = await transaksiApi.update({ id: editingTransaksi.id, ...payload });
-        const updated = (res as any)?.data as Transaksi || editingTransaksi;
-        setIsReviewFromUpdate(true);
-        setReviewTransaksi(updated);
-        // Jika status saat ini draft, arahkan default review ke 'proses' karena draft tidak ada di opsi update
-        const initialStatus = updated.statusServis === 'draft' ? 'proses' : (updated.statusServis || 'proses');
-        setReviewStatus(initialStatus);
-        setReviewStatusPembayaran(updated.statusPembayaran || 'belum');
-        setView('list');
-        resetForm();
-        await loadTransaksi(1);
-      } else {
-        const res = await transaksiApi.create(payload);
-        const created = (res as any)?.data as Transaksi;
-        setIsReviewFromUpdate(false);
-        setReviewTransaksi(created);
-        setReviewStatus(created.statusServis || 'draft');
-        setReviewStatusPembayaran(created.statusPembayaran || 'belum');
-        setView('list');
-        resetForm();
-        await loadTransaksi(1);
-      }
-    } catch (err: any) {
-      showError(err.message || 'Terjadi kesalahan');
-    } finally {
-      setIsSubmitting(false);
+    const financials = {
+      subtotalLayanan, subtotalBarang, estimasiPengerjaan,
+      diskon, diskonPersen,
+      nominalPromo: calc.nominalPromo,
+      promoNama: claimedPromo?.nama ?? null,
+      promoKode: kodePromo || null,
+      feePlatform: calc.feePlatform,
+      pajakPersen: calc.pajakPersen,
+      nilaiPajak: calc.nilaiPajak,
+      totalBiaya: calc.totalBiaya,
+      finalTotalBiaya: calc.finalTotalBiaya,
+      pembulatan: calc.pembulatan,
+      kmServis: parseInt(kmServis) || 0,
+      keluhan, keterangan,
+      layanan: previewLayanan, barang: previewBarang,
+    };
+
+    let preview: Transaksi;
+    if (editingTransaksi) {
+      preview = { ...editingTransaksi, ...financials } as Transaksi;
+      setIsReviewFromUpdate(true);
+      setReviewStatus(editingTransaksi.statusServis === 'draft' ? 'proses' : (editingTransaksi.statusServis || 'proses'));
+      setReviewStatusPembayaran(editingTransaksi.statusPembayaran || 'belum');
+    } else {
+      preview = {
+        id: 0,
+        kodeTransaksi: '(PREVIEW)',
+        pelangganId: selectedPelanggan!.id,
+        namaPelanggan: selectedPelanggan!.nama_pelanggan,
+        kendaraanId: selectedKendaraan!.id,
+        nomorPolisi: selectedKendaraan!.nomor_polisi,
+        merkKendaraan: selectedKendaraan!.merk,
+        tipeKendaraan: selectedKendaraan!.tipe,
+        tanggalServis: new Date().toISOString(),
+        metodeBayar, nominalDiterima, kembalian: 0,
+        statusServis: 'draft', statusPembayaran: 'belum',
+        createdAt: new Date().toISOString(),
+        ...financials,
+      } as Transaksi;
+      setIsReviewFromUpdate(false);
+      setReviewStatus('draft');
+      setReviewStatusPembayaran('belum');
     }
+    setReviewTransaksi(preview);
   };
 
   // ─── Confirm status from review modal ──────────────────────────────────────
@@ -516,8 +614,8 @@ export default function TransaksiPage() {
         }
       }
 
-      await transaksiApi.update({
-        id: reviewTransaksi.id,
+      // Payload bersama (create & update). Diskon % maupun Rp ikut terkirim.
+      const payload = {
         pelangganId: reviewTransaksi.pelangganId,
         kendaraanId: reviewTransaksi.kendaraanId,
         layanan: reviewTransaksi.layanan.map(l => ({
@@ -531,20 +629,56 @@ export default function TransaksiPage() {
         })),
         barang: reviewTransaksi.barang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
         diskon: reviewTransaksi.diskon,
-        diskonPersen: 0,
-        metodeBayar: metodeBayar,
-        nominalDiterima: nominalDiterima,
-        statusServis: reviewStatus,
-        statusPembayaran: newStatusPembayaran,
+        diskonPersen: reviewTransaksi.diskonPersen ?? 0,
+        metodeBayar,
         keterangan: reviewTransaksi.keterangan,
         kmServis: reviewTransaksi.kmServis,
         keluhan: reviewTransaksi.keluhan,
-      });
+      };
+
+      const currentKode = kodePromo.trim();
+
+      if (isReviewFromUpdate && editingTransaksi) {
+        // ── Edit: 1x update; lepas/ganti promo bila berubah (kecuali transaksi lunas) ──
+        const oldKode = editingTransaksi.promoKode ?? '';
+        const hadPromo = !!editingTransaksi.promoId;
+        const promoChanged = currentKode !== oldKode;
+        const isLunas = editingTransaksi.statusPembayaran === 'lunas';
+
+        if (!isLunas && hadPromo && promoChanged) {
+          await promoApi.removeFromTransaksi(editingTransaksi.id);
+        }
+        await transaksiApi.update({
+          id: editingTransaksi.id,
+          ...payload,
+          nominalDiterima,
+          statusServis: reviewStatus,
+          statusPembayaran: newStatusPembayaran,
+        });
+        if (!isLunas && currentKode.length > 0 && promoChanged) {
+          await claimPromo(editingTransaksi.id);
+        }
+      } else {
+        // ── Buat baru: 1x create (status Draft/Proses, belum bayar) + apply promo ──
+        const res = await transaksiApi.create({
+          ...payload,
+          nominalDiterima: 0,
+          statusServis: reviewStatus,
+          statusPembayaran: 'belum',
+        });
+        const created = (res as any)?.data as Transaksi;
+        if (currentKode.length > 0 && created?.id) {
+          await claimPromo(created.id);
+        }
+      }
+
       showSuccess(`Transaksi berhasil ${isReviewFromUpdate ? 'diperbarui' : 'dibuat'} & status menjadi "${reviewStatus}"`);
       setReviewTransaksi(null);
+      resetForm();
+      setView('list');
       await loadTransaksi(1);
     } catch (err: any) {
-      showError(err.message || 'Gagal memperbarui status');
+      showError(err.message || 'Gagal menyimpan transaksi');
     } finally {
       setIsUpdatingStatus(false);
     }
@@ -784,6 +918,251 @@ export default function TransaksiPage() {
     batal: 'bg-red-100 text-red-700',
   };
 
+  // ─── Review Modal (dirender di list & form view) ───────────────────────────
+  const reviewModal = reviewTransaksi && (
+    <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewTransaksi(null)}>
+      <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+
+        {/* Header: Gradient + Code + Status */}
+        <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
+          <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
+          <div className="relative flex items-center justify-between">
+            <div>
+              <h2 className="text-2xl font-black tracking-tight mb-1">Review Transaksi</h2>
+              <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewTransaksi.kodeTransaksi}</p>
+            </div>
+            <div className="flex flex-col items-end gap-2">
+              <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
+                {reviewStatus.toUpperCase()}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-8 space-y-8 bg-slate-50/30">
+
+          {/* Pelanggan Card */}
+          <div className="relative group">
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Pelanggan</p>
+            <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
+              <div className="flex items-start gap-4">
+                <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
+                  <UserCircleIcon className="h-6 w-6 text-indigo-500" />
+                </div>
+                <div className="flex-1">
+                  <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewTransaksi.namaPelanggan}</p>
+                  <p className="text-sm font-bold text-indigo-600 mb-2">{reviewTransaksi.nomorPolisi} · {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan}</p>
+                  {reviewTransaksi.keluhan && (
+                    <div className="flex items-start gap-2 pt-3 border-t border-gray-50 mt-1">
+                      <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                      <p className="text-xs text-gray-500 font-medium leading-relaxed italic">&quot;{reviewTransaksi.keluhan}&quot;</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Item List: Services & Goods */}
+          <div className="space-y-4">
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Layanan</p>
+
+            {/* Services */}
+            {reviewTransaksi.layanan.map(l => (
+              <div key={l.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-indigo-200 transition-all shadow-sm">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
+                    <svg className="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Mekanik: {l.namaMekanik}</p>
+                    {!!l.durasi && <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">⏱ Durasi: {formatDurasi(l.durasi)}</p>}
+                  </div>
+                </div>
+                <span className="font-black text-indigo-600 text-base">{formatCurrency(l.hargaLayanan)}</span>
+              </div>
+            ))}
+            {!!reviewTransaksi.estimasiPengerjaan && (
+              <div className="flex justify-between items-center px-1">
+                <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Estimasi Pengerjaan</span>
+                <span className="font-bold text-gray-600 text-sm">⏱ {formatDurasi(reviewTransaksi.estimasiPengerjaan)}</span>
+              </div>
+            )}
+
+
+            {/* Goods */}
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
+            {reviewTransaksi.barang.map(b => (
+              <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
+                    <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{b.kodeBarang}</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">@ {formatCurrency(b.hargaSatuan)}</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
+                  </div>
+                </div>
+                <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
+              </div>
+            ))}
+          </div>
+
+          {/* Financial Summary: Matched with image layout */}
+          <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
+            <div className="space-y-4 mb-8">
+              <div className="flex justify-between text-sm font-bold text-gray-400 italic">
+                <span>Subtotal Layanan & Barang</span>
+                <span>{formatCurrency(reviewTransaksi.subtotalLayanan + reviewTransaksi.subtotalBarang)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-bold text-red-500">
+                <span>Diskon ({reviewTransaksi.diskonPersen ?? 0}%)</span>
+                <span className="font-black">- {formatCurrency(reviewTransaksi.diskon)}</span>
+              </div>
+              {(reviewTransaksi.nominalPromo ?? 0) > 0 && (
+                <div className="flex justify-between text-sm font-bold text-green-600">
+                  <span>Promo{reviewTransaksi.promoNama ? ` (${reviewTransaksi.promoNama})` : ''}</span>
+                  <span className="font-black">- {formatCurrency(reviewTransaksi.nominalPromo ?? 0)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm font-bold text-gray-500">
+                <span>Pajak ({reviewTransaksi.pajakPersen ?? 0}%)</span>
+                <span className="font-black">{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-bold text-gray-500">
+                <span>Fee Platform</span>
+                <span className="font-black">{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-bold text-gray-500">
+                <span>Total Biaya</span>
+                <span className="font-black">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
+              </div>
+              {(reviewTransaksi.pembulatan ?? 0) !== 0 && (
+                <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
+                  <span>Pembulatan</span>
+                  <span>{formatCurrency(reviewTransaksi.pembulatan)}</span>
+                </div>
+              )}
+            </div>
+            <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
+              <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Transaksi</p>
+              <p className="text-4xl font-black text-green-500 tracking-tighter">
+                <span className="text-xl mr-1">Rp</span>
+                {formatCurrency(reviewTransaksi.finalTotalBiaya).replace('Rp', '').trim()}
+              </p>
+            </div>
+          </div>
+
+          {/* Confirmation & Payment: Stylized Card */}
+          <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
+                <CheckCircleIcon className="h-6 w-6" />
+              </div>
+              <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Transaksi</h3>
+            </div>
+
+            <div className={(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') ? "grid grid-cols-1 sm:grid-cols-2 gap-6" : "flex flex-col gap-6"}>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
+                  <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                    value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
+                    {!isReviewFromUpdate ? (
+                      <>
+                        <option value="draft">⏳ Draft</option>
+                        <option value="proses">🛠️ Proses</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="proses">🛠️ Proses</option>
+                        <option value="selesai">✅ Selesai</option>
+                        <option value="batal">❌ Batal</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+                {(isReviewFromUpdate && reviewStatus === 'selesai') && (
+                  <div>
+                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Pembayaran</label>
+                    <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                      value={reviewStatusPembayaran}
+                      onChange={e => setReviewStatusPembayaran(e.target.value)}>
+                      <option value="belum">🔴 Belum Lunas</option>
+                      <option value="lunas">🟢 Lunas</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              {(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') && (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Metode Bayar</label>
+                    <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                      value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                      <option value="cash">💵 Cash</option>
+                      <option value="transfer">🏦 Transfer</option>
+                      <option value="qris">📱 QRIS</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Nominal Diterima</label>
+                    <div className="relative">
+                      <input type="number" min="0" className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                        value={nominalDiterima} onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="0" />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Change/Debt Info */}
+            {nominalDiterima > 0 && (
+              <div className={`p-5 rounded-3xl flex items-center justify-between border ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                <span className={`text-xs font-black uppercase tracking-widest ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'Kembalian' : 'Kurang Bayar'}
+                </span>
+                <span className={`text-lg font-black ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                  {formatCurrency(Math.abs(nominalDiterima - reviewTransaksi.finalTotalBiaya))}
+                </span>
+              </div>
+            )}
+
+            {reviewStatus === 'batal' && (
+              <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3">
+                <ExclamationCircleIcon className="h-5 w-5 text-red-500 shrink-0" />
+                <p className="text-[10px] text-red-700 font-bold uppercase leading-relaxed tracking-wider">
+                  Perhatian: Status BATAL akan membatalkan seluruh transaksi ini secara permanen.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
+          <button onClick={() => setReviewTransaksi(null)}
+            className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
+            disabled={isUpdatingStatus}>
+            Nanti Saja
+          </button>
+          <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
+            className={`px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700 shadow-red-200' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
+            {isUpdatingStatus ? (
+              <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Menyimpan...</>
+            ) : (
+              <>Simpan & Selesai</>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   // ─── Render: List View ─────────────────────────────────────────────────────
 
   if (view === 'list') {
@@ -901,11 +1280,6 @@ export default function TransaksiPage() {
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
-                                <button onClick={() => openPromoModal(item)} className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" title="Pakai Promo">
-                                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                                  </svg>
-                                </button>
                                 <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                   <TrashIcon className="h-4 w-4" />
                                 </button>
@@ -933,49 +1307,6 @@ export default function TransaksiPage() {
             </div>
           </div>
 
-          {/* Pakai Promo Modal */}
-          {promoTarget !== null && (
-            <div className="modal-overlay" onClick={() => setPromoTarget(null)}>
-              <div className="modal-content max-w-lg max-h-[80vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center mb-1">
-                  <h2 className="text-lg font-bold text-gray-900">Pakai Promo</h2>
-                  <button onClick={() => setPromoTarget(null)} className="p-1 text-gray-400 hover:text-gray-600">
-                    <XMarkIcon className="h-5 w-5" />
-                  </button>
-                </div>
-                <p className="text-sm text-gray-500 mb-4">
-                  Transaksi <span className="font-medium">{promoTarget.kodeTransaksi}</span> · Total{' '}
-                  {formatCurrency(promoTarget.finalTotalBiaya || promoTarget.totalBiaya)}
-                </p>
-                {isLoadingPromos ? (
-                  <div className="text-center py-8">
-                    <div className="loading-spinner mx-auto mb-3"></div>
-                    <p className="text-gray-600 text-sm">Memuat promo...</p>
-                  </div>
-                ) : activePromos.length === 0 ? (
-                  <p className="text-gray-500 text-sm text-center py-8">Tidak ada promo aktif.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {activePromos.map(p => (
-                      <div key={p.id} className="flex items-center justify-between border border-gray-200 rounded-lg p-3">
-                        <div className="min-w-0">
-                          <div className="font-medium text-gray-900 truncate">{p.nama}</div>
-                          <div className="text-xs text-gray-500">{p.kode ? `Kode: ${p.kode}` : 'Tanpa kode'}</div>
-                        </div>
-                        <button
-                          onClick={() => handleApplyPromo(p.id)}
-                          disabled={applyingPromoId !== null}
-                          className="btn-primary text-sm px-3 py-1.5 disabled:opacity-50 shrink-0 ml-3"
-                        >
-                          {applyingPromoId === p.id ? 'Menerapkan...' : 'Pakai'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
 
           {/* Delete Confirm Modal */}
           {deleteConfirmId !== null && (
@@ -995,243 +1326,7 @@ export default function TransaksiPage() {
           )}
 
           {/* Review Modal - Modernized Design */}
-          {reviewTransaksi && (
-            <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewTransaksi(null)}>
-              <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
-
-                {/* Header: Gradient + Code + Status */}
-                <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
-                  <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
-                  <div className="relative flex items-center justify-between">
-                    <div>
-                      <h2 className="text-2xl font-black tracking-tight mb-1">Review Transaksi</h2>
-                      <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewTransaksi.kodeTransaksi}</p>
-                    </div>
-                    <div className="flex flex-col items-end gap-2">
-                      <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
-                        {reviewStatus.toUpperCase()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-8 space-y-8 bg-slate-50/30">
-
-                  {/* Pelanggan Card */}
-                  <div className="relative group">
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Pelanggan</p>
-                    <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
-                      <div className="flex items-start gap-4">
-                        <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
-                          <UserCircleIcon className="h-6 w-6 text-indigo-500" />
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewTransaksi.namaPelanggan}</p>
-                          <p className="text-sm font-bold text-indigo-600 mb-2">{reviewTransaksi.nomorPolisi} · {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan}</p>
-                          {reviewTransaksi.keluhan && (
-                            <div className="flex items-start gap-2 pt-3 border-t border-gray-50 mt-1">
-                              <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                              <p className="text-xs text-gray-500 font-medium leading-relaxed italic">&quot;{reviewTransaksi.keluhan}&quot;</p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Item List: Services & Goods */}
-                  <div className="space-y-4">
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Layanan</p>
-
-                    {/* Services */}
-                    {reviewTransaksi.layanan.map(l => (
-                      <div key={l.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-indigo-200 transition-all shadow-sm">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
-                            <svg className="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                          </div>
-                          <div>
-                            <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Mekanik: {l.namaMekanik}</p>
-                            {!!l.durasi && <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">⏱ Durasi: {formatDurasi(l.durasi)}</p>}
-                          </div>
-                        </div>
-                        <span className="font-black text-indigo-600 text-base">{formatCurrency(l.hargaLayanan)}</span>
-                      </div>
-                    ))}
-                    {!!reviewTransaksi.estimasiPengerjaan && (
-                      <div className="flex justify-between items-center px-1">
-                        <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Estimasi Pengerjaan</span>
-                        <span className="font-bold text-gray-600 text-sm">⏱ {formatDurasi(reviewTransaksi.estimasiPengerjaan)}</span>
-                      </div>
-                    )}
-
-
-                    {/* Goods */}
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
-                    {reviewTransaksi.barang.map(b => (
-                      <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
-                            <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-                          </div>
-                          <div>
-                            <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{b.kodeBarang}</p>
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">@ {formatCurrency(b.hargaSatuan)}</p>
-                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
-                          </div>
-                        </div>
-                        <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Financial Summary: Matched with image layout */}
-                  <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
-                    <div className="space-y-4 mb-8">
-                      <div className="flex justify-between text-sm font-bold text-gray-400 italic">
-                        <span>Subtotal Layanan & Barang</span>
-                        <span>{formatCurrency(reviewTransaksi.subtotalLayanan + reviewTransaksi.subtotalBarang)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold text-red-500">
-                        <span>Diskon ({reviewTransaksi.diskonPersen ?? 0}%)</span>
-                        <span className="font-black">- {formatCurrency(reviewTransaksi.diskon)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold text-gray-500">
-                        <span>Pajak ({reviewTransaksi.pajakPersen ?? 0}%)</span>
-                        <span className="font-black">{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold text-gray-500">
-                        <span>Fee Platform</span>
-                        <span className="font-black">{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm font-bold text-gray-500">
-                        <span>Total Biaya</span>
-                        <span className="font-black">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
-                      </div>
-                      {(reviewTransaksi.pembulatan ?? 0) !== 0 && (
-                        <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
-                          <span>Pembulatan</span>
-                          <span>{formatCurrency(reviewTransaksi.pembulatan)}</span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
-                      <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Transaksi</p>
-                      <p className="text-4xl font-black text-green-500 tracking-tighter">
-                        <span className="text-xl mr-1">Rp</span>
-                        {formatCurrency(reviewTransaksi.finalTotalBiaya).replace('Rp', '').trim()}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Confirmation & Payment: Stylized Card */}
-                  <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-                        <CheckCircleIcon className="h-6 w-6" />
-                      </div>
-                      <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Transaksi</h3>
-                    </div>
-
-                    <div className={(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') ? "grid grid-cols-1 sm:grid-cols-2 gap-6" : "flex flex-col gap-6"}>
-                      <div className="space-y-4">
-                        <div>
-                          <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
-                          <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
-                            value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
-                            {!isReviewFromUpdate ? (
-                              <>
-                                <option value="draft">⏳ Draft</option>
-                                <option value="proses">🛠️ Proses</option>
-                              </>
-                            ) : (
-                              <>
-                                <option value="proses">🛠️ Proses</option>
-                                <option value="selesai">✅ Selesai</option>
-                                <option value="batal">❌ Batal</option>
-                              </>
-                            )}
-                          </select>
-                        </div>
-                        {(isReviewFromUpdate && reviewStatus === 'selesai') && (
-                          <div>
-                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Pembayaran</label>
-                            <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
-                              value={reviewStatusPembayaran}
-                              onChange={e => setReviewStatusPembayaran(e.target.value)}>
-                              <option value="belum">🔴 Belum Lunas</option>
-                              <option value="lunas">🟢 Lunas</option>
-                            </select>
-                          </div>
-                        )}
-                      </div>
-
-                      {(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') && (
-                        <div className="space-y-4">
-                          <div>
-                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Metode Bayar</label>
-                            <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
-                              value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
-                              <option value="cash">💵 Cash</option>
-                              <option value="transfer">🏦 Transfer</option>
-                              <option value="qris">📱 QRIS</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Nominal Diterima</label>
-                            <div className="relative">
-                              <input type="number" min="0" className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
-                                value={nominalDiterima} onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="0" />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Change/Debt Info */}
-                    {nominalDiterima > 0 && (
-                      <div className={`p-5 rounded-3xl flex items-center justify-between border ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
-                        <span className={`text-xs font-black uppercase tracking-widest ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'Kembalian' : 'Kurang Bayar'}
-                        </span>
-                        <span className={`text-lg font-black ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                          {formatCurrency(Math.abs(nominalDiterima - reviewTransaksi.finalTotalBiaya))}
-                        </span>
-                      </div>
-                    )}
-
-                    {reviewStatus === 'batal' && (
-                      <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3">
-                        <ExclamationCircleIcon className="h-5 w-5 text-red-500 shrink-0" />
-                        <p className="text-[10px] text-red-700 font-bold uppercase leading-relaxed tracking-wider">
-                          Perhatian: Status BATAL akan membatalkan seluruh transaksi ini secara permanen.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Footer Actions */}
-                <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
-                  <button onClick={() => setReviewTransaksi(null)}
-                    className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
-                    disabled={isUpdatingStatus}>
-                    Nanti Saja
-                  </button>
-                  <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
-                    className={`px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700 shadow-red-200' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
-                    {isUpdatingStatus ? (
-                      <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Memperbarui...</>
-                    ) : (
-                      <>Simpan & Selesai</>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          {reviewModal}
 
           {/* Detail View Modal */}
           {detailTransaksi && (
@@ -1569,6 +1664,8 @@ export default function TransaksiPage() {
   return (
     <ProtectedRoute>
       <Layout>
+        {/* Review Modal juga dirender di form view agar popup muncul setelah "Lanjut ke Pembayaran" */}
+        {reviewModal}
         <div className="space-y-6 pb-10">
           {/* Form Header */}
           <div className="flex items-center gap-4">
@@ -1826,11 +1923,11 @@ export default function TransaksiPage() {
 
                   <div className="flex justify-between items-center text-sm pt-1">
                     <span className="text-gray-500 font-medium">Subtotal Layanan</span>
-                    <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi ? editingTransaksi.subtotalLayanan : subtotalLayanan)}</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(subtotalLayanan)}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-500 font-medium">Subtotal Barang</span>
-                    <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi ? editingTransaksi.subtotalBarang : subtotalBarang)}</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(subtotalBarang)}</span>
                   </div>
 
                   {/* Diskon side-by-side */}
@@ -1861,56 +1958,95 @@ export default function TransaksiPage() {
                     </div>
                   </div>
 
-                  {editingTransaksi && (
-                    <>
-                      <div className="flex justify-between text-sm items-center pt-2">
-                        <span className="text-gray-500 font-medium">Fee Platform</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.feePlatform)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center ">
-                        <span className="text-gray-500 font-medium">Diskon ({editingTransaksi.diskonPersen}%)</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.diskon)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-500 font-medium">Pajak ({editingTransaksi.pajakPersen}%)</span>
-                        <span className="font-bold text-gray-900">{formatCurrency((editingTransaksi as any).nilaiPajak)}</span>
-                      </div>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-500 font-medium">Total Biaya</span>
-                        <span className="font-bold text-gray-900">{formatCurrency((editingTransaksi as any).totalBiaya)}</span>
-                      </div>
-
-                      {(editingTransaksi.pembulatan ?? 0) !== 0 && (
-                        <div className="flex justify-between text-sm items-center text-gray-500">
-                          <span className="font-medium">Pembulatan</span>
-                          <span className="font-bold text-gray-900">{formatCurrency(editingTransaksi.pembulatan)}</span>
+                  {/* Promo — dropdown searchable, hanya promo yang bisa diklaim */}
+                  <div className="pt-2 relative">
+                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">PROMO</label>
+                    {claimedPromo ? (
+                      <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-green-50 border border-green-200 rounded-xl">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-green-700 truncate">{claimedPromo.nama}{kodePromo ? ` · ${kodePromo}` : ''}</p>
+                          <p className="text-[10px] font-bold text-green-600">− {formatCurrency(claimedPromo.discountAmount)}</p>
                         </div>
-                      )}
-
-                    </>
-                  )}
-
-                  {!editingTransaksi && (
-                    <div className="flex items-start gap-2.5 p-3.5 bg-blue-50/80 border border-blue-100/50 rounded-xl mt-4">
-                      <div className="w-5 h-5 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
-                        <svg className="h-3 w-3 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+                        <button type="button" onClick={clearPromo} className="p-1 text-green-500 hover:text-red-500 shrink-0" title="Hapus promo">
+                          <XMarkIcon className="h-4 w-4" />
+                        </button>
                       </div>
-                      <p className="text-[11px] text-blue-700 font-medium leading-relaxed">
-                        Fee platform, pajak, dan pembulatan dihitung otomatis saat review atau setelah disimpan.
-                      </p>
+                    ) : (
+                      <>
+                        <input type="text" value={promoSearch}
+                          onFocus={openPromoDropdown}
+                          onChange={e => { setPromoSearch(e.target.value); setShowPromoDropdown(true); }}
+                          className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-bold text-gray-900 focus:bg-white focus:ring-2 focus:ring-amber-100 transition-all" placeholder="Cari & pilih promo…" />
+                        {showPromoDropdown && (
+                          <>
+                            <div className="fixed inset-0 z-10" onClick={() => setShowPromoDropdown(false)} />
+                            <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
+                              {isLoadingClaimable ? (
+                                <p className="px-3 py-3 text-sm text-gray-500">Memuat promo…</p>
+                              ) : (() => {
+                                const q = promoSearch.toLowerCase();
+                                const filtered = claimablePromos.filter(p =>
+                                  (p.nama ?? '').toLowerCase().includes(q) || (p.kode ?? '').toLowerCase().includes(q));
+                                return filtered.length === 0 ? (
+                                  <p className="px-3 py-3 text-sm text-gray-500">Tidak ada promo yang bisa diklaim</p>
+                                ) : filtered.map(p => (
+                                  <button type="button" key={p.promoId} onClick={() => selectPromo(p)}
+                                    className="w-full text-left px-3 py-2.5 hover:bg-amber-50 transition-colors border-b border-gray-50 last:border-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-bold text-gray-900 truncate">{p.nama}</p>
+                                        <p className="text-[10px] text-gray-500">{p.kode ? `Kode: ${p.kode}` : 'Tanpa kode'}</p>
+                                      </div>
+                                      <span className="text-[11px] font-black text-green-600 shrink-0">− {formatCurrency(Number(p.discountAmount) || 0)}</span>
+                                    </div>
+                                  </button>
+                                ));
+                              })()}
+                            </div>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Rincian dihitung realtime di sisi klien (mirror TransaksiService) */}
+                  {calc.diskonAmount > 0 && (
+                    <div className="flex justify-between text-sm items-center pt-2 text-red-500">
+                      <span className="font-medium">Diskon {diskonPersen > 0 ? `(${diskonPersen}%)` : ''}</span>
+                      <span className="font-bold">− {formatCurrency(calc.diskonAmount)}</span>
+                    </div>
+                  )}
+                  {calc.nominalPromo > 0 && (
+                    <div className="flex justify-between text-sm items-center text-green-600">
+                      <span className="font-medium">Promo{claimedPromo?.nama ? ` (${claimedPromo.nama})` : ''}</span>
+                      <span className="font-bold">− {formatCurrency(calc.nominalPromo)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm items-center pt-2">
+                    <span className="text-gray-500 font-medium">Pajak ({calc.pajakPersen}%)</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.nilaiPajak)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm items-center">
+                    <span className="text-gray-500 font-medium">Fee Platform</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.feePlatform)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm items-center">
+                    <span className="text-gray-500 font-medium">Total Biaya</span>
+                    <span className="font-bold text-gray-900">{formatCurrency(calc.totalBiaya)}</span>
+                  </div>
+                  {calc.pembulatan !== 0 && (
+                    <div className="flex justify-between text-sm items-center text-gray-500">
+                      <span className="font-medium">Pembulatan</span>
+                      <span className="font-bold text-gray-900">{formatCurrency(calc.pembulatan)}</span>
                     </div>
                   )}
 
-                  {editingTransaksi && (
-                    <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
-                      <div className="flex justify-between items-center">
-                        <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
-                        <span className="font-black text-2xl text-blue-600">{formatCurrency(editingTransaksi.finalTotalBiaya)}</span>
-                      </div>
+                  <div className="border-t border-dashed border-gray-200 pt-4 mt-2">
+                    <div className="flex justify-between items-center">
+                      <span className="font-black text-gray-800 text-sm uppercase tracking-wide">Final Total</span>
+                      <span className="font-black text-2xl text-blue-600">{formatCurrency(calc.finalTotalBiaya)}</span>
                     </div>
-                  )}
+                  </div>
                 </div>
               </div>
 
@@ -1940,14 +2076,10 @@ export default function TransaksiPage() {
                 </div>
               </div>
 
-              {/* Submit */}
-              <button onClick={handleSubmit} disabled={isSubmitting}
+              {/* Submit — buka preview (tanpa call API); penyimpanan saat konfirmasi */}
+              <button onClick={handleSubmit}
                 className="w-full py-4 rounded-xl font-bold text-white shadow-xl shadow-blue-600/20 bg-blue-600 hover:bg-blue-700 hover:shadow-blue-600/30 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] transition-all flex items-center justify-center gap-2">
-                {isSubmitting ? (
-                  <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Menyimpan...</>
-                ) : (
-                  <><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>{editingTransaksi ? 'Simpan Perubahan' : 'Lanjut ke Pembayaran'}</>
-                )}
+                <><svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>{editingTransaksi ? 'Simpan Perubahan' : 'Lanjut ke Pembayaran'}</>
               </button>
             </div>
           </div>

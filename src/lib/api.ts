@@ -280,6 +280,16 @@ export const pelangganApi = {
   create: (data: any) => apiClient.post('/pelanggan', data),
   update: (id: string | number, data: any) => apiClient.put(`/pelanggan/${id}`, data),
   delete: (id: string | number) => apiClient.delete(`/pelanggan/${id}`),
+  // Deteksi identitas pelanggan global (lintas perusahaan) berdasarkan email/no_hp
+  lookup: (params: { email?: string; noHp?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params.email) queryParams.append('email', params.email);
+    if (params.noHp) queryParams.append('noHp', params.noHp);
+    return apiClient.get(`/pelanggan/lookup?${queryParams.toString()}`);
+  },
+  // Tautkan pelanggan global yang sudah ada ke perusahaan aktif
+  link: (pelangganId: string | number) =>
+    apiClient.post('/pelanggan/link', { pelanggan_id: Number(pelangganId) }),
 };
 
 // Daftar Kendaraan API
