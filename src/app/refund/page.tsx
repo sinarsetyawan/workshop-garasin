@@ -74,6 +74,7 @@ export default function RefundPage() {
     const [alasan, setAlasan] = useState('');
     const [metodePengembalian, setMetodePengembalian] = useState('cash');
     const [totalRefundPotongan, setTotalRefundPotongan] = useState(0);
+    const [persenRefundPotongan, setPersenRefundPotongan] = useState(0);
     const [details, setDetails] = useState<any[]>([]);
     // Konfigurasi tarif (pajak%) + flag refund pertama — untuk kalkulasi total realtime (mirror TransaksiRefundService).
     const [tarif, setTarif] = useState({ pajakPersen: 0 });
@@ -398,7 +399,9 @@ export default function RefundPage() {
     const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
     const calc = useMemo(() => {
         const subtotal = subtotalDetails;
-        const potongan = totalRefundPotongan || 0;
+        const potongan = persenRefundPotongan > 0
+            ? round2((subtotal * persenRefundPotongan) / 100)
+            : (totalRefundPotongan || 0);
         let diskon = 0, pajak = 0, selisih = 0;
         if (isFirstRefund) {
             diskon = Number((selectedRef as any)?.diskon) || 0;
@@ -430,7 +433,7 @@ export default function RefundPage() {
         let total = subtotal - diskon + pajak - potongan - promo;
         if (total < 0) total = 0;
         return { subtotal, potongan, diskon, pajak, selisih, promo, total };
-    }, [subtotalDetails, totalRefundPotongan, isFirstRefund, selectedRef, tarif, editingRefund, promoInfo, details]);
+    }, [subtotalDetails, totalRefundPotongan, persenRefundPotongan, isFirstRefund, selectedRef, tarif, editingRefund, promoInfo, details]);
 
     // Bangun PREVIEW refund dari data klien + calc — TANPA call API. Penyimpanan
     // dilakukan saat user menekan "Konfirmasi Status" di modal review (handleReviewConfirm).
@@ -445,6 +448,7 @@ export default function RefundPage() {
             namaPelanggan: (selectedRef as any)?.namaPelanggan,
             subTotalRefund: calc.subtotal,
             totalRefundPotongan: calc.potongan,
+            persenRefundPotongan: persenRefundPotongan,
             totalDiskonRefund: calc.diskon,
             totalPajakRefund: calc.pajak,
             selisihPembulatan: calc.selisih,
@@ -495,7 +499,7 @@ export default function RefundPage() {
                 // ── Edit: 1x update dengan status terpilih ──
                 await refundApi.update({
                     id: editingRefund.id,
-                    alasan, metodePengembalian, totalRefundPotongan,
+                    alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
                     status: reviewStatus,
                     details: detailPayload,
                 });
@@ -503,14 +507,14 @@ export default function RefundPage() {
                 // ── Buat baru: create (status draft) lalu update bila status final dipilih ──
                 const res: any = await refundApi.create({
                     transaksiId: selectedRef.id,
-                    alasan, metodePengembalian, totalRefundPotongan,
+                    alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
                     details: detailPayload,
                 });
                 const created = res?.data;
                 if (reviewStatus !== 'draft' && created?.id) {
                     await refundApi.update({
                         id: created.id,
-                        alasan, metodePengembalian, totalRefundPotongan,
+                        alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
                         status: reviewStatus,
                         details: detailPayload,
                     });
@@ -547,6 +551,7 @@ export default function RefundPage() {
         setAlasan(r.alasan || '');
         setMetodePengembalian(r.metodePengembalian || 'cash');
         setTotalRefundPotongan(r.totalRefundPotongan || 0);
+        setPersenRefundPotongan(r.persenRefundPotongan || 0);
 
         const mapped = (r.details || []).map((d: any) => ({
             id: d.id,
@@ -589,6 +594,7 @@ export default function RefundPage() {
         setAlasan('');
         setMetodePengembalian('cash');
         setTotalRefundPotongan(0);
+        setPersenRefundPotongan(0);
         setReviewRefund(null);
         setReviewStatus('draft');
         setEditingRefund(null);
@@ -810,7 +816,7 @@ export default function RefundPage() {
                                             </div>
                                             {detailRefund.totalRefundPotongan > 0 && (
                                                 <div className="flex justify-between text-red-500 font-bold">
-                                                    <span>Potongan</span>
+                                                    <span>Potongan{detailRefund.persenRefundPotongan > 0 ? ` (${detailRefund.persenRefundPotongan}%)` : ''}</span>
                                                     <span>- {formatCurrency(detailRefund.totalRefundPotongan)}</span>
                                                 </div>
                                             )}
@@ -1205,7 +1211,7 @@ export default function RefundPage() {
                                         )}
                                         {calc.potongan > 0 && (
                                             <div className="flex justify-between text-red-500 font-bold">
-                                                <span>Potongan</span>
+                                                <span>Potongan{persenRefundPotongan > 0 ? ` (${persenRefundPotongan}%)` : ''}</span>
                                                 <span>- {formatCurrency(calc.potongan)}</span>
                                             </div>
                                         )}
@@ -1241,10 +1247,17 @@ export default function RefundPage() {
                                             <option value="qris">📱 QRIS</option>
                                         </select>
                                     </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (Rp)</label>
-                                        <input type="number" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
-                                            value={totalRefundPotongan} onChange={e => setTotalRefundPotongan(parseInt(e.target.value) || 0)} min="0" />
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (Rp)</label>
+                                            <input type="number" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                                                value={totalRefundPotongan} onChange={e => setTotalRefundPotongan(parseInt(e.target.value) || 0)} min="0" />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (%)</label>
+                                            <input type="number" className="w-full px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-red-600 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                                                value={persenRefundPotongan} onChange={e => setPersenRefundPotongan(parseInt(e.target.value) || 0)} min="0" max="100" />
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="mt-6 pt-4 border-t border-gray-100 space-y-2">
@@ -1332,7 +1345,7 @@ export default function RefundPage() {
                                         </div>
                                         {reviewRefund.totalRefundPotongan > 0 && (
                                             <div className="flex justify-between text-red-500 font-bold">
-                                                <span>Potongan</span>
+                                                <span>Potongan{reviewRefund.persenRefundPotongan > 0 ? ` (${reviewRefund.persenRefundPotongan}%)` : ''}</span>
                                                 <span>- {formatCurrency(reviewRefund.totalRefundPotongan)}</span>
                                             </div>
                                         )}

@@ -1141,6 +1141,7 @@ export const refundApi = {
     metodePengembalian: string;
     alasan: string;
     totalRefundPotongan: number;
+    persenRefundPotongan?: number;
     details: Array<{
       tipeItem: 'barang' | 'layanan';
       transaksiBarangId: number;
@@ -1154,6 +1155,7 @@ export const refundApi = {
     metodePengembalian: string;
     alasan: string;
     totalRefundPotongan: number;
+    persenRefundPotongan?: number;
     status?: string;
     details: Array<{
       tipeItem: 'barang' | 'layanan';
