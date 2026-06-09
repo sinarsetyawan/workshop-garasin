@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { refundApi, transaksiApi } from '@/lib/api';
+import { refundApi, transaksiApi, masterDataApi, promoApi } from '@/lib/api';
 import { Transaksi } from '@/lib/types';
 import {
     PlusIcon,
@@ -75,6 +75,11 @@ export default function RefundPage() {
     const [metodePengembalian, setMetodePengembalian] = useState('cash');
     const [totalRefundPotongan, setTotalRefundPotongan] = useState(0);
     const [details, setDetails] = useState<any[]>([]);
+    // Konfigurasi tarif (pajak%) + flag refund pertama — untuk kalkulasi total realtime (mirror TransaksiRefundService).
+    const [tarif, setTarif] = useState({ pajakPersen: 0 });
+    const [isFirstRefund, setIsFirstRefund] = useState(true);
+    // Snapshot promo transaksi asal (untuk potongan promo proporsional sesuai jenis/target).
+    const [promoInfo, setPromoInfo] = useState<{ promoId: number; nama: string; nominalPromo: number; types: string[]; isAll: boolean } | null>(null);
 
     const [reviewRefund, setReviewRefund] = useState<any>(null);
     const [reviewStatus, setReviewStatus] = useState('draft');
@@ -123,7 +128,7 @@ export default function RefundPage() {
         total_harga: target.totalBiayaFinal || target.totalRefund || 0,
         status_transaksi: target.status || 'draft',
         subtotal_barang: target.subTotalRefund || 0,
-        diskon: (target.totalDiskonRefund || 0) + (target.totalRefundPotongan || 0),
+        diskon: (target.totalDiskonRefund || 0) + (target.totalRefundPotongan || 0) + (target.nominalPromoRefund || 0),
         nilai_pajak: target.totalPajakRefund || 0,
         total_sebelum_bulat: target.totalRefund || 0,
         selisih_pembulatan: target.selisihPembulatan || 0,
@@ -275,6 +280,42 @@ export default function RefundPage() {
         return () => clearTimeout(t);
     }, [inputSearch]);
 
+    // Ambil konfigurasi tarif (pajak%) sekali saat mount untuk kalkulasi realtime.
+    useEffect(() => {
+        masterDataApi.getTarifConfig()
+            .then(res => setTarif({ pajakPersen: Number((res as any)?.data?.pajakPersen) || 0 }))
+            .catch(() => { /* fallback ke 0 — total tetap tampil tanpa pajak */ });
+    }, []);
+
+    // Deteksi apakah ini refund pertama utk transaksi (mirror countByTransaksiId di backend).
+    // Refund pertama → pajak & diskon dikembalikan; berikutnya → tidak.
+    const detectFirstRefund = async (transaksiId: number, kodeTransaksi: string, excludeRefundId?: number) => {
+        try {
+            const res: any = await refundApi.getAll({ search: kodeTransaksi, perPage: 50 });
+            const items: any[] = res?.data?.data || res?.data?.content || [];
+            const others = items.filter(r => r.transaksiId === transaksiId && r.id !== excludeRefundId);
+            setIsFirstRefund(others.length === 0);
+        } catch {
+            setIsFirstRefund(true);
+        }
+    };
+
+    // Ambil detail promo (target/jenis) transaksi asal untuk potongan promo proporsional.
+    const loadPromoInfo = async (ref: any) => {
+        const promoId = ref?.promoId;
+        const nominalPromo = Number(ref?.nominalPromo) || 0;
+        if (!promoId || nominalPromo <= 0) { setPromoInfo(null); return; }
+        try {
+            const res: any = await promoApi.getById(promoId);
+            const p = res?.data;
+            const types: string[] = (p?.targets || []).map((t: any) => t.targetType);
+            const isAll = types.length === 0 || types.includes('ALL_TRANSACTION');
+            setPromoInfo({ promoId, nama: ref?.promoNama || p?.nama || 'Promo', nominalPromo, types, isAll });
+        } catch {
+            setPromoInfo({ promoId, nama: ref?.promoNama || 'Promo', nominalPromo, types: [], isAll: true });
+        }
+    };
+
     const loadReferensi = async (query = '') => {
         setIsLoadingReferensi(true);
         setListReferensi([]);
@@ -314,6 +355,8 @@ export default function RefundPage() {
     const handleSelectRef = (item: Transaksi) => {
         setSelectedRef(item);
         setShowReferensiModal(false);
+        detectFirstRefund(item.id, item.kodeTransaksi);
+        loadPromoInfo(item);
 
         const mapped: any[] = [];
         if (item.barang && item.barang.length > 0) {
@@ -348,89 +391,139 @@ export default function RefundPage() {
     };
 
     const subtotalDetails = details.reduce((acc, d) => acc + (d.harga * d.jumlah), 0);
-    const baseAmount = Math.max(0, subtotalDetails - totalRefundPotongan);
+
+    // ─── Kalkulasi total realtime (mirror TransaksiRefundService) ────────────────
+    // Refund pertama: diskon transaksi & pajak (floor) dikembalikan. Berikutnya: tidak.
+    // Pajak HALF_UP 2 desimal lalu dibulati ke bawah (floor); selisih = pembulatan.
+    const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+    const calc = useMemo(() => {
+        const subtotal = subtotalDetails;
+        const potongan = totalRefundPotongan || 0;
+        let diskon = 0, pajak = 0, selisih = 0;
+        if (isFirstRefund) {
+            diskon = Number((selectedRef as any)?.diskon) || 0;
+            // create: pajak atas (subtotal - diskon); update/edit: pajak atas subtotal (quirk backend).
+            const pajakBase = editingRefund ? subtotal : (subtotal - diskon);
+            const pajakAsli = round2((pajakBase * tarif.pajakPersen) / 100);
+            pajak = Math.floor(pajakAsli);
+            selisih = round2(pajakAsli - pajak);
+        }
+
+        // ── Promo proporsional (mirror PromoProrateUtil): porsi promo asal yang
+        //    menempel pada item refund, sesuai jenis/target promo. ──
+        let promo = 0;
+        if (promoInfo && promoInfo.nominalPromo > 0 && selectedRef) {
+            const qualifies = (tipe: 'SERVICE' | 'PRODUCT') => promoInfo.isAll || promoInfo.types.includes(tipe);
+            let origQ = 0;
+            (selectedRef.layanan || []).forEach((l: any) => { if (qualifies('SERVICE')) origQ += (l.hargaLayanan || 0); });
+            (selectedRef.barang || []).forEach((b: any) => { if (qualifies('PRODUCT')) origQ += (b.hargaSatuan || 0) * (b.jumlah || 0); });
+            let refQ = 0;
+            details.filter(d => d.jumlah > 0).forEach(d => {
+                const tipe = d.tipeItem === 'layanan' ? 'SERVICE' : 'PRODUCT';
+                if (qualifies(tipe)) refQ += d.harga * d.jumlah;
+            });
+            if (origQ > 0 && refQ > 0) {
+                promo = Math.min(round2((promoInfo.nominalPromo * refQ) / origQ), promoInfo.nominalPromo);
+            }
+        }
+
+        let total = subtotal - diskon + pajak - potongan - promo;
+        if (total < 0) total = 0;
+        return { subtotal, potongan, diskon, pajak, selisih, promo, total };
+    }, [subtotalDetails, totalRefundPotongan, isFirstRefund, selectedRef, tarif, editingRefund, promoInfo, details]);
+
+    // Bangun PREVIEW refund dari data klien + calc — TANPA call API. Penyimpanan
+    // dilakukan saat user menekan "Konfirmasi Status" di modal review (handleReviewConfirm).
+    const buildReviewPreview = () => {
+        const activeDetails = details.filter(d => d.jumlah > 0);
+        return {
+            id: editingRefund?.id ?? 0,
+            kodeRefund: editingRefund?.kodeRefund ?? '(PREVIEW)',
+            status: editingRefund?.status ?? 'draft',
+            metodePengembalian,
+            kodeTransaksi: (selectedRef as any)?.kodeTransaksi,
+            namaPelanggan: (selectedRef as any)?.namaPelanggan,
+            subTotalRefund: calc.subtotal,
+            totalRefundPotongan: calc.potongan,
+            totalDiskonRefund: calc.diskon,
+            totalPajakRefund: calc.pajak,
+            selisihPembulatan: calc.selisih,
+            nominalPromoRefund: calc.promo,
+            promoNama: promoInfo?.nama ?? null,
+            totalRefund: calc.total,
+            totalBiayaFinal: calc.total,
+            details: activeDetails.map((d, i) => ({
+                id: -(i + 1),
+                tipeItem: d.tipeItem,
+                transaksiBarangId: d.transaksiBarangId || 0,
+                transaksiLayananId: d.transaksiLayananId || 0,
+                namaItem: d.namaItem,
+                qty: d.jumlah,
+                harga: d.harga,
+                subtotal: d.harga * d.jumlah,
+            })),
+        };
+    };
 
     const handleDraftSubmit = async () => {
         if (!selectedRef) { showError('Pilih referensi transaksi terlebih dahulu'); return; }
         if (details.every(d => d.jumlah <= 0)) { showError('Harus ada item yang direfund dengan jumlah > 0'); return; }
-        setIsSubmitting(true);
-        try {
-            const activeDetails = details.filter(d => d.jumlah > 0);
-            const payload = {
-                transaksiId: selectedRef.id,
-                alasan,
-                metodePengembalian,
-                totalRefundPotongan,
-                details: activeDetails.map(d => ({
-                    tipeItem: d.tipeItem,
-                    transaksiBarangId: d.transaksiBarangId || 0,
-                    transaksiLayananId: d.transaksiLayananId || 0,
-                    qty: d.jumlah
-                }))
-            };
-            const res: any = await refundApi.create(payload);
-            setReviewRefund(res.data);
-            setReviewStatus('draft');
-        } catch (err: any) {
-            showError(err.message || 'Gagal menyimpan refund');
-        } finally {
-            setIsSubmitting(false);
-        }
+        setReviewRefund(buildReviewPreview());
+        setReviewStatus('draft');
     };
 
     const handleEditSubmit = async () => {
         if (!editingRefund) return;
-        setIsSubmitting(true);
-        try {
-            const activeDetails = details.filter(d => d.jumlah > 0);
-            const payload = {
-                id: editingRefund.id,
-                alasan,
-                metodePengembalian,
-                totalRefundPotongan,
-                details: activeDetails.map(d => ({
-                    tipeItem: d.tipeItem,
-                    transaksiBarangId: d.transaksiBarangId || 0,
-                    transaksiLayananId: d.transaksiLayananId || 0,
-                    qty: d.jumlah
-                }))
-            };
-            const res: any = await refundApi.update(payload);
-            setReviewRefund(res.data);
-            setReviewStatus(editingRefund.status || 'draft');
-        } catch (err: any) {
-            showError(err.message || 'Gagal memperbarui refund');
-        } finally {
-            setIsSubmitting(false);
-        }
+        if (details.every(d => d.jumlah <= 0)) { showError('Harus ada item yang direfund dengan jumlah > 0'); return; }
+        setReviewRefund(buildReviewPreview());
+        setReviewStatus(editingRefund.status || 'draft');
     };
 
     const handleReviewConfirm = async () => {
-        if (!reviewRefund) return;
+        if (!reviewRefund || !selectedRef) return;
         setIsSubmitting(true);
         try {
-            const activeDetails = reviewRefund.details || details.filter(d => d.jumlah > 0);
-            const payload = {
-                id: reviewRefund.id,
-                alasan: reviewRefund.alasan || alasan,
-                metodePengembalian: reviewRefund.metodePengembalian || metodePengembalian,
-                totalRefundPotongan: reviewRefund.totalRefundPotongan ?? totalRefundPotongan,
-                status: reviewStatus,
-                details: activeDetails.map((d: any) => ({
-                    tipeItem: d.tipeItem,
-                    transaksiBarangId: d.transaksiBarangId || 0,
-                    transaksiLayananId: d.transaksiLayananId || 0,
-                    qty: d.qty || d.jumlah
-                }))
-            };
-            await refundApi.update(payload);
-            showSuccess('Status refund berhasil diperbarui menjadi ' + reviewStatus);
+            const activeDetails = details.filter(d => d.jumlah > 0);
+            const detailPayload = activeDetails.map(d => ({
+                tipeItem: d.tipeItem,
+                transaksiBarangId: d.transaksiBarangId || 0,
+                transaksiLayananId: d.transaksiLayananId || 0,
+                qty: d.jumlah,
+            }));
+
+            if (editingRefund) {
+                // ── Edit: 1x update dengan status terpilih ──
+                await refundApi.update({
+                    id: editingRefund.id,
+                    alasan, metodePengembalian, totalRefundPotongan,
+                    status: reviewStatus,
+                    details: detailPayload,
+                });
+            } else {
+                // ── Buat baru: create (status draft) lalu update bila status final dipilih ──
+                const res: any = await refundApi.create({
+                    transaksiId: selectedRef.id,
+                    alasan, metodePengembalian, totalRefundPotongan,
+                    details: detailPayload,
+                });
+                const created = res?.data;
+                if (reviewStatus !== 'draft' && created?.id) {
+                    await refundApi.update({
+                        id: created.id,
+                        alasan, metodePengembalian, totalRefundPotongan,
+                        status: reviewStatus,
+                        details: detailPayload,
+                    });
+                }
+            }
+
+            showSuccess(`Refund berhasil ${editingRefund ? 'diperbarui' : 'dibuat'} dengan status "${reviewStatus}"`);
             setReviewRefund(null);
             resetForm();
             setView('list');
             loadRefunds(1);
         } catch (err: any) {
-            showError(err.message || 'Gagal mengupdate refund');
+            showError(err.message || 'Gagal menyimpan refund');
         } finally {
             setIsSubmitting(false);
         }
@@ -481,10 +574,12 @@ export default function RefundPage() {
             const items: any[] = res?.data?.data || res?.data || [];
             const match = items.find((i: any) => i.id === r.transaksiId) || items[0] || null;
             setSelectedRef(match);
+            loadPromoInfo(match);
         } catch {
             setSelectedRef({ id: r.transaksiId, kodeTransaksi: r.kodeTransaksi } as any);
         }
 
+        detectFirstRefund(r.transaksiId, r.kodeTransaksi, r.id);
         setView('form');
     };
 
@@ -497,6 +592,8 @@ export default function RefundPage() {
         setReviewRefund(null);
         setReviewStatus('draft');
         setEditingRefund(null);
+        setIsFirstRefund(true);
+        setPromoInfo(null);
     };
 
     // ─── LIST VIEW ─────────────────────────────────────────────────────────────
@@ -721,6 +818,12 @@ export default function RefundPage() {
                                                 <div className="flex justify-between text-red-500 font-bold">
                                                     <span>Diskon</span>
                                                     <span>- {formatCurrency(detailRefund.totalDiskonRefund)}</span>
+                                                </div>
+                                            )}
+                                            {detailRefund.nominalPromoRefund > 0 && (
+                                                <div className="flex justify-between text-green-600 font-bold">
+                                                    <span>Promo{detailRefund.promoNama ? ` (${detailRefund.promoNama})` : ''}</span>
+                                                    <span>- {formatCurrency(detailRefund.nominalPromoRefund)}</span>
                                                 </div>
                                             )}
                                             {detailRefund.totalPajakRefund > 0 && (
@@ -1082,17 +1185,37 @@ export default function RefundPage() {
                                             <span>Subtotal</span>
                                             <span className="font-medium">{formatCurrency(subtotalDetails)}</span>
                                         </div>
-                                        {totalRefundPotongan > 0 && (
+                                        {calc.diskon > 0 && (
+                                            <div className="flex justify-between text-red-500 font-bold">
+                                                <span>Diskon</span>
+                                                <span>- {formatCurrency(calc.diskon)}</span>
+                                            </div>
+                                        )}
+                                        {calc.pajak > 0 && (
+                                            <div className="flex justify-between text-gray-500">
+                                                <span>Pajak ({tarif.pajakPersen}%)</span>
+                                                <span>{formatCurrency(calc.pajak)}</span>
+                                            </div>
+                                        )}
+                                        {calc.promo > 0 && (
+                                            <div className="flex justify-between text-green-600 font-bold">
+                                                <span>Promo{promoInfo?.nama ? ` (${promoInfo.nama})` : ''}</span>
+                                                <span>- {formatCurrency(calc.promo)}</span>
+                                            </div>
+                                        )}
+                                        {calc.potongan > 0 && (
                                             <div className="flex justify-between text-red-500 font-bold">
                                                 <span>Potongan</span>
-                                                <span>- {formatCurrency(totalRefundPotongan)}</span>
+                                                <span>- {formatCurrency(calc.potongan)}</span>
                                             </div>
                                         )}
                                         <div className="flex justify-between font-black text-gray-900 text-base pt-1 border-t border-dashed border-gray-200 mt-1">
                                             <span>Estimasi Pengembalian</span>
-                                            <span className="text-green-600">{formatCurrency(baseAmount)}</span>
+                                            <span className="text-green-600">{formatCurrency(calc.total)}</span>
                                         </div>
-                                        <p className="text-[10px] text-gray-400 italic mt-2">*Final cost akan dihitung setelah pajak dibulati ke bawah</p>
+                                        {!isFirstRefund && (
+                                            <p className="text-[10px] text-amber-500 italic mt-2">*Refund lanjutan: pajak & diskon transaksi tidak dikembalikan</p>
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -1156,7 +1279,7 @@ export default function RefundPage() {
                                         <div>
                                             <CheckCircleIcon className="w-10 h-10 text-white mb-2" />
                                             <h2 className="text-xl font-black text-white">
-                                                {editingRefund ? 'Refund Berhasil Diperbarui!' : 'Refund Berhasil Dibuat!'}
+                                                {editingRefund ? 'Review Perubahan Refund' : 'Review Refund'}
                                             </h2>
                                             <p className="text-indigo-100 text-xs font-mono mt-1">{reviewRefund.kodeRefund || `RF-${reviewRefund.id}`}</p>
                                         </div>
@@ -1217,6 +1340,12 @@ export default function RefundPage() {
                                             <div className="flex justify-between text-red-500 font-bold">
                                                 <span>Diskon</span>
                                                 <span>- {formatCurrency(reviewRefund.totalDiskonRefund)}</span>
+                                            </div>
+                                        )}
+                                        {reviewRefund.nominalPromoRefund > 0 && (
+                                            <div className="flex justify-between text-green-600 font-bold">
+                                                <span>Promo{reviewRefund.promoNama ? ` (${reviewRefund.promoNama})` : ''}</span>
+                                                <span>- {formatCurrency(reviewRefund.nominalPromoRefund)}</span>
                                             </div>
                                         )}
                                         {reviewRefund.totalPajakRefund > 0 && (

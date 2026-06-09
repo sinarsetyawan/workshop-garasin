@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { returApi, pembelianApi, penjualanApi } from '@/lib/api';
+import { returApi, pembelianApi, penjualanApi, masterDataApi, promoApi } from '@/lib/api';
 import {
   PlusIcon,
   TrashIcon,
@@ -133,6 +133,10 @@ export default function ReturPage() {
   const [potonganRetur, setPotonganRetur] = useState(0);
   const [persenPotonganRetur, setPersenPotonganRetur] = useState(0);
   const [details, setDetails] = useState<any[]>([]);
+  // Konfigurasi tarif (pajak%) dari master_data — untuk kalkulasi total realtime (mirror ReturService).
+  const [tarif, setTarif] = useState({ pajakPersen: 0 });
+  // Snapshot promo penjualan asal (untuk potongan promo proporsional sesuai jenis/target).
+  const [promoInfo, setPromoInfo] = useState<{ promoId: number; nama: string; nominalPromo: number; types: string[]; isAll: boolean } | null>(null);
 
   // Review Modal State
   const [reviewRetur, setReviewRetur] = useState<any>(null);
@@ -183,7 +187,7 @@ export default function ReturPage() {
     total_harga: target.totalPengembalian || 0,
     status_transaksi: target.statusRetur || 'draft',
     subtotal_barang: (target.details || []).reduce((a: number, d: any) => a + (d.subtotalSnapshot || 0), 0),
-    diskon: target.potonganRetur || 0,
+    diskon: (target.potonganRetur || 0) + (target.nominalPromoRetur || 0),
     diskon_persen: target.persenPotonganRetur || 0,
     nilai_pajak: target.pajakRetur || 0,
     metode_bayar: target.metodePengembalian || '',
@@ -337,6 +341,13 @@ export default function ReturPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
+  // Ambil konfigurasi tarif (pajak%) sekali saat mount untuk kalkulasi realtime.
+  useEffect(() => {
+    masterDataApi.getTarifConfig()
+      .then(res => setTarif({ pajakPersen: Number((res as any)?.data?.pajakPersen) || 0 }))
+      .catch(() => { /* fallback ke 0 — total tetap tampil tanpa pajak */ });
+  }, []);
+
   // ─── Referensi ─────────────────────────────────────────────────────────────
 
   const loadReferensi = async (type: string, query = '') => {
@@ -363,6 +374,7 @@ export default function ReturPage() {
       setSearchRefText('');
       setSelectedRef(null);
       setDetails([]);
+      setPromoInfo(null);
     }
   }, [view, tipeRetur, editingRetur]);
 
@@ -372,9 +384,26 @@ export default function ReturPage() {
     return () => clearTimeout(timer);
   }, [searchRefText, showReferensiModal, tipeRetur]);
 
+  // Ambil detail promo (target/jenis) penjualan asal untuk potongan promo proporsional.
+  const loadPromoInfo = async (ref: any) => {
+    const promoId = ref?.promoId;
+    const nominalPromo = Number(ref?.nominalPromo) || 0;
+    if (!promoId || nominalPromo <= 0) { setPromoInfo(null); return; }
+    try {
+      const res: any = await promoApi.getById(promoId);
+      const p = res?.data;
+      const types: string[] = (p?.targets || []).map((t: any) => t.targetType);
+      const isAll = types.length === 0 || types.includes('ALL_TRANSACTION');
+      setPromoInfo({ promoId, nama: ref?.promoNama || p?.nama || 'Promo', nominalPromo, types, isAll });
+    } catch {
+      setPromoInfo({ promoId, nama: ref?.promoNama || 'Promo', nominalPromo, types: [], isAll: true });
+    }
+  };
+
   const handleSelectRef = (item: any) => {
     setSelectedRef(item);
     setShowReferensiModal(false);
+    if (tipeRetur === 'penjualan') loadPromoInfo(item); else setPromoInfo(null);
     if (item.details && item.details.length > 0) {
       const mapped = item.details.map((d: any) => ({
         detailId: d.id,
@@ -394,68 +423,132 @@ export default function ReturPage() {
   // ─── Computed ──────────────────────────────────────────────────────────────
 
   const subtotalDetails = details.reduce((acc, d) => acc + (d.hargaSatuan * d.jumlah), 0);
-  const potonganNominal = persenPotonganRetur > 0
-    ? subtotalDetails * persenPotonganRetur / 100
-    : potonganRetur;
-  const baseAmount = Math.max(0, subtotalDetails - potonganNominal);
+
+  // ─── Kalkulasi total realtime (mirror ReturService) ──────────────────────────
+  // HALF_UP 2 desimal — sama dengan RoundingMode.HALF_UP di backend. Retur tanpa pembulatan.
+  const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const calc = useMemo(() => {
+    const subtotal = subtotalDetails;
+    const potongan = persenPotonganRetur > 0
+      ? round2((subtotal * persenPotonganRetur) / 100)
+      : (potonganRetur || 0);
+    const base = subtotal - potongan;
+    const pajak = round2((base * tarif.pajakPersen) / 100);
+
+    // ── Promo proporsional (mirror PromoProrateUtil): porsi promo penjualan asal
+    //    yang menempel pada item retur. Penjualan = item produk. ──
+    let promo = 0;
+    if (promoInfo && promoInfo.nominalPromo > 0 && selectedRef) {
+      const qualifies = promoInfo.isAll || promoInfo.types.includes('PRODUCT');
+      if (qualifies) {
+        const origQ = ((selectedRef as any).details || []).reduce(
+          (a: number, d: any) => a + (Number(d.totalHarga) || (Number(d.hargaBarangSnapshot) || 0) * (d.jumlah || 0)), 0);
+        const refQ = details.filter(d => d.jumlah > 0).reduce((a, d) => a + d.hargaSatuan * d.jumlah, 0);
+        if (origQ > 0 && refQ > 0) {
+          promo = Math.min(round2((promoInfo.nominalPromo * refQ) / origQ), promoInfo.nominalPromo);
+        }
+      }
+    }
+
+    const total = Math.max(0, base + pajak - promo);
+    return { subtotal, potongan, base, pajakPersen: tarif.pajakPersen, pajak, promo, total };
+  }, [subtotalDetails, potonganRetur, persenPotonganRetur, tarif, promoInfo, selectedRef, details]);
 
   // ─── Submit ────────────────────────────────────────────────────────────────
+
+  // Bangun PREVIEW retur dari data klien + calc — TANPA call API. Penyimpanan
+  // dilakukan saat user menekan "Konfirmasi Status" di modal review (handleReviewConfirm).
+  const buildReviewPreview = () => {
+    const activeDetails = details.filter(d => d.jumlah > 0);
+    const totalJumlah = activeDetails.reduce((a, d) => a + d.jumlah, 0);
+    const namaPihak = tipeRetur === 'penjualan'
+      ? (selectedRef as PenjualanRef)?.pelangganNama
+      : (selectedRef as PembelianRef)?.supplierNama;
+    return {
+      id: editingRetur?.id ?? 0,
+      noFaktur: editingRetur?.noFaktur ?? '(PREVIEW)',
+      tipeRetur,
+      referensiId: selectedRef?.id,
+      statusRetur: editingRetur?.statusRetur ?? 'draft',
+      metodePengembalian,
+      [tipeRetur === 'penjualan' ? 'namaPelanggan' : 'namaSupplier']: namaPihak,
+      totalJumlahRetur: totalJumlah,
+      potonganRetur: calc.potongan,
+      persenPotonganRetur,
+      pajakRetur: calc.pajak,
+      persenPajakRetur: calc.pajakPersen,
+      nominalPromoRetur: calc.promo,
+      promoNama: promoInfo?.nama ?? null,
+      totalPengembalian: calc.total,
+      details: activeDetails.map((d, i) => ({
+        id: -(i + 1),
+        detailId: d.detailId,
+        namaBarangSnapshot: d.namaBarang,
+        jumlah: d.jumlah,
+        hargaSatuanSnapshot: d.hargaSatuan,
+        subtotalSnapshot: d.hargaSatuan * d.jumlah,
+        alasanRetur: d.alasanRetur || alasanRetur,
+      })),
+    };
+  };
 
   const handleDraftSubmit = async () => {
     if (!selectedRef) { showError('Pilih referensi transaksi terlebih dahulu'); return; }
     if (details.every(d => d.jumlah <= 0)) { showError('Harus ada item yang diretur dengan jumlah > 0'); return; }
-    setIsSubmitting(true);
-    try {
-      const activeDetails = details.filter(d => d.jumlah > 0);
-      const payload: any = {
-        tipeRetur,
-        referensiId: selectedRef.id,
-        referensiKode: tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).noFaktur : (selectedRef as PembelianRef).kodePembelian,
-        alasanRetur,
-        metodePengembalian,
-        potonganRetur,
-        persenPotonganRetur,
-        details: activeDetails.map(d => ({ detailId: d.detailId, jumlah: d.jumlah, alasanRetur: d.alasanRetur || alasanRetur }))
-      };
-      if (tipeRetur === 'penjualan') payload.pelangganId = (selectedRef as PenjualanRef).pelangganId;
-      else payload.supplierId = (selectedRef as PembelianRef).supplierId;
-
-      const res: any = await returApi.createNew(payload);
-      setReviewRetur(res.data);
-      setReviewStatus('draft');
-    } catch (err: any) {
-      showError(err.message || 'Gagal menyimpan retur');
-    } finally {
-      setIsSubmitting(false);
-    }
+    setReviewRetur(buildReviewPreview());
+    setReviewStatus('draft');
   };
 
   const handleReviewConfirm = async () => {
-    if (!reviewRetur) return;
+    if (!reviewRetur || !selectedRef) return;
     setIsSubmitting(true);
     try {
-      const activeDetails = reviewRetur.details || details.filter(d => d.jumlah > 0);
-      const payload = {
-        id: reviewRetur.id,
-        alasanRetur: reviewRetur.alasanRetur || alasanRetur,
-        metodePengembalian: reviewRetur.metodePengembalian || metodePengembalian,
-        potonganRetur: reviewRetur.potonganRetur || potonganRetur,
-        persenPotonganRetur: reviewRetur.persenPotonganRetur || persenPotonganRetur,
-        statusRetur: reviewStatus,
-        details: activeDetails.map((d: any) => ({
-          detailId: d.penjualanDetailId || d.pembelianDetailId || d.detailId,
-          jumlah: d.jumlah,
-          alasanRetur: d.alasanRetur || alasanRetur
-        }))
-      };
-      await returApi.updateNew(payload);
-      showSuccess('Status retur berhasil diperbarui menjadi ' + reviewStatus);
+      const activeDetails = details.filter(d => d.jumlah > 0);
+      const detailPayload = activeDetails.map(d => ({
+        detailId: d.detailId,
+        jumlah: d.jumlah,
+        alasanRetur: d.alasanRetur || alasanRetur,
+      }));
+
+      if (editingRetur) {
+        // ── Edit: 1x update dengan status terpilih ──
+        await returApi.updateNew({
+          id: editingRetur.id,
+          alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+          statusRetur: reviewStatus,
+          details: detailPayload,
+        });
+      } else {
+        // ── Buat baru: create (status draft) lalu update bila status final dipilih ──
+        const payload: any = {
+          tipeRetur,
+          referensiId: selectedRef.id,
+          referensiKode: tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).noFaktur : (selectedRef as PembelianRef).kodePembelian,
+          alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+          details: detailPayload,
+        };
+        if (tipeRetur === 'penjualan') payload.pelangganId = (selectedRef as PenjualanRef).pelangganId;
+        else payload.supplierId = (selectedRef as PembelianRef).supplierId;
+
+        const res: any = await returApi.createNew(payload);
+        const created = res?.data;
+        if (reviewStatus !== 'draft' && created?.id) {
+          await returApi.updateNew({
+            id: created.id,
+            alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+            statusRetur: reviewStatus,
+            details: detailPayload,
+          });
+        }
+      }
+
+      showSuccess(`Retur berhasil ${editingRetur ? 'diperbarui' : 'dibuat'} dengan status "${reviewStatus}"`);
       setReviewRetur(null);
       resetForm();
       setView('list');
       loadReturs(1);
     } catch (err: any) {
-      showError(err.message || 'Gagal mengupdate retur');
+      showError(err.message || 'Gagal menyimpan retur');
     } finally {
       setIsSubmitting(false);
     }
@@ -500,6 +593,7 @@ export default function ReturPage() {
         const items: any[] = res?.data?.data || [];
         const match = items.find((i: any) => i.id === r.referensiId) || items[0] || null;
         setSelectedRef(match);
+        loadPromoInfo(match);
       } else {
         const res: any = await pembelianApi.getAll({ perPage: 10, search: searchKode, status: 'lunas' });
         const items: any[] = res?.data?.data || [];
@@ -516,27 +610,9 @@ export default function ReturPage() {
 
   const handleEditSubmit = async () => {
     if (!editingRetur) return;
-    setIsSubmitting(true);
-    try {
-      const activeDetails = details.filter(d => d.jumlah > 0);
-      const payload = {
-        id: editingRetur.id,
-        alasanRetur,
-        metodePengembalian,
-        potonganRetur,
-        persenPotonganRetur,
-        statusRetur: editingRetur.statusRetur,
-        details: activeDetails.map(d => ({ detailId: d.detailId, jumlah: d.jumlah, alasanRetur: d.alasanRetur || alasanRetur }))
-      };
-      const res: any = await returApi.updateNew(payload);
-      showSuccess('Retur berhasil diperbarui');
-      setReviewRetur(res.data);
-      setReviewStatus(editingRetur.statusRetur);
-    } catch (err: any) {
-      showError(err.message || 'Gagal memperbarui retur');
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (details.every(d => d.jumlah <= 0)) { showError('Harus ada item yang diretur dengan jumlah > 0'); return; }
+    setReviewRetur(buildReviewPreview());
+    setReviewStatus(editingRetur.statusRetur || 'draft');
   };
 
   const resetForm = () => {
@@ -549,6 +625,7 @@ export default function ReturPage() {
     setPersenPotonganRetur(0);
     setReviewRetur(null);
     setEditingRetur(null);
+    setPromoInfo(null);
   };
 
   // ─── LIST VIEW ─────────────────────────────────────────────────────────────
@@ -780,6 +857,12 @@ export default function ReturPage() {
                         <div className="flex justify-between text-red-500 font-bold">
                           <span>Potongan ({detailRetur.persenPotonganRetur ?? 0}%)</span>
                           <span>- {formatCurrency(detailRetur.potonganRetur)}</span>
+                        </div>
+                      )}
+                      {detailRetur.nominalPromoRetur > 0 && (
+                        <div className="flex justify-between text-green-600 font-bold">
+                          <span>Promo{detailRetur.promoNama ? ` (${detailRetur.promoNama})` : ''}</span>
+                          <span>- {formatCurrency(detailRetur.nominalPromoRetur)}</span>
                         </div>
                       )}
                       {detailRetur.pajakRetur > 0 && (
@@ -1171,15 +1254,27 @@ export default function ReturPage() {
                       <span>Subtotal</span>
                       <span className="font-medium">{formatCurrency(subtotalDetails)}</span>
                     </div>
-                    {potonganNominal > 0 && (
+                    {calc.potongan > 0 && (
                       <div className="flex justify-between text-red-500 font-bold">
                         <span>Potongan{persenPotonganRetur > 0 ? ` (${persenPotonganRetur}%)` : ''}</span>
-                        <span>- {formatCurrency(potonganNominal)}</span>
+                        <span>- {formatCurrency(calc.potongan)}</span>
+                      </div>
+                    )}
+                    {calc.promo > 0 && (
+                      <div className="flex justify-between text-green-600 font-bold">
+                        <span>Promo{promoInfo?.nama ? ` (${promoInfo.nama})` : ''}</span>
+                        <span>- {formatCurrency(calc.promo)}</span>
+                      </div>
+                    )}
+                    {calc.pajak > 0 && (
+                      <div className="flex justify-between text-gray-500">
+                        <span>Pajak ({calc.pajakPersen}%)</span>
+                        <span>{formatCurrency(calc.pajak)}</span>
                       </div>
                     )}
                     <div className="flex justify-between font-black text-gray-900 text-base pt-1 border-t border-dashed border-gray-200 mt-1">
                       <span>Estimasi Pengembalian</span>
-                      <span className="text-green-600">{formatCurrency(baseAmount)}</span>
+                      <span className="text-green-600">{formatCurrency(calc.total)}</span>
                     </div>
                   </div>
                 </div>
@@ -1250,7 +1345,7 @@ export default function ReturPage() {
                   <div className="flex items-start justify-between">
                     <div>
                       <CheckCircleIcon className="w-10 h-10 text-white mb-2" />
-                      <h2 className="text-xl font-black text-white">Retur Berhasil Dibuat!</h2>
+                      <h2 className="text-xl font-black text-white">{editingRetur ? 'Review Perubahan Retur' : 'Review Retur'}</h2>
                       <p className="text-indigo-100 text-xs font-mono mt-1">{reviewRetur.noFaktur}</p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10 capitalize">{reviewRetur.statusRetur}</span>
@@ -1299,6 +1394,12 @@ export default function ReturPage() {
                       <div className="flex justify-between text-red-500 font-bold">
                         <span>Potongan ({reviewRetur.persenPotonganRetur ?? 0}%)</span>
                         <span>- {formatCurrency(reviewRetur.potonganRetur)}</span>
+                      </div>
+                    )}
+                    {reviewRetur.nominalPromoRetur > 0 && (
+                      <div className="flex justify-between text-green-600 font-bold">
+                        <span>Promo{reviewRetur.promoNama ? ` (${reviewRetur.promoNama})` : ''}</span>
+                        <span>- {formatCurrency(reviewRetur.nominalPromoRetur)}</span>
                       </div>
                     )}
                     {reviewRetur.pajakRetur > 0 && (
