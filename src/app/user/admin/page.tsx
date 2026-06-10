@@ -157,7 +157,11 @@ export default function UserPage() {
       });
       const resData = (res as any)?.data;
       const items: UserItem[] = resData?.data ?? [];
-      setList(items);
+      // Dedupe berdasarkan id untuk mencegah duplicate key di React
+      const uniqueItems = Array.from(
+        new Map(items.map((u) => [u.id, u])).values()
+      );
+      setList(uniqueItems);
       setPagination({
         currentPage: resData?.currentPage ?? page,
         perPage: resData?.perPage ?? 10,

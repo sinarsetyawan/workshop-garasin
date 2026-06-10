@@ -105,6 +105,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/master')) {
       setOpenSubmenus(prev => prev.includes('Master') ? prev : [...prev, 'Master']);
     }
+    if (pathname.startsWith('/report')) {
+      setOpenSubmenus(prev => prev.includes('Report') ? prev : [...prev, 'Report']);
+    }
     if (pathname.startsWith('/jadwal')) {
       setOpenSubmenus(prev => prev.includes('Jadwal') ? prev : [...prev, 'Jadwal']);
     }
@@ -225,7 +228,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       submenu: [
         { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER_KATEGORI' },
         { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER_KENDARAAN' },
-        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER' }
+        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER' },
+        { title: 'Pajak', href: '/master/pajak', permission: 'MENU_MASTER_PAJAK' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
