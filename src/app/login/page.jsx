@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api';
 import { showSuccess } from '@/lib/toast';
-import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon, BuildingOffice2Icon, ChartBarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState('login');
@@ -159,58 +159,98 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-cyan-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        {/* Logo/Brand */}
-        <div className="text-center mb-8">
-          <Image
-            src="/logo.png"
-            alt="GARASIN - Garasi Indonesia"
-            width={400}
-            height={266}
-            priority
-            className="mx-auto mb-4 h-28 w-auto object-contain"
-          />
-          <p className="text-gray-600 text-sm">Kelola bengkel Anda dengan mudah</p>
-        </div>
+    <div className="min-h-screen flex flex-col lg:flex-row">
+      {/* Left: Branding panel */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-800 text-white lg:w-1/2">
+        {/* Dekorasi glow lembut (aksen emas) */}
+        <div className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-amber-400/20 blur-3xl animate-blob" />
+        <div className="pointer-events-none absolute -bottom-20 right-0 h-96 w-96 rounded-full bg-blue-400/20 blur-3xl animate-blob" style={{ animationDelay: '4s' }} />
+        <div className="pointer-events-none absolute top-1/3 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-amber-300/10 blur-2xl" />
 
-        {/* Card Container */}
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
-          {/* Tab Navigation */}
-          <div className="flex border-b border-gray-200">
-            <button
-              onClick={() => {
-                setActiveTab('login');
-                setError('');
-                setSuccess('');
-              }}
-              className={`flex-1 py-4 px-6 text-sm font-medium transition-colors ${activeTab === 'login'
-                ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-                }`}
-            >
-              Masuk
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('register');
-                setError('');
-                setSuccess('');
-              }}
-              className={`flex-1 py-4 px-6 text-sm font-medium transition-colors ${activeTab === 'register'
-                ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-                }`}
-            >
-              Daftar
-            </button>
+        <div className="relative flex h-full flex-col justify-center px-8 py-10 sm:px-12 lg:px-16 lg:py-16">
+          <div className="mx-auto flex w-full max-w-md flex-col items-center text-center">
+            <Image
+              src="/logo.png"
+              alt="GARASIN - Garasi Indonesia"
+              width={259}
+              height={195}
+              priority
+              className="h-24 w-auto object-contain drop-shadow-xl lg:h-32"
+            />
+
+          <h1 className="mt-6 text-3xl font-bold leading-tight lg:mt-8 lg:text-4xl">
+            Kelola Bengkel Anda<br />
+            <span className="text-amber-300">Lebih Mudah &amp; Rapi</span>
+          </h1>
+          <p className="mt-4 text-blue-100/90">
+            Satu platform untuk mengelola servis, stok, transaksi, dan laporan
+            bengkel Anda — kapan saja, di mana saja.
+          </p>
+
+          {/* Highlight — disembunyikan di layar kecil agar mobile tetap ringkas */}
+          <ul className="mt-10 hidden w-full max-w-xs space-y-4 text-left lg:block">
+            {[
+              { icon: BuildingOffice2Icon, text: 'Kelola banyak cabang dalam satu akun' },
+              { icon: WrenchScrewdriverIcon, text: 'Manajemen servis & antrian pelanggan' },
+              { icon: ChartBarIcon, text: 'Laporan penjualan real-time' },
+            ].map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20 backdrop-blur-sm">
+                  <Icon className="h-5 w-5 text-amber-300" />
+                </span>
+                <span className="text-sm text-blue-50">{text}</span>
+              </li>
+            ))}
+          </ul>
           </div>
+        </div>
+      </div>
 
-          {/* Form Content */}
-          <div className="p-6">
+      {/* Right: Form panel */}
+      <div className="flex flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50/40 px-4 py-10 sm:px-6 lg:py-12">
+        <div className="w-full max-w-md animate-fade-in-up">
+          {/* Tagline ringkas untuk mobile */}
+          <p className="mb-6 text-center text-sm text-gray-500 lg:hidden">
+            Kelola bengkel Anda dengan mudah
+          </p>
+
+          {/* Card Container */}
+          <div className="rounded-2xl bg-white p-6 shadow-xl shadow-blue-900/5 ring-1 ring-gray-100 sm:p-8">
+            {/* Tab Navigation (pill toggle) */}
+            <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+              <button
+                onClick={() => {
+                  setActiveTab('login');
+                  setError('');
+                  setSuccess('');
+                }}
+                className={`rounded-lg py-2.5 text-sm font-semibold transition-all ${activeTab === 'login'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-black/5'
+                  : 'text-gray-500 hover:text-gray-700'
+                  }`}
+              >
+                Masuk
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTab('register');
+                  setError('');
+                  setSuccess('');
+                }}
+                className={`rounded-lg py-2.5 text-sm font-semibold transition-all ${activeTab === 'register'
+                  ? 'bg-white text-blue-700 shadow-sm ring-1 ring-black/5'
+                  : 'text-gray-500 hover:text-gray-700'
+                  }`}
+              >
+                Daftar
+              </button>
+            </div>
+
+            {/* Form Content */}
+            <div>
             {/* Error/Success Messages */}
             {error && (
-              <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg" role="alert">
+              <div className="mb-4 p-4 bg-red-50 border border-red-100 rounded-xl" role="alert">
                 <div className="flex">
                   <div className="flex-shrink-0">
                     <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
@@ -225,7 +265,7 @@ export default function AuthPage() {
             )}
 
             {success && (
-              <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg" role="alert">
+              <div className="mb-4 p-4 bg-green-50 border border-green-100 rounded-xl" role="alert">
                 <div className="flex">
                   <div className="flex-shrink-0">
                     <svg className="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
@@ -275,7 +315,7 @@ export default function AuthPage() {
                       autoComplete="email"
                       value={forgotEmail}
                       onChange={(e) => setForgotEmail(e.target.value)}
-                      className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                      className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                       placeholder="nama@email.com"
                     />
                   </div>
@@ -284,7 +324,7 @@ export default function AuthPage() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 text-white py-3 px-4 rounded-lg font-medium hover:from-blue-700 hover:to-cyan-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl"
+                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-4 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 transition-all duration-200 shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-amber-500/20 hover:-translate-y-0.5 ring-1 ring-inset ring-white/10"
                 >
                   {isLoading ? (
                     <div className="flex items-center justify-center">
@@ -320,7 +360,7 @@ export default function AuthPage() {
                       autoComplete="email"
                       value={loginData.email}
                       onChange={handleLoginChange}
-                      className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                      className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                       placeholder="nama@email.com"
                     />
                   </div>
@@ -342,7 +382,7 @@ export default function AuthPage() {
                       autoComplete="current-password"
                       value={loginData.password}
                       onChange={handleLoginChange}
-                      className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                      className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                       placeholder="Masukkan password"
                     />
                     <button
@@ -372,7 +412,7 @@ export default function AuthPage() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 text-white py-3 px-4 rounded-lg font-medium hover:from-blue-700 hover:to-cyan-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl"
+                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-4 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 transition-all duration-200 shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-amber-500/20 hover:-translate-y-0.5 ring-1 ring-inset ring-white/10"
                 >
                   {isLoading ? (
                     <div className="flex items-center justify-center">
@@ -430,7 +470,7 @@ export default function AuthPage() {
             {/* Register Form */}
             {activeTab === 'register' && (
               <form onSubmit={handleRegisterSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="namaBengkel" className="block text-sm font-medium text-gray-700 mb-2">
                       Nama Bengkel
@@ -446,7 +486,7 @@ export default function AuthPage() {
                         required
                         value={registerData.namaBengkel}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="Bengkel Jaya Motor"
                       />
                     </div>
@@ -467,7 +507,7 @@ export default function AuthPage() {
                         required
                         value={registerData.nama}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="John Doe"
                       />
                     </div>
@@ -488,7 +528,7 @@ export default function AuthPage() {
                         required
                         value={registerData.email}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="nama@email.com"
                       />
                     </div>
@@ -509,13 +549,13 @@ export default function AuthPage() {
                         required
                         value={registerData.noTelepon}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="08123456789"
                       />
                     </div>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="alamat" className="block text-sm font-medium text-gray-700 mb-2">
                       Alamat
                     </label>
@@ -530,13 +570,13 @@ export default function AuthPage() {
                         rows={3}
                         value={registerData.alamat}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors resize-none"
+                        className="block w-full pl-10 pr-3 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200 resize-none"
                         placeholder="Alamat lengkap bengkel"
                       />
                     </div>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="register-password" className="block text-sm font-medium text-gray-700 mb-2">
                       Password
                     </label>
@@ -551,7 +591,7 @@ export default function AuthPage() {
                         required
                         value={registerData.password}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="Minimal 6 karakter"
                       />
                       <button
@@ -568,7 +608,7 @@ export default function AuthPage() {
                     </div>
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-2">
                       Konfirmasi Password
                     </label>
@@ -583,7 +623,7 @@ export default function AuthPage() {
                         required
                         value={registerData.confirmPassword}
                         onChange={handleRegisterChange}
-                        className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                        className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
                         placeholder="Ulangi password"
                       />
                       <button
@@ -604,7 +644,7 @@ export default function AuthPage() {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full bg-gradient-to-r from-blue-600 to-cyan-600 text-white py-3 px-4 rounded-lg font-medium hover:from-blue-700 hover:to-cyan-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-lg hover:shadow-xl"
+                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3 px-4 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 transition-all duration-200 shadow-lg shadow-blue-600/20 hover:shadow-xl hover:shadow-amber-500/20 hover:-translate-y-0.5 ring-1 ring-inset ring-white/10"
                 >
                   {isLoading ? (
                     <div className="flex items-center justify-center">
@@ -620,14 +660,15 @@ export default function AuthPage() {
                 </button>
               </form>
             )}
+            </div>
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="text-center mt-6">
-          <p className="text-sm text-gray-500">
-            © 2026 GARASIN. Semua hak dilindungi.
-          </p>
+          {/* Footer */}
+          <div className="mt-6 text-center">
+            <p className="text-sm text-gray-500">
+              © 2026 GARASIN. Semua hak dilindungi.
+            </p>
+          </div>
         </div>
       </div>
     </div>
