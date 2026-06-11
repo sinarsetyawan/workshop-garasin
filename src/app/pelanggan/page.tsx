@@ -8,6 +8,9 @@ import Layout from '@/components/Layout';
 import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { formatCurrency } from '@/lib/format';
+import Modal from '@/components/ui/Modal';
+import StatusBadge from '@/components/ui/StatusBadge';
 import {
   PlusIcon,
   PencilIcon,
@@ -189,6 +192,10 @@ export default function PelangganPage() {
   const [riwayatStartDate, setRiwayatStartDate] = useState('');
   const [riwayatEndDate, setRiwayatEndDate] = useState('');
 
+  // State Detail Pelanggan (biodata)
+  const [showBiodataModal, setShowBiodataModal] = useState(false);
+  const [selectedPelangganBiodata, setSelectedPelangganBiodata] = useState<Pelanggan | null>(null);
+
   // State Detail Histori Service
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [detailData, setDetailData] = useState<HistoriServiceDetail | null>(null);
@@ -286,16 +293,8 @@ export default function PelangganPage() {
         setSearchInfo(response.search_info);
         setCurrentPage(page);
       } else {
-        // Handle authentication errors — token sekarang di cookie, biarkan
-        // apiClient yang trigger refresh + redirect kalau benar-benar expired.
-        if (response.message && response.message.includes('Token tidak valid')) {
-          showError('Sesi Anda telah berakhir. Silakan login kembali.');
-          setTimeout(() => {
-            window.location.href = '/login';
-          }, 2000);
-        } else {
-          showError(response.message || 'Gagal memuat data pelanggan');
-        }
+        // Token di cookie — apiClient yang menangani refresh + redirect saat expired.
+        showError(response.message || 'Gagal memuat data pelanggan');
       }
     } catch (error) {
       console.error('Error loading pelanggan:', error);
@@ -602,6 +601,17 @@ export default function PelangganPage() {
     setKendaraanSuccess('');
   };
 
+  // ===== HANDLERS BIODATA =====
+  const handleShowBiodata = (pelanggan: Pelanggan) => {
+    setSelectedPelangganBiodata(pelanggan);
+    setShowBiodataModal(true);
+  };
+
+  const closeBiodataModal = () => {
+    setShowBiodataModal(false);
+    setSelectedPelangganBiodata(null);
+  };
+
   // ===== HANDLERS RIWAYAT =====
   const loadRiwayat = async (pelangganId: string, page: number) => {
     setIsLoadingRiwayat(true);
@@ -690,34 +700,6 @@ export default function PelangganPage() {
     setDetailError('');
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(amount);
-  };
-
-  const getStatusBadge = (status: string) => {
-    const statusClasses = {
-      'proses': 'bg-yellow-100 text-yellow-800',
-      'selesai': 'bg-green-100 text-green-800',
-      'batal': 'bg-red-100 text-red-800',
-      'draft': 'bg-gray-100 text-gray-800',
-      'in_progress': 'bg-blue-100 text-blue-800',
-      'waiting_approval': 'bg-orange-100 text-orange-800',
-      'done': 'bg-green-100 text-green-800',
-      'paid': 'bg-emerald-100 text-emerald-800'
-    };
-
-    return (
-      <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClasses[status as keyof typeof statusClasses] || 'bg-gray-100 text-gray-800'
-        }`}>
-        {status}
-      </span>
-    );
-  };
-
   return (
     <ProtectedRoute>
       <Layout>
@@ -794,6 +776,13 @@ export default function PelangganPage() {
                         </div>
                       </div>
                       <div className="flex space-x-1">
+                        <button
+                          onClick={() => handleShowBiodata(item)}
+                          className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                          title="Detail Pelanggan"
+                        >
+                          <UserCircleIcon className="h-4 w-4" />
+                        </button>
                         <button
                           onClick={() => handleShowRiwayat(item)}
                           className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
@@ -916,8 +905,12 @@ export default function PelangganPage() {
 
         {/* Modal */}
         {showModal && (
-          <div className="modal-overlay" onClick={resetForm}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <Modal
+            open
+            onClose={resetForm}
+            ariaLabel={editingPelanggan ? 'Edit Pelanggan' : 'Tambah Pelanggan'}
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto"
+          >
               <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4">
                 <h2 className="text-xl font-bold text-gray-900">
                   {editingPelanggan ? 'Edit Pelanggan' : 'Tambah Pelanggan'}
@@ -950,7 +943,7 @@ export default function PelangganPage() {
                       </label>
                       <input
                         type="tel"
-                        id="no_hp "
+                        id="no_hp"
                         name="no_hp"
                         required
                         className="input-field"
@@ -1164,46 +1157,6 @@ export default function PelangganPage() {
                     </div>
                   )}
 
-                  {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="jenis_kendaraan" className="block text-sm font-medium text-gray-700 mb-1">
-                        Jenis Kendaraan *
-                      </label>
-                      <select
-                        id="jenis_kendaraan"
-                        name="jenis_kendaraan"
-                        required
-                        className="input-field"
-                        value={formData.jenis_kendaraan || ''}
-                        onChange={handleChange}
-                      >
-                        <option value="">Pilih Jenis Kendaraan</option>
-                        {jenisKendaraan.map((jenis) => (
-                          <option key={jenis.id} value={jenis.value}>
-                            {jenis.description}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label htmlFor="no_polisi" className="block text-sm font-medium text-gray-700 mb-1">
-                        Plat Nomor *
-                      </label>
-                      <input
-                        type="text"
-                        id="no_polisi"
-                        name="no_polisi"
-                        required
-                        className="input-field font-mono"
-                        placeholder="B 1234 ABC"
-                        value={formData.no_polisi || ''}
-                        onChange={handleChange}
-                        style={{ textTransform: 'uppercase' }}
-                      />
-                    </div>
-                  </div> */}
-
                   <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
                     <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">
                       <button
@@ -1225,14 +1178,139 @@ export default function PelangganPage() {
                   </div>
                 </form>
               </div>
-            </div>
-          </div>
+          </Modal>
+        )}
+
+        {/* Modal Detail Pelanggan (Biodata) */}
+        {showBiodataModal && selectedPelangganBiodata && (
+          <Modal
+            open
+            onClose={closeBiodataModal}
+            ariaLabel="Detail Pelanggan"
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto"
+          >
+              {/* Header Modal */}
+              <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4 z-10">
+                <div className="flex justify-between items-start">
+                  <div className="flex items-center">
+                    <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mr-3">
+                      <UserCircleIcon className="h-6 w-6 text-blue-600" />
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-bold text-gray-900">{selectedPelangganBiodata.nama_pelanggan}</h2>
+                      <p className="text-sm text-gray-500">Detail Pelanggan</p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={closeBiodataModal}
+                    className="p-2 text-gray-400 hover:text-gray-600 rounded-lg transition-colors"
+                  >
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-1 space-y-5">
+                {/* Biodata */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">No. Handphone</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-1">{selectedPelangganBiodata.no_hp || '-'}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Email</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-1 break-all">{selectedPelangganBiodata.email || '-'}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3 sm:col-span-2">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Alamat</p>
+                    <p className="text-sm text-gray-900 mt-1">{selectedPelangganBiodata.alamat || '-'}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Terdaftar Sejak</p>
+                    <p className="text-sm text-gray-900 mt-1">
+                      {selectedPelangganBiodata.created_at
+                        ? new Date(selectedPelangganBiodata.created_at).toLocaleDateString('id-ID', {
+                            day: 'numeric', month: 'long', year: 'numeric',
+                          })
+                        : '-'}
+                    </p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Terakhir Diperbarui</p>
+                    <p className="text-sm text-gray-900 mt-1">
+                      {selectedPelangganBiodata.updated_at
+                        ? new Date(selectedPelangganBiodata.updated_at).toLocaleDateString('id-ID', {
+                            day: 'numeric', month: 'long', year: 'numeric',
+                          })
+                        : '-'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Daftar Kendaraan */}
+                {(() => {
+                  const kList = (selectedPelangganBiodata as any).kendaraan as Kendaraan[] | undefined;
+                  return (
+                    <div>
+                      <h3 className="text-sm font-bold text-gray-800 mb-2 flex items-center gap-2">
+                        <span className="w-1 h-4 bg-blue-600 rounded"></span>
+                        Kendaraan ({kList?.length ?? 0})
+                      </h3>
+                      {!kList || kList.length === 0 ? (
+                        <p className="text-xs text-gray-400 italic py-2">Belum ada kendaraan terdaftar</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {kList.map((kendaraan) => (
+                            <div key={kendaraan.id} className="border border-gray-200 rounded-xl p-4 bg-gray-50">
+                              <div className="flex items-center gap-3 mb-2">
+                                <span className="inline-block bg-blue-600 text-white font-mono text-sm font-bold px-3 py-1 rounded-lg tracking-wide">
+                                  {kendaraan.nomor_polisi || '-'}
+                                </span>
+                                <span className="text-gray-700 font-semibold">
+                                  {kendaraan.merk || ''} {kendaraan.tipe || ''} {kendaraan.tahun}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-xs text-gray-600">
+                                {kendaraan.warna && (
+                                  <div><span className="text-gray-400">Warna:</span> {kendaraan.warna}</div>
+                                )}
+                                <div><span className="text-gray-400">KM:</span> {kendaraan.kilometer_terakhir?.toLocaleString('id-ID') || '0'} km</div>
+                                {kendaraan.nomor_rangka && (
+                                  <div className="md:col-span-2"><span className="text-gray-400">No. Rangka:</span> <span className="font-mono">{kendaraan.nomor_rangka}</span></div>
+                                )}
+                                {kendaraan.nomor_mesin && (
+                                  <div className="md:col-span-2"><span className="text-gray-400">No. Mesin:</span> <span className="font-mono">{kendaraan.nomor_mesin}</span></div>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
+                <div className="flex justify-end">
+                  <button onClick={closeBiodataModal} className="btn-secondary">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+          </Modal>
         )}
 
         {/* Modal Kelola Kendaraan */}
         {showKendaraanModal && selectedPelangganKendaraan && (
-          <div className="modal-overlay" onClick={closeKendaraanModal}>
-            <div className="modal-content max-w-3xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <Modal
+            open
+            onClose={closeKendaraanModal}
+            ariaLabel="Kelola Kendaraan"
+            contentClassName="max-w-3xl max-h-[90vh] overflow-y-auto"
+          >
 
               {/* Header Modal */}
               <div className="sticky top-0 bg-white pb-4 border-b border-gray-200 mb-4 z-10">
@@ -1477,17 +1555,18 @@ export default function PelangganPage() {
                   </button>
                 </div>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* ── Modal Riwayat Service (Fresh & Modern) ── */}
         {showRiwayatModal && selectedPelangganRiwayat && (
-          <div className="modal-overlay" onClick={closeRiwayatModal}>
-            <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col"
-              onClick={(e) => e.stopPropagation()}
-            >
+          <Modal
+            open
+            onClose={closeRiwayatModal}
+            bare
+            ariaLabel="Riwayat Service"
+            contentClassName="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] overflow-hidden flex flex-col"
+          >
               {/* Header */}
               <div className="bg-gradient-to-br from-emerald-600 to-teal-600 text-white px-6 pt-5 pb-6">
                 <div className="flex items-start justify-between">
@@ -1587,8 +1666,8 @@ export default function PelangganPage() {
                           </div>
                           <div className="flex flex-col items-end gap-1">
                             <div className="flex gap-1 flex-wrap justify-end">
-                              {transaksi.status_servis && getStatusBadge(transaksi.status_servis)}
-                              {transaksi.status_pembayaran && getStatusBadge(transaksi.status_pembayaran)}
+                              {transaksi.status_servis && <StatusBadge status={transaksi.status_servis} />}
+                              {transaksi.status_pembayaran && <StatusBadge status={transaksi.status_pembayaran} />}
                             </div>
                           </div>
                         </div>
@@ -1660,17 +1739,18 @@ export default function PelangganPage() {
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* ── Modal Detail Histori Service ── */}
         {showDetailModal && (
-          <div className="modal-overlay" onClick={closeDetailModal}>
-            <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col"
-              onClick={(e) => e.stopPropagation()}
-            >
+          <Modal
+            open
+            onClose={closeDetailModal}
+            bare
+            ariaLabel="Detail Histori Service"
+            contentClassName="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-hidden flex flex-col"
+          >
               {/* Header */}
               <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-6 pt-5 pb-6">
                 <div className="flex items-start justify-between">
@@ -1734,8 +1814,8 @@ export default function PelangganPage() {
                       <div className="bg-gray-50 rounded-lg p-3">
                         <p className="text-[11px] text-gray-500 uppercase font-semibold">Status</p>
                         <div className="mt-1 flex flex-wrap gap-1">
-                          {detailData.status_servis && getStatusBadge(detailData.status_servis)}
-                          {detailData.status_pembayaran && getStatusBadge(detailData.status_pembayaran)}
+                          {detailData.status_servis && <StatusBadge status={detailData.status_servis} />}
+                          {detailData.status_pembayaran && <StatusBadge status={detailData.status_pembayaran} />}
                         </div>
                       </div>
                     </div>
@@ -1874,8 +1954,7 @@ export default function PelangganPage() {
                   </button>
                 </div>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
       </Layout>
     </ProtectedRoute>

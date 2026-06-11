@@ -20,28 +20,19 @@ import {
 import DateRangePicker from '@/components/DateRangePicker';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
+import Pagination from '@/components/ui/Pagination';
+import Modal from '@/components/ui/Modal';
+import type { Booking, ChannelBooking, DailySummary } from '@/types/booking';
+import { toDateStr } from '@/lib/format';
+import {
+  BOOKING_STATUS_OPTIONS,
+  MONTH_NAMES,
+  HARI_LABELS_SHORT,
+  CHANNEL_BADGE_CONFIG,
+  CHANNEL_OPTIONS as SHARED_CHANNEL_OPTIONS,
+} from '@/lib/constants';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-
-type ChannelBooking = 'ONLINE' | 'WALK_IN' | 'FRONTDESK';
-
-interface Booking {
-  id: number;
-  antrianId: number | null;
-  nomorAntrian: string | null;
-  tanggalBooking: string | null;
-  statusBooking: string;
-  channelBooking: ChannelBooking | null;
-  // Time-only string from backend (LocalTime), e.g. "08:30:00" or "08:30"
-  waktuMulai: string | null;
-  waktuSelesai: string | null;
-  createdAt: string;
-  updatedAt: string | null;
-  namaCabang: string | null;
-  kodeCabang: string | null;
-  alamatCabang: string | null;
-  teleponCabang: string | null;
-}
 
 interface Pelanggan {
   id: number;
@@ -58,42 +49,14 @@ interface PaginationInfo {
   hasPrevious: boolean;
 }
 
-// const STATUS_OPTIONS = ['BOOKED', 'CANCEL', 'NO_SHOW', 'DONE'];
-const STATUS_OPTIONS = ['BOOKED', 'CHECKIN', 'CANCEL', 'NO_SHOW', 'DONE'];
+const STATUS_OPTIONS = BOOKING_STATUS_OPTIONS;
 
-interface DailySummary {
-  tanggal: string; // "YYYY-MM-DD"
-  online: number;
-  walkIn: number;
-  frontdesk: number;
-  total: number;
-}
-
-const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni',
-  'Juli','Agustus','September','Oktober','November','Desember'];
-const HARI_LABELS_SHORT = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
-
-function toDateStr(y: number, m: number, d: number) {
-  return `${y}-${String(m + 1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-}
-
-const CHANNEL_OPTIONS: { value: ChannelBooking; label: string; description: string }[] = [
-  { value: 'ONLINE', label: 'Online', description: 'Booking dari aplikasi customer' },
-  { value: 'FRONTDESK', label: 'Frontdesk', description: 'Dibuatkan staff untuk hari lain' },
-  { value: 'WALK_IN', label: 'Walk-in', description: 'Datang langsung; bila hari ini → antrian otomatis' },
-];
+const CHANNEL_OPTIONS = SHARED_CHANNEL_OPTIONS;
 
 function channelBadgeClass(channel: string | null) {
-  switch (channel) {
-    case 'ONLINE':
-      return 'bg-sky-100 text-sky-700';
-    case 'WALK_IN':
-      return 'bg-amber-100 text-amber-700';
-    case 'FRONTDESK':
-      return 'bg-purple-100 text-purple-700';
-    default:
-      return 'bg-gray-100 text-gray-600';
-  }
+  // Fallback lama bg-gray-100 text-gray-600 (bukan -800) — pertahankan.
+  if (!channel) return 'bg-gray-100 text-gray-600';
+  return CHANNEL_BADGE_CONFIG[channel]?.className ?? 'bg-gray-100 text-gray-600';
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -245,7 +208,7 @@ export default function BookingPage() {
     try {
       const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
       const res = await bookingApi.getDailySummary(monthStr);
-      setDailySummary(((res as any)?.data ?? []) as DailySummary[]);
+      setDailySummary(res.data ?? []);
     } catch {
       // silently ignore
     }
@@ -289,7 +252,7 @@ export default function BookingPage() {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
       });
-      const resData = (res as any)?.data;
+      const resData = res.data;
       const items: Booking[] = resData?.data ?? [];
       setBookingList(items);
       setPagination({
@@ -914,31 +877,14 @@ export default function BookingPage() {
                   )}
                 </div>
 
-                {/* Pagination */}
-                {pagination.totalPages > 1 && (
-                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-200">
-                    <p className="text-sm text-gray-600">
-                      Halaman {pagination.currentPage} dari {pagination.totalPages}
-                      {' '}({pagination.totalItems} item)
-                    </p>
-                    <div className="flex space-x-2">
-                      <button
-                        onClick={() => loadBooking(pagination.currentPage - 1)}
-                        disabled={!pagination.hasPrevious}
-                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                      >
-                        ← Prev
-                      </button>
-                      <button
-                        onClick={() => loadBooking(pagination.currentPage + 1)}
-                        disabled={!pagination.hasNext}
-                        className="px-3 py-1 text-sm rounded border disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50"
-                      >
-                        Next →
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <Pagination
+                  currentPage={pagination.currentPage}
+                  totalPages={pagination.totalPages}
+                  totalItems={pagination.totalItems}
+                  hasNext={pagination.hasNext}
+                  hasPrevious={pagination.hasPrevious}
+                  onPageChange={loadBooking}
+                />
               </>
             )}
           </div>
@@ -946,11 +892,13 @@ export default function BookingPage() {
 
         {/* ── Modal Tambah / Edit ── */}
         {showModal && (
-          <div className="modal-overlay" onClick={resetForm}>
-            <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col"
-              onClick={e => e.stopPropagation()}
-            >
+          <Modal
+            open
+            onClose={resetForm}
+            bare
+            ariaLabel={editingBooking ? 'Edit Booking' : 'Tambah Booking'}
+            contentClassName="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] overflow-hidden flex flex-col"
+          >
               {/* ── Header (purple) ───────────────────────────────────── */}
               <div className="bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white px-6 pt-5 pb-7 relative">
                 <div className="flex items-center justify-between">
@@ -1271,70 +1219,71 @@ export default function BookingPage() {
                   </button>
                 </div>
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* ── Modal Peringatan Kuota Walk-in ── */}
-        {quotaWarning !== null && (
-          <div className="modal-overlay" onClick={() => setQuotaWarning(null)}>
-            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
-              <div className="flex items-start gap-3 mb-4">
-                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-xl font-bold">
-                  ⚠
-                </div>
-                <div>
-                  <h2 className="text-lg font-bold text-gray-900">Kuota Walk-in Penuh</h2>
-                  <p className="text-gray-600 mt-1 text-sm">{quotaWarning}</p>
-                </div>
-              </div>
-              <div className="flex justify-end space-x-3">
-                <button
-                  onClick={() => { setQuotaWarning(null); pendingPayloadRef.current = null; }}
-                  className="btn-secondary"
-                  disabled={isSubmitting}
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleConfirmOverrideQuota}
-                  className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 font-medium"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting ? 'Menyimpan...' : 'Tetap Booking'}
-                </button>
-              </div>
+        <Modal
+          open={quotaWarning !== null}
+          onClose={() => setQuotaWarning(null)}
+          ariaLabel="Kuota Walk-in Penuh"
+          contentClassName="max-w-sm"
+        >
+          <div className="flex items-start gap-3 mb-4">
+            <div className="flex-shrink-0 w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 text-xl font-bold">
+              ⚠
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Kuota Walk-in Penuh</h2>
+              <p className="text-gray-600 mt-1 text-sm">{quotaWarning}</p>
             </div>
           </div>
-        )}
+          <div className="flex justify-end space-x-3">
+            <button
+              onClick={() => { setQuotaWarning(null); pendingPayloadRef.current = null; }}
+              className="btn-secondary"
+              disabled={isSubmitting}
+            >
+              Batal
+            </button>
+            <button
+              onClick={handleConfirmOverrideQuota}
+              className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50 font-medium"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Menyimpan...' : 'Tetap Booking'}
+            </button>
+          </div>
+        </Modal>
 
         {/* ── Modal Konfirmasi Hapus ── */}
-        {deleteConfirmId !== null && (
-          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
-            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
-              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
-              <p className="text-gray-600 mb-6">
-                Apakah Anda yakin ingin menghapus booking ini? Tindakan ini tidak dapat dibatalkan.
-              </p>
-              <div className="flex justify-end space-x-3">
-                <button
-                  onClick={() => setDeleteConfirmId(null)}
-                  className="btn-secondary"
-                  disabled={isDeleting}
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={handleDeleteConfirm}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
-                  disabled={isDeleting}
-                >
-                  {isDeleting ? 'Menghapus...' : 'Hapus'}
-                </button>
-              </div>
-            </div>
+        <Modal
+          open={deleteConfirmId !== null}
+          onClose={() => setDeleteConfirmId(null)}
+          ariaLabel="Konfirmasi Hapus"
+          contentClassName="max-w-sm"
+        >
+          <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+          <p className="text-gray-600 mb-6">
+            Apakah Anda yakin ingin menghapus booking ini? Tindakan ini tidak dapat dibatalkan.
+          </p>
+          <div className="flex justify-end space-x-3">
+            <button
+              onClick={() => setDeleteConfirmId(null)}
+              className="btn-secondary"
+              disabled={isDeleting}
+            >
+              Batal
+            </button>
+            <button
+              onClick={handleDeleteConfirm}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Menghapus...' : 'Hapus'}
+            </button>
           </div>
-        )}
+        </Modal>
       </Layout>
     </ProtectedRoute>
   );

@@ -342,7 +342,6 @@ export default function JualPage() {
     } catch (err: any) {
       // If we failed at 9600, automatically try 115200
       if (baud === 9600) {
-        console.log('[TestPrint] 9600 failed, trying 115200...');
         return await testPrintPort(port, index, 115200);
       }
       showError(`Gagal cetak tes: ${err.message}`);
@@ -739,17 +738,14 @@ export default function JualPage() {
   // IMPORTANT: never calls requestDevice() or requestSerialPort() — no popups ever.
   const executePrint = async (target: Penjualan) => {
     if (!defaultPrinter) {
-      console.log('[DirectPrint] No default printer set, opening settings.');
       setShowPrinterSettings(true);
       return;
     }
     setIsPrinting(true);
     const printData = buildPrintData(target);
-    console.log('[DirectPrint] Starting print flow for:', target.noFaktur, 'Config:', defaultPrinter);
 
     try {
       if (defaultPrinter.type === 'bluetooth') {
-        console.log('[DirectPrint] Trying Bluetooth BLE...');
 
         // Check authorized devices — this is a fast call (~100ms)
         const authorized = await getAuthorizedBluetoothDevices();
@@ -757,7 +753,6 @@ export default function JualPage() {
 
         if (bleDevice) {
           // Silent path: device already authorized, attempt GATT without picker
-          console.log('[DirectPrint] Silent GATT connect to:', bleDevice.name);
           try {
             await connectAndPrint(printData, bleDevice);
             showSuccess('✅ Struk dicetak via Bluetooth');
@@ -783,13 +778,11 @@ export default function JualPage() {
 
         // Device NOT in authorized list — call requestDevice() NOW while user gesture is still fresh
         // (only 1 fast async call above: getAuthorizedBluetoothDevices)
-        console.log('[DirectPrint] Device not in getDevices(), showing BLE picker immediately...');
         await connectAndPrint(printData);
         showSuccess('✅ Struk dicetak via Bluetooth');
         return;
 
       } else if (defaultPrinter.type === 'usb') {
-        console.log('[DirectPrint] Trying USB/Serial connection...');
         const ports = await getAuthorizedSerialPorts();
         if (ports.length === 0) {
           console.error('[DirectPrint] No authorized serial ports available.');
@@ -798,7 +791,6 @@ export default function JualPage() {
         }
 
         const cfg = defaultPrinter as { type: 'usb'; vid: number; pid: number; name: string };
-        console.log('[DirectPrint] Configuration VID:', cfg.vid, 'PID:', cfg.pid);
 
         // Try exact VID/PID match first (for real USB printers)
         let port = ports.find(p => {
@@ -807,14 +799,10 @@ export default function JualPage() {
             info.usbVendorId === cfg.vid && info.usbProductId === cfg.pid;
         });
 
-        if (port) {
-          console.log('[DirectPrint] Matched port by VID/PID');
-        } else {
+        if (!port) {
           // If no VID/PID (like BT-SPP) use the hint or first available
           const hint = (defaultPrinter as any)._idxHint;
           const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
-          const baud = (defaultPrinter as any).baud || 115200;
-          console.log('[DirectPrint] No VID/PID match, using port at index:', portIndex, 'Baud:', baud);
           port = ports[portIndex];
         }
 
@@ -822,7 +810,6 @@ export default function JualPage() {
         showSuccess('✅ Struk dicetak via USB/Serial');
 
       } else if (defaultPrinter.type === 'pdf') {
-        console.log('[DirectPrint] Executing PDF/Browser print');
         printReceiptHTML(printData);
       }
     } catch (err: any) {

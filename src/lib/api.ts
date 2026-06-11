@@ -1,3 +1,8 @@
+import type { PaginationResponse } from '@/types/api';
+import type { Barang, Satuan, Kategori, SupplierRef } from '@/types/barang';
+import type { Booking, DailySummary } from '@/types/booking';
+import type { Transaksi, LayananData, MekanikData } from '@/types/transaksi';
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
 interface ApiResponse<T = any> {
@@ -342,7 +347,7 @@ export const layananApi = {
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
-    return apiClient.get(`/layanan?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<LayananData>>(`/layanan?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/layanan/${id}`),
   create: (data: { namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
@@ -409,7 +414,7 @@ export const kategoriBarangApi = {
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     if (params?.search) queryParams.append('search', params.search);
     if (params?.status) queryParams.append('status', params.status);
-    return apiClient.get(`/kategori-barang?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<Kategori>>(`/kategori-barang?${queryParams.toString()}`);
   },
   create: (data: { nama: string; status?: string }) =>
     apiClient.post('/kategori-barang', data),
@@ -428,7 +433,7 @@ export const supplierApi = {
     if (params?.status) queryParams.append('status', params.status);
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
-    return apiClient.get(`/supplier?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<SupplierRef>>(`/supplier?${queryParams.toString()}`);
   },
   create: (data: {
     namaSupplier: string;
@@ -457,9 +462,9 @@ export const barangApi = {
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
-    return apiClient.get(`/barang?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<Barang>>(`/barang?${queryParams.toString()}`);
   },
-  getById: (id: number) => apiClient.get(`/barang/${id}`),
+  getById: (id: number) => apiClient.get<Barang>(`/barang/${id}`),
   create: (data: {
     namaBarang: string;
     kategori: string;
@@ -566,7 +571,7 @@ export const mekanikApi = {
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
-    return apiClient.get(`/mekanik?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<MekanikData>>(`/mekanik?${queryParams.toString()}`);
   },
   getAktif: () => apiClient.get('/mekanik/aktif'),
   getById: (id: number) => apiClient.get(`/mekanik/${id}`),
@@ -819,7 +824,7 @@ export const bookingApi = {
     if (params?.status) queryParams.append('status', params.status);
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
-    return apiClient.get(`/booking-service?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<Booking>>(`/booking-service?${queryParams.toString()}`);
   },
   create: (data: {
     pelangganId: number;
@@ -840,7 +845,7 @@ export const bookingApi = {
     waktuSelesai?: string;
   }) => apiClient.post('/booking-service/update-booking', data),
   checkin: (id: number) => apiClient.post(`/booking-service/${id}/checkin`, {}),
-  getDailySummary: (month: string) => apiClient.get(`/booking-service/daily-summary?month=${month}`),
+  getDailySummary: (month: string) => apiClient.get<DailySummary[]>(`/booking-service/daily-summary?month=${month}`),
   delete: (id: number) => apiClient.delete(`/booking-service/${id}`),
 };
 
@@ -855,7 +860,7 @@ export const transaksiApi = {
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
     if (params?.statusPembayaran) queryParams.append('statusPembayaran', params.statusPembayaran);
-    return apiClient.get(`/transaksi?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<Transaksi>>(`/transaksi?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/transaksi/${id}`),
   create: (data: {
@@ -1016,7 +1021,7 @@ export const masterDataApi = {
   getKeys: () => apiClient.get('/master-data/keys'),
   // Legacy: list by key (active only) — dipakai utk dropdown sederhana
   getByKey: (key: string) => apiClient.get(`/master-data?key=${encodeURIComponent(key)}`),
-  getSatuan: () => apiClient.get('/master-data/satuan'),
+  getSatuan: () => apiClient.get<Satuan[]>('/master-data/satuan'),
   create: (data: { key: string; value: string; description?: string; isActive?: number }) =>
     apiClient.post('/master-data', data),
   update: (data: { id: number; key: string; value: string; description?: string; isActive?: number }) =>

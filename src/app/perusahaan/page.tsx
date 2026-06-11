@@ -11,7 +11,9 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
   XMarkIcon,
+  EyeIcon,
 } from '@/components/Icons';
+import Modal from '@/components/ui/Modal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -75,6 +77,17 @@ const statusLabel = (s: string | null) => {
   }
 };
 
+// Fase lifecycle platform berurutan untuk modal detail. `status` dipakai
+// meng-highlight baris fase yang sedang berlaku (ACTIVE tidak punya baris).
+const LIFECYCLE_PHASES: { label: string; field: keyof Perusahaan; status: string }[] = [
+  { label: 'Masa coba berakhir',            field: 'trial_ended_at',            status: 'TRIAL' },
+  { label: 'Langganan expired',             field: 'platform_expired_at',       status: 'ACTIVE_EXPIRY' },
+  { label: 'Masa toleransi (grace) sampai', field: 'platform_grace_until',      status: 'GRACE_PERIOD' },
+  { label: 'Mode terbatas sampai',          field: 'platform_limited_until',    status: 'EXPIRED_LIMITED' },
+  { label: 'Ditangguhkan sampai',           field: 'platform_suspended_until',  status: 'SUSPENDED' },
+  { label: 'Dihentikan permanen pada',      field: 'terminated_at',             status: 'TERMINATED' },
+];
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function PerusahaanPage() {
@@ -103,6 +116,8 @@ export default function PerusahaanPage() {
 
   const [deactivateConfirmId, setDeactivateConfirmId] = useState<number | null>(null);
   const [isDeactivating, setIsDeactivating] = useState(false);
+
+  const [detailPerusahaan, setDetailPerusahaan] = useState<Perusahaan | null>(null);
 
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
@@ -312,6 +327,13 @@ export default function PerusahaanPage() {
                             <td className="table-cell">
                               <div className="flex space-x-2">
                                 <button
+                                  onClick={() => setDetailPerusahaan(item)}
+                                  className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                  title="Detail"
+                                >
+                                  <EyeIcon className="h-4 w-4" />
+                                </button>
+                                <button
                                   onClick={() => handleEdit(item)}
                                   className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                   title="Edit"
@@ -351,6 +373,12 @@ export default function PerusahaanPage() {
                             )}
                           </div>
                           <div className="flex space-x-1">
+                            <button
+                              onClick={() => setDetailPerusahaan(item)}
+                              className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                            >
+                              <EyeIcon className="h-4 w-4" />
+                            </button>
                             <button
                               onClick={() => handleEdit(item)}
                               className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -568,6 +596,79 @@ export default function PerusahaanPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* ── Modal Detail Lifecycle Platform ── */}
+        {detailPerusahaan && (
+          <Modal
+            open
+            onClose={() => setDetailPerusahaan(null)}
+            title={detailPerusahaan.nama_perusahaan}
+            contentClassName="max-w-lg max-h-[90vh] overflow-y-auto"
+          >
+            <div className="space-y-5">
+              {/* Info umum */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Email Owner</span>
+                  <span className="text-gray-800">{detailPerusahaan.email_owner || '-'}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Telepon</span>
+                  <span className="text-gray-800">{detailPerusahaan.telepon || '-'}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Alamat</span>
+                  <span className="text-gray-800 text-right max-w-[60%]">{detailPerusahaan.alamat || '-'}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-gray-500">Dibuat</span>
+                  <span className="text-gray-800">{formatDateTime(detailPerusahaan.created_at)}</span>
+                </div>
+              </div>
+
+              {/* Status platform */}
+              <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                <span className="text-sm font-semibold text-gray-700">Status Platform</span>
+                <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(detailPerusahaan.status_platform)}`}>
+                  {statusLabel(detailPerusahaan.status_platform)}
+                </span>
+              </div>
+
+              {/* Timeline lifecycle */}
+              <div>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">
+                  Timeline Platform
+                </p>
+                <div className="divide-y divide-gray-100 rounded-lg border border-gray-100 overflow-hidden">
+                  {LIFECYCLE_PHASES.map(phase => {
+                    const isCurrent = detailPerusahaan.status_platform === phase.status;
+                    return (
+                      <div
+                        key={phase.field}
+                        className={`flex justify-between items-center px-3 py-2 text-sm ${isCurrent ? statusBadgeClass(phase.status) : ''}`}
+                      >
+                        <span className={isCurrent ? 'font-semibold' : 'text-gray-500'}>
+                          {phase.label}
+                          {isCurrent && <span className="ml-2 text-[10px] uppercase font-bold">● saat ini</span>}
+                        </span>
+                        <span className={isCurrent ? 'font-semibold' : 'text-gray-800'}>
+                          {formatDateTime(detailPerusahaan[phase.field] as string | null)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex justify-end pt-3 border-t border-gray-100">
+                <button onClick={() => setDetailPerusahaan(null)} className="btn-secondary">
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </Modal>
         )}
       </Layout>
     </ProtectedRoute>

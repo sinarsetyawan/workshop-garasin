@@ -11,12 +11,22 @@ interface DialogProps {
 const Dialog: React.FC<DialogProps> = ({ open: controlledOpen, onOpenChange, children }) => {
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen;
-  
+
   const handleOpenChange = React.useCallback((newOpen: boolean) => {
     setUncontrolledOpen(newOpen);
     onOpenChange?.(newOpen);
   }, [onOpenChange]);
-  
+
+  // Esc untuk menutup dialog
+  React.useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleOpenChange(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, handleOpenChange]);
+
   return (
     <>
       {React.Children.map(children, (child) => {
@@ -85,6 +95,8 @@ const DialogContent = React.forwardRef<HTMLDivElement, DialogContentProps>(
   ({ className, children, onClose, ...props }, ref) => (
     <div
       ref={ref}
+      role="dialog"
+      aria-modal="true"
       className={cn(
         "relative z-50 grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg duration-200 sm:rounded-lg",
         className

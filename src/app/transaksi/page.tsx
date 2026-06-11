@@ -22,6 +22,21 @@ import {
   MapPinIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import { formatCurrency, formatDate, formatDurasi } from '@/lib/format';
+import {
+  TRANSAKSI_STATUS_SERVIS_CONFIG,
+  TRANSAKSI_STATUS_PEMBAYARAN_CONFIG,
+} from '@/lib/constants';
+import Modal from '@/components/ui/Modal';
+import Pagination from '@/components/ui/Pagination';
+import type { PaginationInfo } from '@/types/api';
+import type {
+  Transaksi,
+  TransaksiLayananItem,
+  TransaksiBarangItem,
+  LayananData,
+  MekanikData,
+} from '@/types/transaksi';
 import {
   connectAndPrint,
   requestSerialPort,
@@ -33,66 +48,6 @@ import {
 } from '@/lib/thermal-printer';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-
-interface Transaksi {
-  id: number;
-  kodeTransaksi: string;
-  pelangganId: number;
-  namaPelanggan: string;
-  kendaraanId: number;
-  nomorPolisi: string;
-  merkKendaraan: string;
-  tipeKendaraan: string;
-  tanggalServis: string;
-  kmServis: number;
-  keluhan: string;
-  estimasiPengerjaan?: number;
-  subtotalLayanan: number;
-  subtotalBarang: number;
-  diskon: number;
-  diskonPersen: number;
-  promoId?: number | null;
-  promoKode?: string | null;
-  promoNama?: string | null;
-  nominalPromo?: number;
-  feePlatform: number;
-  pajakPersen: number;
-  nilaiPajak: number;
-  totalBiaya: number;
-  pembulatan: number;
-  finalTotalBiaya: number;
-  metodeBayar: string;
-  nominalDiterima: number;
-  kembalian: number;
-  statusServis: string;
-  statusPembayaran: string;
-  keterangan: string;
-  createdAt: string;
-  layanan: TransaksiLayananItem[];
-  barang: TransaksiBarangItem[];
-}
-
-interface TransaksiLayananItem {
-  id: number;
-  layananId: number;
-  namaLayanan: string;
-  durasi?: number;
-  hargaLayanan: number;
-  mekanikId: number;
-  namaMekanik: string;
-  keterangan: string;
-}
-
-interface TransaksiBarangItem {
-  id: number;
-  barangId: number;
-  namaBarang: string;
-  kodeBarang: string;
-  jumlah: number;
-  hargaSatuan: number;
-  subtotal: number;
-  satuan: string;
-}
 
 interface Pelanggan {
   id: number;
@@ -111,14 +66,6 @@ interface Kendaraan {
   tahun: string;
 }
 
-interface LayananData {
-  id: number;
-  namaLayanan: string;
-  durasi?: number;
-  hargaLayanan: number;
-  statusLayanan: string;
-}
-
 interface BarangData {
   id: number;
   namaBarang: string;
@@ -128,21 +75,6 @@ interface BarangData {
   satuanNama: string;
 }
 
-interface MekanikData {
-  id: number;
-  nama: string;
-  spesialisasi: string;
-  status: string;
-}
-
-interface PaginationInfo {
-  currentPage: number;
-  perPage: number;
-  totalPages: number;
-  totalItems: number;
-  hasNext: boolean;
-  hasPrevious: boolean;
-}
 
 // Form item types
 interface FormLayanan {
@@ -273,7 +205,7 @@ export default function TransaksiPage() {
         startDate: startDate,
         endDate: endDate
       });
-      const resData = (res as any)?.data;
+      const resData = res.data;
       setTransaksiList(resData?.data ?? []);
       setPagination({
         currentPage: resData?.currentPage ?? page,
@@ -362,9 +294,9 @@ export default function TransaksiPage() {
         barangApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
         mekanikApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
       ]);
-      if ((resLayanan as any)?.status) setLayananMaster((resLayanan as any).data?.data ?? []);
-      if ((resBarang as any)?.status) setBarangMaster((resBarang as any).data?.data ?? []);
-      if ((resMekanik as any)?.status) setMekanikMaster((resMekanik as any).data?.data ?? []);
+      if (resLayanan?.status) setLayananMaster(resLayanan.data?.data ?? []);
+      if (resBarang?.status) setBarangMaster(resBarang.data?.data ?? []);
+      if (resMekanik?.status) setMekanikMaster(resMekanik.data?.data ?? []);
     } catch (err) { console.error('Failed to load master data', err); }
   };
 
@@ -373,7 +305,6 @@ export default function TransaksiPage() {
       setPelangganLoading(true);
       const res = await pelangganApi.getAll({ search, page: '1', limit: '20' } as any);
       const data = (res as any);
-      console.log(data.data.data);
       if (data?.status) {
         const list = data.data?.data ?? data.data.data ?? [];
         setPelangganList(list);
@@ -386,8 +317,8 @@ export default function TransaksiPage() {
     try {
       setLayananLoading(true);
       const res = await layananApi.getAll({ search, perPage: 100, status: '1' });
-      if ((res as any)?.status) {
-        setLayananMaster((res as any).data?.data ?? []);
+      if (res?.status) {
+        setLayananMaster(res.data?.data ?? []);
       }
     } catch (err) { console.error('Failed to load layanan', err); }
     finally { setLayananLoading(false); }
@@ -397,8 +328,8 @@ export default function TransaksiPage() {
     try {
       setBarangLoading(true);
       const res = await barangApi.getAll({ search, perPage: 100, status: '1' });
-      if ((res as any)?.status) {
-        setBarangMaster((res as any).data?.data ?? []);
+      if (res?.status) {
+        setBarangMaster(res.data?.data ?? []);
       }
     } catch (err) { console.error('Failed to load barang', err); }
     finally { setBarangLoading(false); }
@@ -893,35 +824,21 @@ export default function TransaksiPage() {
 
   // ───────────────────────────────────────────────────────────────────────────
 
-  const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
-  const formatDurasi = (minutes?: number | null) => {
-    const m = minutes ?? 0;
-    if (m <= 0) return '-';
-    const jam = Math.floor(m / 60);
-    const menit = m % 60;
-    if (jam === 0) return `${menit} menit`;
-    if (menit === 0) return `${jam} jam`;
-    return `${jam} jam ${menit} menit`;
-  };
-  const formatDate = (s: string) => s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
+  const statusServisColor: Record<string, string> = Object.fromEntries(
+    Object.entries(TRANSAKSI_STATUS_SERVIS_CONFIG).map(([k, v]) => [k, v.className]));
 
-  const statusServisColor: Record<string, string> = {
-    proses: 'bg-blue-100 text-blue-700',
-    selesai: 'bg-green-100 text-green-700',
-    batal: 'bg-red-100 text-red-700',
-    draft: 'bg-gray-100 text-gray-600',
-  };
-
-  const statusPembayaranColor: Record<string, string> = {
-    lunas: 'bg-green-100 text-green-700',
-    belum_lunas: 'bg-red-100 text-red-700',
-    batal: 'bg-red-100 text-red-700',
-  };
+  const statusPembayaranColor: Record<string, string> = Object.fromEntries(
+    Object.entries(TRANSAKSI_STATUS_PEMBAYARAN_CONFIG).map(([k, v]) => [k, v.className]));
 
   // ─── Review Modal (dirender di list & form view) ───────────────────────────
   const reviewModal = reviewTransaksi && (
-    <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewTransaksi(null)}>
-      <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+    <Modal
+      open
+      onClose={() => setReviewTransaksi(null)}
+      overlayClassName="animate-in fade-in duration-200"
+      ariaLabel="Review Transaksi"
+      contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden"
+    >
 
         {/* Header: Gradient + Code + Status */}
         <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
@@ -1159,8 +1076,7 @@ export default function TransaksiPage() {
             )}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 
   // ─── Render: List View ─────────────────────────────────────────────────────
@@ -1309,29 +1225,35 @@ export default function TransaksiPage() {
 
 
           {/* Delete Confirm Modal */}
-          {deleteConfirmId !== null && (
-            <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
-              <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
-                <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
-                <p className="text-gray-600 mb-6">Apakah Anda yakin ingin menghapus transaksi ini?</p>
-                <div className="flex justify-end space-x-3">
-                  <button onClick={() => setDeleteConfirmId(null)} className="btn-secondary" disabled={isDeleting}>Batal</button>
-                  <button onClick={handleDelete} disabled={isDeleting}
-                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
-                    {isDeleting ? 'Menghapus...' : 'Hapus'}
-                  </button>
-                </div>
-              </div>
+          <Modal
+            open={deleteConfirmId !== null}
+            onClose={() => setDeleteConfirmId(null)}
+            ariaLabel="Konfirmasi Hapus"
+            contentClassName="max-w-sm"
+          >
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+            <p className="text-gray-600 mb-6">Apakah Anda yakin ingin menghapus transaksi ini?</p>
+            <div className="flex justify-end space-x-3">
+              <button onClick={() => setDeleteConfirmId(null)} className="btn-secondary" disabled={isDeleting}>Batal</button>
+              <button onClick={handleDelete} disabled={isDeleting}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
+                {isDeleting ? 'Menghapus...' : 'Hapus'}
+              </button>
             </div>
-          )}
+          </Modal>
 
           {/* Review Modal - Modernized Design */}
           {reviewModal}
 
           {/* Detail View Modal */}
           {detailTransaksi && (
-            <div className="modal-overlay animate-fade-in" onClick={() => setDetailTransaksi(null)}>
-              <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
+            <Modal
+              open
+              onClose={() => setDetailTransaksi(null)}
+              overlayClassName="animate-fade-in"
+              ariaLabel="Detail Transaksi Servis"
+              contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl"
+            >
                 {/* Header */}
                 <div className="p-6 bg-gradient-to-br from-slate-700 to-slate-900 text-white sticky top-0 z-20">
                   <div className="flex items-center justify-between">
@@ -1507,8 +1429,7 @@ export default function TransaksiPage() {
                   </button>
                   <button onClick={() => setDetailTransaksi(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
                 </div>
-              </div>
-            </div>
+            </Modal>
           )}
 
           {/* Printer Settings Modal */}
@@ -2099,8 +2020,13 @@ export default function TransaksiPage() {
         </div>
         {/* Pelanggan Modal */}
         {showPelangganModal && (
-          <div className="modal-overlay animate-fade-in" onClick={() => setShowPelangganModal(false)}>
-            <div className="modal-content max-w-lg p-0 rounded-2xl shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+          <Modal
+            open
+            onClose={() => setShowPelangganModal(false)}
+            overlayClassName="animate-fade-in"
+            ariaLabel="Pilih Pelanggan"
+            contentClassName="max-w-lg p-0 rounded-2xl shadow-2xl overflow-hidden"
+          >
 
               {/* Header */}
               <div className="relative p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
@@ -2211,15 +2137,18 @@ export default function TransaksiPage() {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
 
         {/* Layanan Modal */}
         {showLayananModal && (
-          <div className="modal-overlay" onClick={() => setShowLayananModal(false)}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl overflow-hidden shadow-2xl" onClick={e => e.stopPropagation()}>
+          <Modal
+            open
+            onClose={() => setShowLayananModal(false)}
+            ariaLabel="Tambah Layanan"
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl overflow-hidden shadow-2xl"
+          >
               <div className="sticky top-0 bg-white z-10 p-5 border-b border-gray-100">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-base font-bold text-gray-900">Tambah Layanan</h2>
@@ -2349,14 +2278,18 @@ export default function TransaksiPage() {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+          </Modal>
         )}
 
         {/* Barang Modal */}
         {showBarangModal && (
-          <div className="modal-overlay animate-fade-in" onClick={() => setShowBarangModal(false)}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+          <Modal
+            open
+            onClose={() => setShowBarangModal(false)}
+            overlayClassName="animate-fade-in"
+            ariaLabel="Katalog Barang"
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl overflow-hidden"
+          >
               <div className="p-6 bg-gradient-to-br from-emerald-500 to-teal-600 text-white sticky top-0 z-20 shadow-md">
                 <div className="flex justify-between items-center mb-4">
                   <div>
@@ -2429,8 +2362,7 @@ export default function TransaksiPage() {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+        </Modal>
         )}
 
       </Layout>

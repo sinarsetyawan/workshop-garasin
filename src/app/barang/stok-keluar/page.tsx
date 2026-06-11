@@ -108,7 +108,12 @@ const StokKeluarPage = () => {
     try {
       const response = await barangApi.getAll();
       if (response.status) {
-        setBarangList(response.data);
+        // Backend mengirim camelCase; bentuk lokal halaman ini snake_case.
+        setBarangList((response.data?.data ?? []).map(b => ({
+          id: b.id,
+          nama_barang: b.namaBarang,
+          kode_barang: b.kodeBarang,
+        })));
       }
     } catch (error) {
       console.error('Error fetching barang:', error);
@@ -119,7 +124,11 @@ const StokKeluarPage = () => {
     try {
       const response = await transaksiApi.getAll({ perPage: 100 });
       if (response.status) {
-        setTransaksiList(response.data);
+        // Backend mengirim camelCase; bentuk lokal halaman ini snake_case.
+        setTransaksiList((response.data?.data ?? []).map(t => ({
+          id: t.id,
+          kode_transaksi: t.kodeTransaksi,
+        })));
       }
     } catch (error) {
       console.error('Error fetching transaksi:', error);
