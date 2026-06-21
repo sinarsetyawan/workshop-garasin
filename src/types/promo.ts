@@ -28,6 +28,7 @@ export interface Promo {
   deskripsi?: string | null;
   promoKind: string;
   cabangId?: number | null;
+  namaCabang?: string | null;
   tanggalMulai: string;
   tanggalSelesai: string;
   kuota?: number | null;

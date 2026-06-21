@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { promoApi, layananApi, barangApi } from '@/lib/api';
+import { promoApi, layananApi, barangApi, cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   Promo,
@@ -53,6 +53,7 @@ interface FormState {
   kode: string;
   deskripsi: string;
   promoKind: string;
+  cabangId: string; // '' = semua cabang (tenant)
   tanggalMulai: string; // date input
   tanggalSelesai: string;
   kuota: string;
@@ -67,6 +68,7 @@ const emptyForm: FormState = {
   kode: '',
   deskripsi: '',
   promoKind: 'PROMOTION',
+  cabangId: '',
   tanggalMulai: '',
   tanggalSelesai: '',
   kuota: '',
@@ -105,6 +107,7 @@ export default function PromoPage() {
 
   const [layananOptions, setLayananOptions] = useState<Option[]>([]);
   const [barangOptions, setBarangOptions] = useState<Option[]>([]);
+  const [cabangOptions, setCabangOptions] = useState<Option[]>([]);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -152,14 +155,17 @@ export default function PromoPage() {
   // Load opsi layanan & barang sekali (untuk dropdown target)
   const loadOptions = useCallback(async () => {
     try {
-      const [layRes, brgRes] = await Promise.all([
+      const [layRes, brgRes, cabRes] = await Promise.all([
         layananApi.getAll({ page: 1, perPage: 1000, status: '1' }),
         barangApi.getAll({ page: 1, perPage: 1000 }),
+        cabangApi.getAll({ limit: 100, status: '1' }),
       ]);
       const layItems = (layRes as any)?.data?.data ?? [];
       const brgItems = (brgRes as any)?.data?.data ?? [];
+      const cabItems = (cabRes as any)?.data?.data ?? [];
       setLayananOptions(layItems.map((l: any) => ({ id: l.id, label: l.namaLayanan })));
       setBarangOptions(brgItems.map((b: any) => ({ id: b.id, label: b.namaBarang })));
+      setCabangOptions(cabItems.map((c: any) => ({ id: c.id, label: c.nama_cabang })));
     } catch (err: any) {
       console.error('Error loading options:', err);
     }
@@ -185,6 +191,7 @@ export default function PromoPage() {
         kode: p.kode ?? '',
         deskripsi: p.deskripsi ?? '',
         promoKind: p.promoKind ?? 'PROMOTION',
+        cabangId: p.cabangId != null ? String(p.cabangId) : '',
         tanggalMulai: toDateInput(p.tanggalMulai),
         tanggalSelesai: toDateInput(p.tanggalSelesai),
         kuota: p.kuota != null ? String(p.kuota) : '',
@@ -261,6 +268,7 @@ export default function PromoPage() {
       nama: form.nama.trim(),
       deskripsi: form.deskripsi.trim() ? form.deskripsi.trim() : null,
       promoKind: form.promoKind,
+      cabangId: form.cabangId ? parseInt(form.cabangId, 10) : null,
       tanggalMulai: startOfDay(form.tanggalMulai),
       tanggalSelesai: endOfDay(form.tanggalSelesai),
       kuota: form.kuota.trim() ? parseInt(form.kuota, 10) : null,
@@ -381,6 +389,7 @@ export default function PromoPage() {
                         <th className="table-header">No</th>
                         <th className="table-header">Nama</th>
                         <th className="table-header">Kode</th>
+                        <th className="table-header">Cabang</th>
                         <th className="table-header">Periode</th>
                         <th className="table-header">Kuota</th>
                         <th className="table-header">Status</th>
@@ -390,7 +399,7 @@ export default function PromoPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {promoList.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada promo yang ditemukan' : 'Belum ada promo'}
                           </td>
                         </tr>
@@ -402,6 +411,7 @@ export default function PromoPage() {
                             </td>
                             <td className="table-cell font-medium">{item.nama}</td>
                             <td className="table-cell text-gray-600">{item.kode || '-'}</td>
+                            <td className="table-cell text-gray-600">{item.namaCabang || 'Semua Cabang'}</td>
                             <td className="table-cell text-gray-600 whitespace-nowrap">
                               {formatDate(item.tanggalMulai)} – {formatDate(item.tanggalSelesai)}
                             </td>
@@ -541,7 +551,7 @@ export default function PromoPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Jenis Promo</label>
                       <select
@@ -553,6 +563,20 @@ export default function PromoPage() {
                           <option key={o.value} value={o.value}>{o.label}</option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Cabang</label>
+                      <select
+                        className="input-field"
+                        value={form.cabangId}
+                        onChange={e => setForm(f => ({ ...f, cabangId: e.target.value }))}
+                      >
+                        <option value="">Semua Cabang (Tenant)</option>
+                        {cabangOptions.map(o => (
+                          <option key={o.id} value={o.id}>{o.label}</option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-gray-400 mt-1">Kosongkan untuk berlaku di semua cabang.</p>
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Kuota</label>
