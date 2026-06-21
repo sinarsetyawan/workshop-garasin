@@ -233,7 +233,7 @@ export default function BeliPage() {
 
     const loadMasterData = async () => {
         try {
-            const resBarang = await barangApi.getAll({ perPage: 100, status: '1' }).catch(() => null);
+            const resBarang = await barangApi.getAll({ perPage: 100, status: 'AKTIF' }).catch(() => null);
             if ((resBarang as any)?.status) setBarangMaster((resBarang as any).data?.data ?? []);
         } catch (err) { console.error('Failed to load master data', err); }
     };
@@ -259,7 +259,7 @@ export default function BeliPage() {
     const loadBarang = async (search = '') => {
         try {
             setBarangLoading(true);
-            const res = await barangApi.getAll({ search, status: '1', perPage: 20 });
+            const res = await barangApi.getAll({ search, status: 'AKTIF', perPage: 20 });
             if ((res as any)?.status) {
                 setBarangMaster((res as any).data?.data ?? []);
             }

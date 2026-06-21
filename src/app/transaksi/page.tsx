@@ -64,6 +64,7 @@ interface Kendaraan {
   merk: string;
   tipe: string;
   tahun: string;
+  kilometer_terakhir?: number;
 }
 
 interface BarangData {
@@ -151,6 +152,7 @@ export default function TransaksiPage() {
   const [keluhan, setKeluhan] = useState('');
   const [keterangan, setKeterangan] = useState('');
   const [kmServis, setKmServis] = useState('');
+  const [kmServisWarning, setKmServisWarning] = useState(false);
 
   // Review modal after create
   const [reviewTransaksi, setReviewTransaksi] = useState<Transaksi | null>(null);
@@ -291,7 +293,7 @@ export default function TransaksiPage() {
     try {
       const [resLayanan, resBarang, resMekanik] = await Promise.all([
         layananApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
-        barangApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
+        barangApi.getAll({ perPage: 100, status: 'AKTIF' }).catch(() => null),
         mekanikApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
       ]);
       if (resLayanan?.status) setLayananMaster(resLayanan.data?.data ?? []);
@@ -327,7 +329,7 @@ export default function TransaksiPage() {
   const loadBarangSearch = async (search = '') => {
     try {
       setBarangLoading(true);
-      const res = await barangApi.getAll({ search, perPage: 100, status: '1' });
+      const res = await barangApi.getAll({ search, perPage: 100, status: 'AKTIF' });
       if (res?.status) {
         setBarangMaster(res.data?.data ?? []);
       }
@@ -349,6 +351,17 @@ export default function TransaksiPage() {
     const t = setTimeout(() => loadBarangSearch(barangSearch), 500);
     return () => clearTimeout(t);
   }, [barangSearch]);
+
+  // Peringatan (debounce): KM servis lebih kecil dari KM terakhir kendaraan
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const kmLast = selectedKendaraan?.kilometer_terakhir;
+      setKmServisWarning(
+        kmServis !== '' && typeof kmLast === 'number' && parseInt(kmServis) < kmLast
+      );
+    }, 500);
+    return () => clearTimeout(t);
+  }, [kmServis, selectedKendaraan]);
 
   // ─── Form helpers ──────────────────────────────────────────────────────────
 
@@ -837,7 +850,7 @@ export default function TransaksiPage() {
       onClose={() => setReviewTransaksi(null)}
       overlayClassName="animate-in fade-in duration-200"
       ariaLabel="Review Transaksi"
-      contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden"
+      contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl"
     >
 
         {/* Header: Gradient + Code + Status */}
@@ -1998,6 +2011,11 @@ export default function TransaksiPage() {
                   <div>
                     <label className="block text-[10px] font-black text-bold-400 uppercase tracking-widest mb-1.5">KM Servis</label>
                     <input type="number" className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 font-medium" placeholder="KM Servis saat ini..." value={kmServis} onChange={e => setKmServis(e.target.value)} />
+                    {kmServisWarning && (
+                      <p className="mt-1.5 text-[11px] font-bold text-amber-600">
+                        ⚠️ KM servis lebih kecil dari KM terakhir kendaraan ini
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-bold-400 uppercase tracking-widest mb-1.5">Keluhan</label>

@@ -32,7 +32,10 @@ export interface Barang {
   supplierNama: string | null;
   deskripsi: string;
   lokasiRak?: string;
-  status: string; // "1" / "aktif"
+  status: string; // "AKTIF" / "NON_AKTIF"
+  isReminder?: boolean;
+  intervalKm?: number | null;
+  intervalBulan?: number | null;
   createdAt: string;
   updatedAt: string | null;
 }

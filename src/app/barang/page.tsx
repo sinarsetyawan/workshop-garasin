@@ -30,7 +30,7 @@ export default function BarangPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | '1' | '0'>('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'AKTIF' | 'NON_AKTIF'>('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -54,6 +54,9 @@ export default function BarangPage() {
     deskripsi: '',
     lokasiRak: '',
     status: 'aktif',
+    isReminder: false,
+    intervalKm: '',
+    intervalBulan: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -170,7 +173,10 @@ export default function BarangPage() {
       supplierId: '',
       deskripsi: '',
       lokasiRak: '',
-      status: 'aktif',
+      status: 'AKTIF',
+      isReminder: false,
+      intervalKm: '',
+      intervalBulan: '',
     });
     setEditingBarang(null);
     setShowModal(false);
@@ -196,7 +202,10 @@ export default function BarangPage() {
       supplierId: item.supplierId?.toString() || '',
       deskripsi: item.deskripsi || '',
       lokasiRak: item.lokasiRak || '',
-      status: item.status === '0' ? 'nonaktif' : 'aktif',
+      status: item.status === 'NON_AKTIF' ? 'NON_AKTIF' : 'AKTIF',
+      isReminder: item.isReminder ?? false,
+      intervalKm: item.intervalKm != null ? item.intervalKm.toString() : '',
+      intervalBulan: item.intervalBulan != null ? item.intervalBulan.toString() : '',
     });
     setShowModal(true);
   };
@@ -224,6 +233,9 @@ export default function BarangPage() {
         deskripsi: formData.deskripsi.trim(),
         lokasiRak: formData.lokasiRak.trim(),
         status: formData.status,
+        isReminder: formData.isReminder,
+        intervalKm: formData.isReminder && formData.intervalKm ? parseInt(formData.intervalKm) : null,
+        intervalBulan: formData.isReminder && formData.intervalBulan ? parseInt(formData.intervalBulan) : null,
       };
 
       if (formData.kategoriId) payload.kategoriId = parseInt(formData.kategoriId);
@@ -307,11 +319,11 @@ export default function BarangPage() {
               <select
                 className="input-field"
                 value={statusFilter}
-                onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
+                onChange={e => setStatusFilter(e.target.value as '' | 'AKTIF' | 'NON_AKTIF')}
               >
                 <option value="">Semua Status</option>
-                <option value="1">Aktif</option>
-                <option value="0">Non-aktif</option>
+                <option value="AKTIF">Aktif</option>
+                <option value="NON_AKTIF">Non-aktif</option>
               </select>
             </div>
           </div>
@@ -392,12 +404,12 @@ export default function BarangPage() {
                               </td>
                               <td className="table-cell">
                                 <span
-                                  className={`px-2 py-1 rounded-full text-xs font-medium ${item.status === '1' || item.status === 'aktif'
+                                  className={`px-2 py-1 rounded-full text-xs font-medium ${item.status === 'AKTIF'
                                     ? 'bg-green-100 text-green-700'
                                     : 'bg-gray-100 text-gray-600'
                                     }`}
                                 >
-                                  {item.status === '1' || item.status === 'aktif' ? 'Aktif' : 'Non-aktif'}
+                                  {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
                                 </span>
                               </td>
                               <td className="table-cell">
@@ -487,12 +499,12 @@ export default function BarangPage() {
                               Stok: {item.stok} {item.satuanNama}
                             </span>
                             <span
-                              className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === '1' || item.status === 'aktif'
+                              className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === 'AKTIF'
                                 ? 'bg-green-100 text-green-700'
                                 : 'bg-gray-100 text-gray-600'
                                 }`}
                             >
-                              {item.status === '1' || item.status === 'aktif' ? 'Aktif' : 'Non-aktif'}
+                              {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
                             </span>
                           </div>
                         </div>
@@ -675,10 +687,52 @@ export default function BarangPage() {
                   value={formData.status}
                   onChange={handleChange}
                 >
-                  <option value="1">Aktif</option>
-                  <option value="0">Non-aktif</option>
+                  <option value="AKTIF">Aktif</option>
+                  <option value="NON_AKTIF">Non-aktif</option>
                 </select>
               </FormField>
+
+              <div className="rounded-xl border border-gray-200 p-4 space-y-4">
+                <label className="flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    name="isReminder"
+                    className="h-4 w-4 rounded border-gray-300"
+                    checked={formData.isReminder}
+                    onChange={(e) => setFormData(prev => ({ ...prev, isReminder: e.target.checked }))}
+                  />
+                  <span className="text-sm font-medium text-gray-700">Aktifkan Reminder Servis</span>
+                </label>
+
+                {formData.isReminder && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField label="Interval KM" htmlFor="intervalKm" hint="(Opsional)">
+                      <input
+                        type="number"
+                        id="intervalKm"
+                        name="intervalKm"
+                        min={0}
+                        className="input-field"
+                        placeholder="Contoh: 5000"
+                        value={formData.intervalKm}
+                        onChange={handleChange}
+                      />
+                    </FormField>
+                    <FormField label="Interval Bulan" htmlFor="intervalBulan" hint="(Opsional)">
+                      <input
+                        type="number"
+                        id="intervalBulan"
+                        name="intervalBulan"
+                        min={0}
+                        className="input-field"
+                        placeholder="Contoh: 36"
+                        value={formData.intervalBulan}
+                        onChange={handleChange}
+                      />
+                    </FormField>
+                  </div>
+                )}
+              </div>
 
               <div className="sticky bottom-0 bg-white pt-4 border-t border-gray-200 mt-6">
                 <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3">

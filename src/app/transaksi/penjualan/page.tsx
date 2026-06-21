@@ -467,7 +467,7 @@ export default function JualPage() {
   const loadBarang = async (search = '') => {
     try {
       setBarangLoading(true);
-      const res = await barangApi.getAll({ search, perPage: 20, status: '1' });
+      const res = await barangApi.getAll({ search, perPage: 20, status: 'AKTIF' });
       if ((res as any)?.status) setBarangMaster((res as any).data?.data ?? []);
     } catch (err) { console.error('Failed to load barang', err); }
     finally { setBarangLoading(false); }
