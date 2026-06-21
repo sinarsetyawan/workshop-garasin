@@ -229,6 +229,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER_KATEGORI' },
         { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER_KENDARAAN' },
         { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER' },
+        { title: 'Loket', href: '/master/loket', permission: 'MENU_MASTER_LOKET' },
         { title: 'Pajak', href: '/master/pajak', permission: 'MENU_MASTER_PAJAK' }
       ],
       icon: (

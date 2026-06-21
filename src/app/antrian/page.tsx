@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { antrianApi } from '@/lib/api';
+import { antrianApi, loketApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   PencilIcon,
@@ -33,8 +33,15 @@ interface Antrian {
   namaCabang: string | null;
   alamatCabang: string | null;
   teleponCabang: string | null;
+  loketId: number | null;
+  nomorLoket: number | null;
   createdAt: string;
   updatedAt: string | null;
+}
+
+interface LoketOption {
+  id: number;
+  nomor_loket: number;
 }
 
 interface CurrentServing {
@@ -42,6 +49,7 @@ interface CurrentServing {
   nomorAntrian: string;
   statusAntrian: string;
   namaPelanggan: string | null;
+  nomorLoket: number | null;
 }
 
 interface QueueInfo {
@@ -163,8 +171,13 @@ export default function AntrianPage() {
   const [formData, setFormData] = useState({
     pelangganId: '',
     statusAntrian: 'WAITING' as AntrianStatus,
+    loketId: '' as string,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Loket options for CALLING (per cabang of edited antrian)
+  const [loketList, setLoketList] = useState<LoketOption[]>([]);
+  const [loketLoading, setLoketLoading] = useState(false);
 
   // QueueInfo modal
   const [queueInfoOpen, setQueueInfoOpen] = useState(false);
@@ -337,10 +350,28 @@ export default function AntrianPage() {
   // ─── Edit form ──────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ pelangganId: '', statusAntrian: 'WAITING' });
+    setFormData({ pelangganId: '', statusAntrian: 'WAITING', loketId: '' });
     setEditingAntrian(null);
+    setLoketList([]);
     setShowModal(false);
   };
+
+  const loadLoketForCabang = useCallback(async (cabangId: number | null) => {
+    if (!cabangId) {
+      setLoketList([]);
+      return;
+    }
+    setLoketLoading(true);
+    try {
+      const res = await loketApi.getByCabang(cabangId);
+      const items: LoketOption[] = (res as any)?.data ?? [];
+      setLoketList(Array.isArray(items) ? items : []);
+    } catch {
+      setLoketList([]);
+    } finally {
+      setLoketLoading(false);
+    }
+  }, []);
 
   const handleEdit = (item: Antrian) => {
     setEditingAntrian(item);
@@ -348,13 +379,20 @@ export default function AntrianPage() {
     setFormData({
       pelangganId: item.pelangganId?.toString() ?? '',
       statusAntrian: (isNewStatus ? item.statusAntrian : 'WAITING') as AntrianStatus,
+      loketId: item.loketId != null ? String(item.loketId) : '',
     });
     setShowModal(true);
+    loadLoketForCabang(item.cabangId);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingAntrian) return;
+
+    if (formData.statusAntrian === 'CALLING' && !formData.loketId) {
+      showError('Nomor loket wajib dipilih saat status Calling');
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -363,6 +401,7 @@ export default function AntrianPage() {
         id: editingAntrian.id,
         pelangganId: Number(formData.pelangganId),
         statusAntrian: formData.statusAntrian,
+        loketId: formData.loketId ? Number(formData.loketId) : undefined,
       });
       showSuccess('Antrian berhasil diperbarui');
       resetForm();
@@ -547,10 +586,15 @@ export default function AntrianPage() {
           {item.noHpPelanggan && (
             <div className="text-[11px] text-gray-500 truncate">{item.noHpPelanggan}</div>
           )}
-          <div className="mt-1.5">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
             <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${statusBadgeClass(item.statusAntrian)}`}>
               {statusLabel(item.statusAntrian)}
             </span>
+            {item.nomorLoket != null && (
+              <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700">
+                Loket {item.nomorLoket}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -1048,6 +1092,34 @@ export default function AntrianPage() {
                       })}
                     </div>
                   </div>
+
+                  {/* Nomor Loket — wajib saat CALLING */}
+                  {formData.statusAntrian === 'CALLING' && (
+                    <div>
+                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">
+                        Nomor Loket <span className="text-red-500">*</span>
+                      </label>
+                      {loketLoading ? (
+                        <div className="text-sm text-gray-400 italic">Memuat loket...</div>
+                      ) : loketList.length === 0 ? (
+                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
+                          Belum ada loket aktif untuk cabang ini. Tambahkan di menu Master → Loket.
+                        </div>
+                      ) : (
+                        <select
+                          className="input-field"
+                          value={formData.loketId}
+                          onChange={e => setFormData(prev => ({ ...prev, loketId: e.target.value }))}
+                          required
+                        >
+                          <option value="">Pilih Loket...</option>
+                          {loketList.map(l => (
+                            <option key={l.id} value={l.id}>Loket {l.nomor_loket}</option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer */}
@@ -1131,9 +1203,16 @@ export default function AntrianPage() {
                             <p className="text-2xl font-bold text-gray-900 tabular-nums">{queueInfo.currentServing.nomorAntrian}</p>
                             <p className="text-xs text-gray-600">{queueInfo.currentServing.namaPelanggan || '-'}</p>
                           </div>
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass(queueInfo.currentServing.statusAntrian)}`}>
-                            {statusLabel(queueInfo.currentServing.statusAntrian)}
-                          </span>
+                          <div className="flex flex-col items-end gap-1">
+                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadgeClass(queueInfo.currentServing.statusAntrian)}`}>
+                              {statusLabel(queueInfo.currentServing.statusAntrian)}
+                            </span>
+                            {queueInfo.currentServing.nomorLoket != null && (
+                              <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-700">
+                                Loket {queueInfo.currentServing.nomorLoket}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       ) : (
                         <p className="text-sm text-gray-400 italic">Belum ada yang dilayani</p>

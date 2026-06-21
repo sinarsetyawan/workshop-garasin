@@ -628,7 +628,7 @@ export const antrianApi = {
   },
   create: (data: { pelangganId: number; statusAntrian?: string }) =>
     apiClient.post('/antrian', data),
-  update: (data: { id: number; pelangganId: number; statusAntrian?: string }) =>
+  update: (data: { id: number; pelangganId: number; statusAntrian?: string; loketId?: number }) =>
     apiClient.post('/antrian/update-antrian', data),
   delete: (id: number) => apiClient.delete(`/antrian/${id}`),
   getQueueInfo: (id: number) => apiClient.get(`/antrian/${id}/queue-info`),
@@ -793,6 +793,26 @@ export const cabangApi = {
     apiClient.put(`/cabang/${id}`, data),
   delete: (id: number) => apiClient.delete(`/cabang/${id}`),
   search: (keyword: string) => apiClient.get(`/cabang/search?keyword=${encodeURIComponent(keyword)}`),
+};
+
+// Loket API
+export const loketApi = {
+  getAll: (params?: { page?: number; limit?: number; search?: string; cabangId?: number; status?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('limit', (params?.limit ?? 10).toString());
+    if (params?.search) queryParams.append('search', params.search);
+    if (params?.cabangId) queryParams.append('cabangId', params.cabangId.toString());
+    if (params?.status !== undefined && params.status !== '') queryParams.append('status', params.status);
+    return apiClient.get(`/loket?${queryParams.toString()}`);
+  },
+  getByCabang: (cabangId: number) => apiClient.get(`/loket/by-cabang/${cabangId}`),
+  getById: (id: number) => apiClient.get(`/loket/${id}`),
+  create: (data: { nomor_loket: number; cabang_id: number; status?: string }) =>
+    apiClient.post('/loket', data),
+  update: (id: number, data: { nomor_loket: number; cabang_id: number; status?: string }) =>
+    apiClient.put(`/loket/${id}`, data),
+  delete: (id: number) => apiClient.delete(`/loket/${id}`),
 };
 
 // Operasional API
