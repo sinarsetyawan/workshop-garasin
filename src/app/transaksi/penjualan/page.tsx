@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi } from '@/lib/api';
+import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
 import {
   connectAndPrint,
@@ -140,6 +141,43 @@ export default function JualPage() {
   const [showPromoDropdown, setShowPromoDropdown] = useState(false);
 
   const [printTarget, setPrintTarget] = useState<Penjualan | null>(null);
+
+  // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
+  const { user } = useAuth();
+  const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (user?.cabangId) {
+          const res = await cabangApi.getById(user.cabangId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
+              cabang: d.nama_cabang || undefined,
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        } else if (user?.perusahaanId) {
+          const res = await perusahaanApi.getById(user.perusahaanId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        }
+      } catch {
+        // silent — header opsional, fallback ke default di printer
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.cabangId, user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // Form master data
@@ -715,6 +753,7 @@ export default function JualPage() {
   const buildPrintData = (target: Penjualan): PrintData => ({
     kode_transaksi: target.noFaktur,
     tanggal_transaksi: target.tanggalBayar,
+    merchant: merchantHeader,
     pelanggan: { nama: target.pelangganNama, no_hp: target.pelangganHp || undefined },
     items: target.details.map((b: any) => ({
       nama_barang: b.namaBarangSnapshot || b.namaBarang,

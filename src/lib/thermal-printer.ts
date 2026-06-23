@@ -1,5 +1,5 @@
-// Thermal Printer Utility for 58mm thermal printers via Bluetooth LE
-// ESC/POS compatible - 32 chars per line for 58mm paper
+// Thermal Printer Utility for 80mm thermal printers via Bluetooth LE
+// ESC/POS compatible - 48 chars per line for 80mm paper
 
 export interface PrintItem {
   nama_barang: string;
@@ -8,14 +8,37 @@ export interface PrintItem {
   subtotal: number;
 }
 
+export interface PrintLayanan {
+  nama_layanan: string;
+  mekanik?: string;
+  harga: number;
+}
+
 export interface PrintData {
   kode_transaksi: string;
   tanggal_transaksi: string;
+  merchant?: {
+    nama: string;
+    alamat?: string;
+    telepon?: string;
+    cabang?: string;
+  };
   pelanggan: {
     nama: string;
     no_hp?: string;
     alamat?: string;
   };
+  kendaraan?: {
+    nomor_polisi?: string;
+    merk?: string;
+    tipe?: string;
+    km?: number;
+  };
+  keluhan?: string;
+  nominal_promo?: number;
+  promo_kode?: string;
+  promo_nama?: string;
+  layanan_items?: PrintLayanan[];
   items: PrintItem[];
   total_harga: number;
   status_transaksi: string;
@@ -82,8 +105,8 @@ const CMD = {
 
 // ─── Formatting helpers ───────────────────────────────────────────────────────
 
-const WIDTH = 32;      // chars per line at SIZE_NORMAL (58mm, Font A)
-const WIDTH_WIDE = 16; // chars per line at SIZE_DOUBLE or SIZE_DOUBLE_W
+const WIDTH = 48;      // chars per line at SIZE_NORMAL (80mm, Font A)
+const WIDTH_WIDE = 24; // chars per line at SIZE_DOUBLE or SIZE_DOUBLE_W
 
 function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
@@ -139,41 +162,86 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
 
   // ── Header ─────────────────────────────────────────────────────────────────
   add(CMD.ALIGN_CENTER(), CMD.BOLD_ON(), CMD.SIZE_DOUBLE_H());
-  text('BENGKEL MOTOR');
+  text(data.merchant?.nama || 'BENGKEL MOTOR');
   add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
-  text('Jl. Contoh No. 123');
-  text('Telp: (021) 1234567');
+  if (data.merchant) {
+    if (data.merchant.cabang) text(data.merchant.cabang);
+    if (data.merchant.alamat) for (const l of wrapText(data.merchant.alamat)) text(l);
+    if (data.merchant.telepon) text(`Telp: ${data.merchant.telepon}`);
+  } else {
+    text('Jl. Contoh No. 123');
+    text('Telp: (021) 1234567');
+  }
   add(CMD.ALIGN_LEFT());
   dline();
 
   // ── Transaction info ────────────────────────────────────────────────────────
   add(CMD.BOLD_ON());
-  text('STRUK PENJUALAN');
+  text('STRUK SERVIS');
   add(CMD.BOLD_OFF());
   line();
-  text(padLine('Kode Trx:', data.kode_transaksi.substring(0, 20)));
-  text(padLine('Tanggal :', formatDate(data.tanggal_transaksi).substring(0, 26)));
+  text(padLine('Kode Trx:', data.kode_transaksi.substring(0, 36)));
+  text(padLine('Tanggal :', formatDate(data.tanggal_transaksi).substring(0, 36)));
   add(CMD.BOLD_ON());
-  text(padLine('Pelanggan:', data.pelanggan.nama.substring(0, 20)));
+  text(padLine('Pelanggan:', data.pelanggan.nama.substring(0, 36)));
   add(CMD.BOLD_OFF());
   if (data.pelanggan.no_hp) text(padLine('HP:', data.pelanggan.no_hp));
   line();
 
-  // ── Items ───────────────────────────────────────────────────────────────────
-  add(CMD.BOLD_ON());
-  text('BARANG');
-  add(CMD.BOLD_OFF());
-  line();
-
-  for (const item of data.items) {
+  // ── Kendaraan ─────────────────────────────────────────────────────────────
+  if (data.kendaraan && (data.kendaraan.nomor_polisi || data.kendaraan.merk || data.kendaraan.tipe || data.kendaraan.km)) {
     add(CMD.BOLD_ON());
-    for (const l of wrapText(item.nama_barang.toUpperCase())) text(l);
+    text('KENDARAAN');
     add(CMD.BOLD_OFF());
-    const qtyText = `  ${item.jumlah} x ${formatCurrency(item.harga_satuan)}`;
-    text(padLine(qtyText, formatCurrency(item.subtotal)));
+    line();
+    if (data.kendaraan.nomor_polisi) text(padLine('No. Polisi:', data.kendaraan.nomor_polisi));
+    const merkTipe = [data.kendaraan.merk, data.kendaraan.tipe].filter(Boolean).join(' / ');
+    if (merkTipe) text(padLine('Kendaraan:', merkTipe.substring(0, 36)));
+    if (data.kendaraan.km != null && data.kendaraan.km > 0)
+      text(padLine('KM Servis:', `${data.kendaraan.km.toLocaleString('id-ID')} km`));
+    line();
   }
 
-  line();
+  // ── Keluhan ───────────────────────────────────────────────────────────────
+  if (data.keluhan && data.keluhan.trim()) {
+    add(CMD.BOLD_ON());
+    text('KELUHAN');
+    add(CMD.BOLD_OFF());
+    for (const l of wrapText(data.keluhan)) text(l);
+    line();
+  }
+
+  // ── Layanan / Jasa ──────────────────────────────────────────────────────────
+  if (data.layanan_items && data.layanan_items.length > 0) {
+    add(CMD.BOLD_ON());
+    text('LAYANAN');
+    add(CMD.BOLD_OFF());
+    line();
+    for (const l of data.layanan_items) {
+      add(CMD.BOLD_ON());
+      for (const ln of wrapText(l.nama_layanan.toUpperCase())) text(ln);
+      add(CMD.BOLD_OFF());
+      if (l.mekanik) text(`  Mekanik: ${l.mekanik}`);
+      text(padLine('', formatCurrency(l.harga)));
+    }
+    line();
+  }
+
+  // ── Sparepart / Barang ──────────────────────────────────────────────────────
+  if (data.items && data.items.length > 0) {
+    add(CMD.BOLD_ON());
+    text('SPAREPART');
+    add(CMD.BOLD_OFF());
+    line();
+    for (const item of data.items) {
+      add(CMD.BOLD_ON());
+      for (const l of wrapText(item.nama_barang.toUpperCase())) text(l);
+      add(CMD.BOLD_OFF());
+      const qtyText = `  ${item.jumlah} x ${formatCurrency(item.harga_satuan)}`;
+      text(padLine(qtyText, formatCurrency(item.subtotal)));
+    }
+    line();
+  }
 
   // ── Payment breakdown ───────────────────────────────────────────────────────
   if (data.subtotal_barang != null && data.subtotal_barang > 0)
@@ -182,6 +250,11 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
   if (data.diskon != null && data.diskon > 0) {
     const lb = data.diskon_persen ? `Diskon(${data.diskon_persen}%):` : 'Diskon:';
     text(padLine(lb, `-${formatCurrency(data.diskon)}`));
+  }
+
+  if (data.nominal_promo != null && data.nominal_promo > 0) {
+    const lb = data.promo_kode ? `Promo(${data.promo_kode}):` : 'Promo:';
+    text(padLine(lb, `-${formatCurrency(data.nominal_promo)}`));
   }
 
   if (data.nilai_pajak != null && data.nilai_pajak > 0)
@@ -386,6 +459,16 @@ export function printReceiptHTML(data: PrintData): void {
   const row = (lbl: string, val: string, bold = false) =>
     `<tr><td style="padding:1px 0">${lbl}</td><td style="text-align:right;${bold ? 'font-weight:700' : ''}">${val}</td></tr>`;
 
+  const layananHTML = (data.layanan_items || []).map(l => `
+    <tr>
+      <td colspan="2" style="font-weight:700;padding-top:6px">${l.nama_layanan.toUpperCase()}</td>
+    </tr>
+    <tr>
+      <td style="padding-left:8px;color:#555">${l.mekanik ? `Mekanik: ${l.mekanik}` : ''}</td>
+      <td style="text-align:right">${fmt(l.harga)}</td>
+    </tr>
+  `).join('');
+
   const itemsHTML = data.items.map(item => `
     <tr>
       <td colspan="2" style="font-weight:700;padding-top:6px">${item.nama_barang.toUpperCase()}</td>
@@ -396,11 +479,33 @@ export function printReceiptHTML(data: PrintData): void {
     </tr>
   `).join('');
 
+  const kendaraan = data.kendaraan;
+  const merkTipe = kendaraan ? [kendaraan.merk, kendaraan.tipe].filter(Boolean).join(' / ') : '';
+  const kendaraanHTML = kendaraan && (kendaraan.nomor_polisi || merkTipe || kendaraan.km)
+    ? `<hr class="divider">
+    <div class="section-title">KENDARAAN</div>
+    <hr class="divider">
+    <table>
+      ${kendaraan.nomor_polisi ? row('No. Polisi', kendaraan.nomor_polisi, true) : ''}
+      ${merkTipe ? row('Kendaraan', merkTipe) : ''}
+      ${kendaraan.km && kendaraan.km > 0 ? row('KM Servis', `${kendaraan.km.toLocaleString('id-ID')} km`) : ''}
+    </table>`
+    : '';
+
+  const keluhanHTML = data.keluhan && data.keluhan.trim()
+    ? `<hr class="divider">
+    <div class="section-title">KELUHAN</div>
+    <hr class="divider">
+    <p style="font-size:11.5px;white-space:pre-wrap">${data.keluhan}</p>`
+    : '';
+
   const breakdownHTML = [
     data.subtotal_barang && data.subtotal_barang > 0
       ? row('Subtotal', fmt(data.subtotal_barang)) : '',
     data.diskon && data.diskon > 0
       ? row(data.diskon_persen ? `Diskon (${data.diskon_persen}%)` : 'Diskon', `-${fmt(data.diskon)}`) : '',
+    data.nominal_promo && data.nominal_promo > 0
+      ? row(data.promo_kode ? `Promo (${data.promo_kode})` : 'Promo', `-${fmt(data.nominal_promo)}`) : '',
     data.nilai_pajak && data.nilai_pajak > 0
       ? row('Pajak', fmt(data.nilai_pajak)) : '',
     data.nilai_tarif_layanan && data.nilai_tarif_layanan > 0
@@ -422,7 +527,7 @@ export function printReceiptHTML(data: PrintData): void {
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Struk Penjualan ${data.kode_transaksi}</title>
+  <title>Struk Servis ${data.kode_transaksi}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -436,7 +541,7 @@ export function printReceiptHTML(data: PrintData): void {
     }
     .receipt {
       background: #fff;
-      width: 80mm;
+      width: 88mm;
       padding: 12px 10px;
       border-radius: 2px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.15);
@@ -459,12 +564,15 @@ export function printReceiptHTML(data: PrintData): void {
 <body>
   <div class="receipt">
     <div class="header">
-      <div class="store-name">BENGKEL MOTOR</div>
-      <div>Jl. Contoh No. 123</div>
-      <div>Telp: (021) 1234567</div>
+      <div class="store-name">${data.merchant?.nama || 'BENGKEL MOTOR'}</div>
+      ${data.merchant
+        ? `${data.merchant.cabang ? `<div>${data.merchant.cabang}</div>` : ''}
+           ${data.merchant.alamat ? `<div>${data.merchant.alamat}</div>` : ''}
+           ${data.merchant.telepon ? `<div>Telp: ${data.merchant.telepon}</div>` : ''}`
+        : `<div>Jl. Contoh No. 123</div><div>Telp: (021) 1234567</div>`}
     </div>
     <hr class="divider-solid">
-    <div class="section-title">STRUK PENJUALAN</div>
+    <div class="section-title">STRUK SERVIS</div>
     <hr class="divider">
     <table>
       <tr><td>Kode Trx</td><td style="text-align:right">${data.kode_transaksi}</td></tr>
@@ -472,10 +580,16 @@ export function printReceiptHTML(data: PrintData): void {
       <tr><td>Pelanggan</td><td style="text-align:right;font-weight:700">${data.pelanggan.nama}</td></tr>
       ${data.pelanggan.no_hp ? `<tr><td>HP</td><td style="text-align:right">${data.pelanggan.no_hp}</td></tr>` : ''}
     </table>
+    ${kendaraanHTML}
+    ${keluhanHTML}
+    ${layananHTML ? `<hr class="divider">
+    <div class="section-title">LAYANAN</div>
     <hr class="divider">
-    <div class="section-title">BARANG</div>
+    <table>${layananHTML}</table>` : ''}
+    ${itemsHTML ? `<hr class="divider">
+    <div class="section-title">SPAREPART</div>
     <hr class="divider">
-    <table>${itemsHTML}</table>
+    <table>${itemsHTML}</table>` : ''}
     <hr class="divider">
     <table>${breakdownHTML}</table>
     <hr class="divider-solid">

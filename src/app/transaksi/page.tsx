@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi } from '@/lib/api';
+import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
 import {
   PlusIcon,
@@ -193,6 +194,43 @@ export default function TransaksiPage() {
   const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
   const [printTarget, setPrintTarget] = useState<Transaksi | null>(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
+
+  // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
+  const { user } = useAuth();
+  const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (user?.cabangId) {
+          const res = await cabangApi.getById(user.cabangId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
+              cabang: d.nama_cabang || undefined,
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        } else if (user?.perusahaanId) {
+          const res = await perusahaanApi.getById(user.perusahaanId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        }
+      } catch {
+        // silent — header opsional, fallback ke default di printer
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.cabangId, user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── Load List ─────────────────────────────────────────────────────────────
 
@@ -666,16 +704,26 @@ export default function TransaksiPage() {
   const buildPrintData = (target: Transaksi): PrintData => ({
     kode_transaksi: target.kodeTransaksi,
     tanggal_transaksi: target.tanggalServis,
+    merchant: merchantHeader,
     pelanggan: { nama: target.namaPelanggan },
-    items: [
-      ...target.layanan.map(l => ({
-        nama_barang: l.namaLayanan + (l.namaMekanik ? ` (${l.namaMekanik})` : ''),
-        jumlah: 1, harga_satuan: l.hargaLayanan, subtotal: l.hargaLayanan,
-      })),
-      ...target.barang.map(b => ({
-        nama_barang: b.namaBarang, jumlah: b.jumlah, harga_satuan: b.hargaSatuan, subtotal: b.subtotal,
-      })),
-    ],
+    kendaraan: {
+      nomor_polisi: target.nomorPolisi,
+      merk: target.merkKendaraan,
+      tipe: target.tipeKendaraan,
+      km: target.kmServis,
+    },
+    keluhan: target.keluhan,
+    nominal_promo: target.nominalPromo,
+    promo_kode: target.promoKode ?? undefined,
+    promo_nama: target.promoNama ?? undefined,
+    layanan_items: target.layanan.map(l => ({
+      nama_layanan: l.namaLayanan,
+      mekanik: l.namaMekanik || undefined,
+      harga: l.hargaLayanan,
+    })),
+    items: target.barang.map(b => ({
+      nama_barang: b.namaBarang, jumlah: b.jumlah, harga_satuan: b.hargaSatuan, subtotal: b.subtotal,
+    })),
     total_harga: target.finalTotalBiaya || target.totalBiaya,
     status_transaksi: target.statusPembayaran,
     subtotal_barang: target.subtotalLayanan + target.subtotalBarang,
