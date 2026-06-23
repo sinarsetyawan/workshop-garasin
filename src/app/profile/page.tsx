@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { userApi, perusahaanApi, authApi } from '@/lib/api';
+import { userApi, perusahaanApi, authApi, cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   UserCircleIcon,
@@ -19,7 +19,7 @@ import {
   EnvelopeIcon,
 } from '@/components/Icons';
 
-type Tab = 'akun' | 'perusahaan';
+type Tab = 'akun' | 'perusahaan' | 'cabang';
 
 export default function ProfilPage() {
   const { user, updateUser } = useAuth();
@@ -54,6 +54,13 @@ export default function ProfilPage() {
     emailOwner: '',
   });
   const [perusahaanDetail, setPerusahaanDetail] = useState<any>(null);
+
+  // ── Cabang state ─────────────────────────────────────────────────────
+  const [cabangLoading, setCabangLoading] = useState(false);
+  const [cabangSaving, setCabangSaving] = useState(false);
+  const [isEditingCabang, setIsEditingCabang] = useState(false);
+  const [cabangDetail, setCabangDetail] = useState<any>(null);
+  const [cabangForm, setCabangForm] = useState({ namaCabang: '', alamat: '', telepon: '' });
 
   // ── Init profil ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -112,6 +119,32 @@ export default function ProfilPage() {
       // silent — mungkin belum ada
     } finally {
       setPerusahaanLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (user?.cabangId) {
+      loadCabang(user.cabangId);
+    }
+  }, [user?.cabangId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const loadCabang = async (id: number) => {
+    setCabangLoading(true);
+    try {
+      const res = await cabangApi.getById(id);
+      if (res.status && res.data) {
+        const d = res.data as any;
+        setCabangDetail(d);
+        setCabangForm({
+          namaCabang: d.nama_cabang || '',
+          alamat: d.alamat || '',
+          telepon: d.telepon || '',
+        });
+      }
+    } catch {
+      // silent
+    } finally {
+      setCabangLoading(false);
     }
   };
 
@@ -198,6 +231,31 @@ export default function ProfilPage() {
     }
   };
 
+  // ── Handler cabang ───────────────────────────────────────────────────
+  const handleSaveCabang = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.cabangId) return;
+    if (!cabangForm.namaCabang.trim()) {
+      showError('Nama cabang wajib diisi');
+      return;
+    }
+    setCabangSaving(true);
+    try {
+      await cabangApi.update(user.cabangId, {
+        nama_cabang: cabangForm.namaCabang,
+        alamat: cabangForm.alamat,
+        telepon: cabangForm.telepon,
+      });
+      showSuccess('Data cabang berhasil diperbarui');
+      setIsEditingCabang(false);
+      loadCabang(user.cabangId);
+    } catch (err: any) {
+      showError(err.message || 'Gagal menyimpan data cabang');
+    } finally {
+      setCabangSaving(false);
+    }
+  };
+
   // ── Helpers ──────────────────────────────────────────────────────────
   const statusColor = (status?: string) => {
     switch (status) {
@@ -267,7 +325,7 @@ export default function ProfilPage() {
 
           {/* ── Tabs ────────────────────────────────────────────────── */}
           <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit">
-            {(['akun', 'perusahaan'] as Tab[]).map(tab => (
+            {(['akun', 'perusahaan', 'cabang'] as Tab[]).map(tab => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -277,7 +335,7 @@ export default function ProfilPage() {
                     : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
-                {tab === 'akun' ? 'Akun Saya' : 'Perusahaan'}
+                {tab === 'akun' ? 'Akun Saya' : tab === 'perusahaan' ? 'Perusahaan' : 'Cabang'}
               </button>
             ))}
           </div>
@@ -663,6 +721,178 @@ export default function ProfilPage() {
                     </button>
                   </div>
                 </form>
+              )}
+            </div>
+          )}
+
+          {/* ══════════════ TAB CABANG ══════════════ */}
+          {activeTab === 'cabang' && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+              {!user?.cabangId ? (
+                /* Belum tergabung di cabang */
+                <div className="px-6 py-10 flex flex-col items-center text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+                    <BuildingStorefrontIcon className="w-7 h-7 text-gray-400" />
+                  </div>
+                  <h2 className="font-semibold text-gray-900">Belum tergabung di cabang</h2>
+                  <p className="text-sm text-gray-500 mt-1 max-w-sm">
+                    Akun Anda belum terhubung ke cabang mana pun. Kelola cabang melalui halaman cabang.
+                  </p>
+                  <a
+                    href="/cabang"
+                    className="mt-5 px-5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  >
+                    Kelola Cabang
+                  </a>
+                </div>
+              ) : (
+                <>
+                  {/* Header */}
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-gray-50">
+                    <div>
+                      <h2 className="font-semibold text-gray-900">Data Cabang</h2>
+                      <p className="text-xs text-gray-500 mt-0.5">Informasi cabang tempat Anda bertugas</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {cabangDetail?.status != null && (
+                        <span className={`text-xs px-3 py-1 rounded-full border font-medium ${
+                          cabangDetail.status === '1'
+                            ? 'bg-green-100 text-green-700 border-green-200'
+                            : 'bg-gray-100 text-gray-600 border-gray-200'
+                        }`}>
+                          {cabangDetail.status === '1' ? 'Aktif' : cabangDetail.status === '0' ? 'Non-aktif' : '-'}
+                        </span>
+                      )}
+                      {!isEditingCabang && (
+                        <button
+                          onClick={() => setIsEditingCabang(true)}
+                          className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium"
+                        >
+                          <PencilIcon className="w-4 h-4" />
+                          Edit
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {cabangLoading ? (
+                    <div className="flex items-center justify-center py-12">
+                      <span className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSaveCabang} className="p-6 space-y-5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        {/* Kode Cabang (readonly) */}
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            Kode Cabang
+                          </label>
+                          <p className="text-sm text-gray-900 font-medium">{cabangDetail?.kode_cabang || '—'}</p>
+                        </div>
+
+                        {/* Perusahaan (readonly) */}
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            Perusahaan
+                          </label>
+                          <p className="text-sm text-gray-900 font-medium">{cabangDetail?.nama_perusahaan || '—'}</p>
+                        </div>
+
+                        {/* Nama Cabang */}
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            Nama Cabang <span className="text-red-400">*</span>
+                          </label>
+                          {isEditingCabang ? (
+                            <div className="relative">
+                              <BuildingStorefrontIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                              <input
+                                type="text"
+                                required
+                                value={cabangForm.namaCabang}
+                                onChange={e => setCabangForm(p => ({ ...p, namaCabang: e.target.value }))}
+                                className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                placeholder="Cabang Pusat"
+                              />
+                            </div>
+                          ) : (
+                            <p className="text-sm text-gray-900 font-medium">{cabangDetail?.nama_cabang || '—'}</p>
+                          )}
+                        </div>
+
+                        {/* No. Telepon */}
+                        <div>
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            No. Telepon
+                          </label>
+                          {isEditingCabang ? (
+                            <div className="relative">
+                              <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                              <input
+                                type="tel"
+                                value={cabangForm.telepon}
+                                onChange={e => setCabangForm(p => ({ ...p, telepon: e.target.value }))}
+                                className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                placeholder="021xxxxxxxx"
+                              />
+                            </div>
+                          ) : (
+                            <p className="text-sm text-gray-900 font-medium">{cabangDetail?.telepon || '—'}</p>
+                          )}
+                        </div>
+
+                        {/* Alamat */}
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            Alamat
+                          </label>
+                          {isEditingCabang ? (
+                            <div className="relative">
+                              <MapPinIcon className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
+                              <textarea
+                                rows={3}
+                                value={cabangForm.alamat}
+                                onChange={e => setCabangForm(p => ({ ...p, alamat: e.target.value }))}
+                                className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
+                                placeholder="Alamat lengkap cabang"
+                              />
+                            </div>
+                          ) : (
+                            <p className="text-sm text-gray-900 font-medium">{cabangDetail?.alamat || '—'}</p>
+                          )}
+                        </div>
+                      </div>
+
+                      {isEditingCabang && (
+                        <div className="flex justify-end gap-3 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsEditingCabang(false);
+                              setCabangForm({
+                                namaCabang: cabangDetail?.nama_cabang || '',
+                                alamat: cabangDetail?.alamat || '',
+                                telepon: cabangDetail?.telepon || '',
+                              });
+                            }}
+                            className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
+                            disabled={cabangSaving}
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={cabangSaving}
+                            className="px-5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2"
+                          >
+                            {cabangSaving && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                            Simpan Perubahan
+                          </button>
+                        </div>
+                      )}
+                    </form>
+                  )}
+                </>
               )}
             </div>
           )}

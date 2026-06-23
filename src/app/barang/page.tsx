@@ -9,6 +9,7 @@ import { formatCurrency } from '@/lib/format';
 import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
+import PrintLabelModal from '@/components/barang/PrintLabelModal';
 import type { PaginationInfo } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef as Supplier } from '@/types/barang';
 import {
@@ -17,6 +18,7 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
   CubeIcon,
+  PrinterIcon,
 } from '@/components/Icons';
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -64,6 +66,10 @@ export default function BarangPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [printItems, setPrintItems] = useState<Barang[]>([]);
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
   const loadBarang = useCallback(async (page = 1) => {
@@ -78,6 +84,7 @@ export default function BarangPage() {
       const resData = res.data;
       const items: Barang[] = resData?.data ?? [];
       setBarangList(items);
+      setSelectedIds(new Set());
       setPagination({
         currentPage: resData?.currentPage ?? page,
         perPage: resData?.perPage ?? 10,
@@ -278,6 +285,42 @@ export default function BarangPage() {
     }
   };
 
+  // ─── Print Label ──────────────────────────────────────────────────────────────
+
+  const openPrintModal = (items: Barang[]) => {
+    setPrintItems(items);
+    setShowPrintModal(true);
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allOnPageSelected = barangList.length > 0 && barangList.every(b => selectedIds.has(b.id));
+
+  const toggleSelectAll = () => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (allOnPageSelected) {
+        barangList.forEach(b => next.delete(b.id));
+      } else {
+        barangList.forEach(b => next.add(b.id));
+      }
+      return next;
+    });
+  };
+
+  const handleBulkPrint = () => {
+    const items = barangList.filter(b => selectedIds.has(b.id));
+    if (items.length === 0) return;
+    openPrintModal(items);
+  };
+
   // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -291,16 +334,27 @@ export default function BarangPage() {
               <h1 className="text-2xl font-bold text-gray-900">Master Data Barang</h1>
               <p className="text-gray-600">Kelola stok barang dan spare part</p>
             </div>
-            <button
-              onClick={() => {
-                resetForm();
-                setShowModal(true);
-              }}
-              className="btn-primary flex items-center"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Barang
-            </button>
+            <div className="flex items-center gap-2">
+              {selectedIds.size > 0 && (
+                <button
+                  onClick={handleBulkPrint}
+                  className="btn-secondary flex items-center"
+                >
+                  <PrinterIcon className="h-5 w-5 mr-2" />
+                  Cetak Label ({selectedIds.size})
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  resetForm();
+                  setShowModal(true);
+                }}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Barang
+              </button>
+            </div>
           </div>
 
           {/* Filter & Search */}
@@ -341,6 +395,15 @@ export default function BarangPage() {
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
+                        <th className="table-header w-10">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border-gray-300"
+                            checked={allOnPageSelected}
+                            onChange={toggleSelectAll}
+                            aria-label="Pilih semua barang di halaman ini"
+                          />
+                        </th>
                         <th className="table-header">Barang</th>
                         <th className="table-header">Kategori</th>
                         <th className="table-header">Harga / Stok</th>
@@ -352,7 +415,7 @@ export default function BarangPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {barangList.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada barang yang ditemukan' : 'Belum ada data barang'}
                           </td>
                         </tr>
@@ -361,6 +424,15 @@ export default function BarangPage() {
                           const stockStatus = getStokStatus(item.stok, item.stokMinimum);
                           return (
                             <tr key={item.id} className="hover:bg-gray-50">
+                              <td className="table-cell">
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4 rounded border-gray-300"
+                                  checked={selectedIds.has(item.id)}
+                                  onChange={() => toggleSelect(item.id)}
+                                  aria-label={`Pilih ${item.namaBarang}`}
+                                />
+                              </td>
                               <td className="table-cell">
                                 <div className="flex items-center">
                                   <CubeIcon className="h-8 w-8 text-gray-400 mr-3" />
@@ -415,6 +487,13 @@ export default function BarangPage() {
                               <td className="table-cell">
                                 <div className="flex space-x-2">
                                   <button
+                                    onClick={() => openPrintModal([item])}
+                                    className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                                    title="Cetak Label QR"
+                                  >
+                                    <PrinterIcon className="h-4 w-4" />
+                                  </button>
+                                  <button
                                     onClick={() => handleEdit(item)}
                                     className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                     title="Edit"
@@ -451,6 +530,13 @@ export default function BarangPage() {
                         <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
                           <div className="flex items-start justify-between mb-3">
                             <div className="flex items-center">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 rounded border-gray-300 mr-3"
+                                checked={selectedIds.has(item.id)}
+                                onChange={() => toggleSelect(item.id)}
+                                aria-label={`Pilih ${item.namaBarang}`}
+                              />
                               <CubeIcon className="h-10 w-10 text-gray-400 mr-3" />
                               <div>
                                 <h4 className="text-sm font-medium text-gray-900">
@@ -462,6 +548,13 @@ export default function BarangPage() {
                               </div>
                             </div>
                             <div className="flex space-x-2">
+                              <button
+                                onClick={() => openPrintModal([item])}
+                                className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
+                                title="Cetak Label QR"
+                              >
+                                <PrinterIcon className="h-4 w-4" />
+                              </button>
                               <button
                                 onClick={() => handleEdit(item)}
                                 className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
@@ -747,6 +840,13 @@ export default function BarangPage() {
             </form>
           </div>
         </Modal>
+
+        {/* ── Modal Cetak Label QR ── */}
+        <PrintLabelModal
+          open={showPrintModal}
+          onClose={() => setShowPrintModal(false)}
+          items={printItems}
+        />
 
         {/* ── Modal Konfirmasi Hapus ── */}
         <Modal
