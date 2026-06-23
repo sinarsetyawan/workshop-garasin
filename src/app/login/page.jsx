@@ -167,13 +167,13 @@ export default function AuthPage() {
         <div className="pointer-events-none absolute -bottom-20 right-0 h-96 w-96 rounded-full bg-blue-400/20 blur-3xl animate-blob" style={{ animationDelay: '4s' }} />
         <div className="pointer-events-none absolute top-1/3 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-amber-300/10 blur-2xl" />
 
-        <div className="relative flex h-full flex-col justify-center px-8 py-10 sm:px-12 lg:px-16 lg:py-16">
+        <div className="relative flex h-full flex-col justify-center px-8 py-10 sm:px-12 lg:px-16 lg:py-16" style={{ background: 'linear-gradient(to bottom, #293aa1, #135a76)' }}>
           <div className="mx-auto flex w-full max-w-md flex-col items-center text-center">
             <Image
               src="/logo.png"
               alt="GARASIN - Garasi Indonesia"
               width={259}
-              height={195}
+              height={200}
               priority
               className="h-24 w-auto object-contain drop-shadow-xl lg:h-32"
             />
