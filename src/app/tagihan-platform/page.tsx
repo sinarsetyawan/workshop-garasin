@@ -8,6 +8,7 @@ import {
   EyeIcon,
   PencilIcon,
   TrashIcon,
+  CurrencyDollarIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { showSuccess, showError } from '@/lib/toast';
@@ -37,6 +38,8 @@ interface TagihanPlatform {
   invoiceNumber: string | null;
   ipaymuReference: string | null;
   paymentUrl: string | null;
+  paymentMethod: string | null;
+  paymentChannel: string | null;
   jatuhTempo: string | null;
   createdAt: string | null;
   paidAt: string | null;
@@ -74,6 +77,19 @@ const formatCurrency = (n: number | string | null | undefined) =>
     currency: 'IDR',
     minimumFractionDigits: 0,
   }).format(toNumber(n));
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  qris: 'QRIS',
+  va: 'Transfer / Virtual Account',
+  cstore: 'Gerai Retail',
+  cc: 'Kartu Kredit',
+};
+
+const formatPaymentMethod = (method: string | null, channel: string | null) => {
+  if (!method && !channel) return '-';
+  const label = method ? (PAYMENT_METHOD_LABEL[method.toLowerCase()] || method.toUpperCase()) : '-';
+  return channel ? `${label} (${channel.toUpperCase()})` : label;
+};
 
 const formatDate = (s: string | null) =>
   s ? new Date(s).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-';
@@ -152,6 +168,9 @@ export default function TagihanPlatformPage() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const [payingId, setPayingId] = useState<number | null>(null);
+  const [payChoiceItem, setPayChoiceItem] = useState<TagihanPlatform | null>(null);
 
 
   const tahunSekarang = new Date().getFullYear();
@@ -261,6 +280,43 @@ export default function TagihanPlatformPage() {
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  // ─── Bayar (iPaymu) ──────────────────────────────────────────────────────────
+
+  // Klik tombol "Bayar" → buka dialog pilihan metode (QRIS / Transfer / lanjutkan sesi lama).
+  const handlePay = (item: TagihanPlatform) => {
+    if (item.status?.toLowerCase() === 'paid') return;
+    setPayChoiceItem(item);
+  };
+
+  // Buat sesi pembayaran baru dengan metode terpilih, lalu buka halaman bayar iPaymu.
+  const startPayment = async (item: TagihanPlatform, paymentMethod?: string) => {
+    setPayingId(item.id);
+    try {
+      const res = await tagihanPlatformApi.pay(item.id, paymentMethod);
+      const url = (res as any)?.data?.paymentUrl as string | undefined;
+      if (!url) {
+        showError('URL pembayaran tidak tersedia');
+        return;
+      }
+      // Refresh list agar paymentUrl/reference tersimpan tampil, lalu buka halaman bayar.
+      await loadTagihan(pagination.currentPage);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setPayChoiceItem(null);
+    } catch (err: any) {
+      showError(err.message || 'Gagal membuat sesi pembayaran');
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  // Lanjutkan sesi pembayaran sebelumnya (buka URL lama yang sudah tersimpan).
+  const continuePayment = (item: TagihanPlatform) => {
+    if (item.paymentUrl) {
+      window.open(item.paymentUrl, '_blank', 'noopener,noreferrer');
+    }
+    setPayChoiceItem(null);
   };
 
   // ─── Detail ─────────────────────────────────────────────────────────────────
@@ -395,6 +451,16 @@ export default function TagihanPlatformPage() {
                               <td className="table-cell text-sm text-gray-600">{formatDate(item.createdAt)}</td>
                               <td className="table-cell">
                                 <div className="flex space-x-1">
+                                  {!isPaid && (
+                                    <button
+                                      onClick={() => handlePay(item)}
+                                      disabled={payingId === item.id}
+                                      className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+                                      title={item.paymentUrl ? 'Lanjutkan pembayaran' : 'Bayar via iPaymu'}
+                                    >
+                                      <CurrencyDollarIcon className="h-4 w-4" />
+                                    </button>
+                                  )}
                                   <button
                                     onClick={() => openDetail(item)}
                                     className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
@@ -463,6 +529,16 @@ export default function TagihanPlatformPage() {
                             </div>
                           </div>
                           <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                            {!isPaid && (
+                              <button
+                                onClick={() => handlePay(item)}
+                                disabled={payingId === item.id}
+                                className="text-green-600 hover:bg-green-50 rounded-lg p-2 transition-colors disabled:text-gray-300"
+                                title={item.paymentUrl ? 'Lanjutkan pembayaran' : 'Bayar via iPaymu'}
+                              >
+                                <CurrencyDollarIcon className="h-4 w-4" />
+                              </button>
+                            )}
                             <button
                               onClick={() => openDetail(item)}
                               className="text-gray-600 hover:bg-gray-100 rounded-lg p-2 transition-colors"
@@ -550,6 +626,9 @@ export default function TagihanPlatformPage() {
                 <div className="flex justify-between"><span className="text-gray-500">Jatuh Tempo</span><span>{formatDate(detailItem.jatuhTempo)}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Dibuat</span><span>{formatDateTime(detailItem.createdAt)}</span></div>
                 <div className="flex justify-between"><span className="text-gray-500">Dilunasi</span><span>{formatDateTime(detailItem.paidAt)}</span></div>
+                {(detailItem.paymentMethod || detailItem.paymentChannel) && (
+                  <div className="flex justify-between"><span className="text-gray-500">Metode Pembayaran</span><span className="font-medium">{formatPaymentMethod(detailItem.paymentMethod, detailItem.paymentChannel)}</span></div>
+                )}
 
                 {detailItem.ipaymuReference && (
                   <div className="pt-2 border-t border-gray-100">
@@ -826,6 +905,60 @@ export default function TagihanPlatformPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Pilih Metode Pembayaran ── */}
+        {payChoiceItem && (
+          <div className="modal-overlay" onClick={() => payingId === null && setPayChoiceItem(null)}>
+            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Pilih Metode Pembayaran</h2>
+              <p className="text-gray-600 mb-5 text-sm">
+                Pilih metode pembayaran untuk tagihan{' '}
+                <span className="font-semibold">{payChoiceItem.invoiceNumber || '-'}</span>.
+                Memilih metode akan membuat sesi pembayaran baru.
+              </p>
+              <div className="space-y-3">
+                <button
+                  onClick={() => startPayment(payChoiceItem, 'qris')}
+                  className="w-full px-4 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 text-left font-medium"
+                  disabled={payingId === payChoiceItem.id}
+                >
+                  QRIS
+                  <span className="block text-xs font-normal text-blue-100">
+                    Scan QR via e-wallet / m-banking
+                  </span>
+                </button>
+                <button
+                  onClick={() => startPayment(payChoiceItem, 'va')}
+                  className="w-full px-4 py-3 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 text-left font-medium"
+                  disabled={payingId === payChoiceItem.id}
+                >
+                  Transfer / Virtual Account
+                  <span className="block text-xs font-normal text-emerald-100">
+                    Transfer bank via Virtual Account
+                  </span>
+                </button>
+                {payChoiceItem.paymentUrl && (
+                  <button
+                    onClick={() => continuePayment(payChoiceItem)}
+                    className="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50 text-sm"
+                    disabled={payingId === payChoiceItem.id}
+                  >
+                    Lanjutkan pembayaran sebelumnya
+                  </button>
+                )}
+              </div>
+              <div className="flex justify-end mt-5">
+                <button
+                  onClick={() => setPayChoiceItem(null)}
+                  className="btn-secondary"
+                  disabled={payingId === payChoiceItem.id}
+                >
+                  {payingId === payChoiceItem.id ? 'Memproses...' : 'Batal'}
+                </button>
+              </div>
             </div>
           </div>
         )}

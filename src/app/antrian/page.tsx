@@ -10,6 +10,7 @@ import {
   TrashIcon,
   MagnifyingGlassIcon,
   PrinterIcon,
+  PhoneIcon,
   XMarkIcon,
   ClockIcon,
   ExclamationCircleIcon,
@@ -413,6 +414,17 @@ export default function AntrianPage() {
     }
   };
 
+  // ─── Panggil Ulang ──────────────────────────────────────────────────────────
+
+  const handleRecall = async (item: Antrian) => {
+    try {
+      await antrianApi.recall(item.id);
+      showSuccess(`Memanggil ulang antrian ${item.nomorAntrian}`);
+    } catch (err: any) {
+      showError(err.message || 'Gagal memanggil ulang antrian');
+    }
+  };
+
   // ─── Queue Info ─────────────────────────────────────────────────────────────
 
   const handleShowQueueInfo = async (item: Antrian) => {
@@ -599,6 +611,15 @@ export default function AntrianPage() {
         </div>
       </div>
       <div className="mt-2 pt-2 border-t border-gray-100 flex items-center justify-end gap-1">
+        {LEFT_STATUSES.has(item.statusAntrian) && item.nomorLoket != null && (
+          <button
+            onClick={() => handleRecall(item)}
+            className="p-1.5 text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+            title="Panggil Ulang"
+          >
+            <PhoneIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
         <button
           onClick={() => handleShowQueueInfo(item)}
           className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"

@@ -17,6 +17,11 @@ export interface PrintLayanan {
 export interface PrintData {
   kode_transaksi: string;
   tanggal_transaksi: string;
+  // Label opsional — default ke konteks servis bila tidak diisi.
+  judul_struk?: string;   // default 'STRUK SERVIS'
+  label_pihak?: string;   // default 'Pelanggan'
+  label_items?: string;   // default 'SPAREPART'
+  footer_lines?: string[]; // default footer servis
   merchant?: {
     nama: string;
     alamat?: string;
@@ -177,13 +182,13 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
 
   // ── Transaction info ────────────────────────────────────────────────────────
   add(CMD.BOLD_ON());
-  text('STRUK SERVIS');
+  text(data.judul_struk || 'STRUK SERVIS');
   add(CMD.BOLD_OFF());
   line();
   text(padLine('Kode Trx:', data.kode_transaksi.substring(0, 36)));
   text(padLine('Tanggal :', formatDate(data.tanggal_transaksi).substring(0, 36)));
   add(CMD.BOLD_ON());
-  text(padLine('Pelanggan:', data.pelanggan.nama.substring(0, 36)));
+  text(padLine(`${data.label_pihak || 'Pelanggan'}:`, data.pelanggan.nama.substring(0, 36)));
   add(CMD.BOLD_OFF());
   if (data.pelanggan.no_hp) text(padLine('HP:', data.pelanggan.no_hp));
   line();
@@ -230,7 +235,7 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
   // ── Sparepart / Barang ──────────────────────────────────────────────────────
   if (data.items && data.items.length > 0) {
     add(CMD.BOLD_ON());
-    text('SPAREPART');
+    text(data.label_items || 'SPAREPART');
     add(CMD.BOLD_OFF());
     line();
     for (const item of data.items) {
@@ -294,9 +299,10 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
 
   // ── Footer ──────────────────────────────────────────────────────────────────
   add(CMD.ALIGN_CENTER());
-  text('Terima kasih atas kepercayaan Anda');
-  text('Barang yang sudah dibeli');
-  text('tidak dapat dikembalikan');
+  const footerLines = data.footer_lines && data.footer_lines.length > 0
+    ? data.footer_lines
+    : ['Terima kasih atas kepercayaan Anda', 'Barang yang sudah dibeli', 'tidak dapat dikembalikan'];
+  for (const fl of footerLines) text(fl);
 
   add(CMD.LINE_FEED(4));
   add(CMD.CUT());
@@ -514,6 +520,13 @@ export function printReceiptHTML(data: PrintData): void {
       ? row('Pembulatan', fmt(data.selisih_pembulatan)) : '',
   ].join('');
 
+  const judulStruk = data.judul_struk || 'STRUK SERVIS';
+  const labelPihak = data.label_pihak || 'Pelanggan';
+  const labelItems = data.label_items || 'SPAREPART';
+  const footerLines = data.footer_lines && data.footer_lines.length > 0
+    ? data.footer_lines
+    : ['Terima kasih atas kepercayaan Anda', 'Barang yang sudah dibeli', 'tidak dapat dikembalikan'];
+
   const paymentHTML = [
     data.metode_bayar ? row('Metode Bayar', data.metode_bayar.toUpperCase(), true) : '',
     data.nominal_diterima && data.nominal_diterima > 0
@@ -527,7 +540,7 @@ export function printReceiptHTML(data: PrintData): void {
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Struk Servis ${data.kode_transaksi}</title>
+  <title>${judulStruk} ${data.kode_transaksi}</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -572,12 +585,12 @@ export function printReceiptHTML(data: PrintData): void {
         : `<div>Jl. Contoh No. 123</div><div>Telp: (021) 1234567</div>`}
     </div>
     <hr class="divider-solid">
-    <div class="section-title">STRUK SERVIS</div>
+    <div class="section-title">${judulStruk}</div>
     <hr class="divider">
     <table>
       <tr><td>Kode Trx</td><td style="text-align:right">${data.kode_transaksi}</td></tr>
       <tr><td>Tanggal</td><td style="text-align:right">${fmtDate(data.tanggal_transaksi)}</td></tr>
-      <tr><td>Pelanggan</td><td style="text-align:right;font-weight:700">${data.pelanggan.nama}</td></tr>
+      <tr><td>${labelPihak}</td><td style="text-align:right;font-weight:700">${data.pelanggan.nama}</td></tr>
       ${data.pelanggan.no_hp ? `<tr><td>HP</td><td style="text-align:right">${data.pelanggan.no_hp}</td></tr>` : ''}
     </table>
     ${kendaraanHTML}
@@ -587,7 +600,7 @@ export function printReceiptHTML(data: PrintData): void {
     <hr class="divider">
     <table>${layananHTML}</table>` : ''}
     ${itemsHTML ? `<hr class="divider">
-    <div class="section-title">SPAREPART</div>
+    <div class="section-title">${labelItems}</div>
     <hr class="divider">
     <table>${itemsHTML}</table>` : ''}
     <hr class="divider">
@@ -600,9 +613,7 @@ export function printReceiptHTML(data: PrintData): void {
     <table>${paymentHTML}</table>
     <hr class="divider">
     <div class="footer">
-      <p>Terima kasih atas kepercayaan Anda</p>
-      <p>Barang yang sudah dibeli</p>
-      <p>tidak dapat dikembalikan</p>
+      ${footerLines.map(fl => `<p>${fl}</p>`).join('')}
     </div>
   </div>
   <script>

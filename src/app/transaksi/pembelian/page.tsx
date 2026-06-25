@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { pembelianApi, supplierApi, barangApi, masterDataApi } from '@/lib/api';
+import { pembelianApi, supplierApi, barangApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import {
     PlusIcon,
     TrashIcon,
@@ -180,6 +181,43 @@ export default function BeliPage() {
     const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
     const [printTarget, setPrintTarget] = useState<Pembelian | null>(null);
     const [showPrintModal, setShowPrintModal] = useState(false);
+
+    // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
+    const { user } = useAuth();
+    const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                if (user?.cabangId) {
+                    const res = await cabangApi.getById(user.cabangId);
+                    const d = res.data as any;
+                    if (!cancelled && res.status && d) {
+                        setMerchantHeader({
+                            nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
+                            cabang: d.nama_cabang || undefined,
+                            alamat: d.alamat || undefined,
+                            telepon: d.telepon || undefined,
+                        });
+                    }
+                } else if (user?.perusahaanId) {
+                    const res = await perusahaanApi.getById(user.perusahaanId);
+                    const d = res.data as any;
+                    if (!cancelled && res.status && d) {
+                        setMerchantHeader({
+                            nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
+                            alamat: d.alamat || undefined,
+                            telepon: d.telepon || undefined,
+                        });
+                    }
+                }
+            } catch {
+                // silent — header opsional, fallback ke default di printer
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [user?.cabangId, user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // ─── Load List ─────────────────────────────────────────────────────────────
 
@@ -457,6 +495,11 @@ export default function BeliPage() {
     const buildPrintData = (target: Pembelian): PrintData => ({
         kode_transaksi: target.kodePembelian,
         tanggal_transaksi: target.tanggalPembelian,
+        merchant: merchantHeader,
+        judul_struk: 'STRUK PEMBELIAN',
+        label_pihak: 'Supplier',
+        label_items: 'BARANG',
+        footer_lines: ['Terima kasih', 'Dokumen pembelian dari supplier'],
         pelanggan: { nama: target.supplierNama },
         items: target.details.map(d => ({
             nama_barang: d.namaBarangSnapshot,

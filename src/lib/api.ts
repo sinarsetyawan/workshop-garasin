@@ -632,6 +632,7 @@ export const antrianApi = {
     apiClient.post('/antrian/update-antrian', data),
   delete: (id: number) => apiClient.delete(`/antrian/${id}`),
   getQueueInfo: (id: number) => apiClient.get(`/antrian/${id}/queue-info`),
+  recall: (id: number) => apiClient.post(`/antrian/${id}/recall`, {}),
 };
 
 // Cabang API
@@ -1219,6 +1220,8 @@ export const tagihanPlatformApi = {
     id: number,
     data: { status: string; ipaymuReference?: string; paymentUrl?: string }
   ) => apiClient.post(`/tagihan-platform/update-tagihan/${id}`, data),
+  pay: (id: number, paymentMethod?: string) =>
+    apiClient.post(`/tagihan-platform/${id}/pay`, paymentMethod ? { paymentMethod } : {}),
   delete: (id: number) => apiClient.delete(`/tagihan-platform/${id}`),
 };
 
