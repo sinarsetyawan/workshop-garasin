@@ -387,6 +387,8 @@ export const promoApi = {
   create: (data: PromoPayload) => apiClient.post('/promo', data),
   update: (data: PromoPayload) => apiClient.post('/promo/update-promo', data),
   delete: (id: number) => apiClient.delete(`/promo/${id}`),
+  publish: (id: number, data: { title?: string; message?: string }) =>
+    apiClient.post(`/promo/${id}/publish`, data),
   evaluasi: (data: {
     pelangganId?: number | null;
     kode?: string | null;

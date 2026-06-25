@@ -22,6 +22,7 @@ import {
   PencilIcon,
   TrashIcon,
   MagnifyingGlassIcon,
+  MegaphoneIcon,
 } from '@/components/Icons';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -85,6 +86,7 @@ export default function PromoPage() {
   const canCreate = hasPermission('PROMO_CREATE');
   const canUpdate = hasPermission('PROMO_UPDATE');
   const canDelete = hasPermission('PROMO_DELETE');
+  const canPublish = hasPermission('PROMO_PUBLISH');
 
   const [promoList, setPromoList] = useState<Promo[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -111,6 +113,11 @@ export default function PromoPage() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const [publishTarget, setPublishTarget] = useState<Promo | null>(null);
+  const [publishTitle, setPublishTitle] = useState('');
+  const [publishMessage, setPublishMessage] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
 
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
@@ -328,6 +335,35 @@ export default function PromoPage() {
     }
   };
 
+  // ─── Publish (kirim notifikasi FCM) ──────────────────────────────────────────
+
+  const openPublish = (promo: Promo) => {
+    setPublishTarget(promo);
+    setPublishTitle(promo.nama ?? '');
+    setPublishMessage(promo.deskripsi ?? '');
+  };
+
+  const handlePublish = async () => {
+    if (!publishTarget) return;
+    if (!publishTitle.trim()) {
+      showError('Judul notifikasi wajib diisi');
+      return;
+    }
+    setIsPublishing(true);
+    try {
+      const res = await promoApi.publish(publishTarget.id, {
+        title: publishTitle.trim(),
+        message: publishMessage.trim(),
+      });
+      showSuccess((res as any)?.message || 'Promo berhasil dipublikasikan');
+      setPublishTarget(null);
+    } catch (err: any) {
+      showError(err.message || 'Gagal mempublikasikan promo');
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
   // ─── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -432,6 +468,15 @@ export default function PromoPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
+                                {canPublish && (
+                                  <button
+                                    onClick={() => openPublish(item)}
+                                    className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                    title="Publikasi & kirim notifikasi"
+                                  >
+                                    <MegaphoneIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                                 {canUpdate && (
                                   <button
                                     onClick={() => openEdit(item.id)}
@@ -786,6 +831,67 @@ export default function PromoPage() {
                     </div>
                   </div>
                 </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Publish / Kirim Notifikasi ── */}
+        {publishTarget !== null && (
+          <div className="modal-overlay" onClick={() => !isPublishing && setPublishTarget(null)}>
+            <div className="modal-content max-w-lg" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center gap-2 mb-1">
+                <MegaphoneIcon className="h-5 w-5 text-green-600" />
+                <h2 className="text-lg font-bold text-gray-900">Publikasi Promo</h2>
+              </div>
+              <p className="text-sm text-gray-500 mb-4">
+                Kirim notifikasi ke pelanggan{' '}
+                {publishTarget.cabangId
+                  ? `cabang ${publishTarget.namaCabang ?? 'terkait'}`
+                  : 'di semua cabang'}
+                . Judul & pesan bisa diubah sebelum dikirim.
+              </p>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Judul Notifikasi <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    value={publishTitle}
+                    onChange={e => setPublishTitle(e.target.value)}
+                    placeholder="Judul yang tampil di notifikasi"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Pesan</label>
+                  <textarea
+                    className="input-field"
+                    rows={3}
+                    value={publishMessage}
+                    onChange={e => setPublishMessage(e.target.value)}
+                    placeholder="Isi pesan notifikasi"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => setPublishTarget(null)}
+                  className="btn-secondary"
+                  disabled={isPublishing}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handlePublish}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
+                  disabled={isPublishing}
+                >
+                  {isPublishing ? 'Mengirim...' : 'Kirim Notifikasi'}
+                </button>
               </div>
             </div>
           </div>
