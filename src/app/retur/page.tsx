@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { returApi, pembelianApi, penjualanApi, masterDataApi, promoApi } from '@/lib/api';
+import { returApi, pembelianApi, penjualanApi, masterDataApi, promoApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
   TrashIcon,
@@ -105,6 +106,43 @@ const statusColor: Record<string, string> = {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function ReturPage() {
+  // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak — mirror Transaksi.
+  const { user } = useAuth();
+  const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (user?.cabangId) {
+          const res = await cabangApi.getById(user.cabangId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
+              cabang: d.nama_cabang || undefined,
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        } else if (user?.perusahaanId) {
+          const res = await perusahaanApi.getById(user.perusahaanId);
+          const d = res.data as any;
+          if (!cancelled && res.status && d) {
+            setMerchantHeader({
+              nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
+              alamat: d.alamat || undefined,
+              telepon: d.telepon || undefined,
+            });
+          }
+        }
+      } catch {
+        // silent — header opsional, fallback ke default di printer
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.cabangId, user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [view, setView] = useState<'list' | 'form'>('list');
   const [returList, setReturList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -177,6 +215,9 @@ export default function ReturPage() {
   const buildPrintData = (target: any): PrintData => ({
     kode_transaksi: target.noFaktur || `RT-${target.id}`,
     tanggal_transaksi: target.createdAt || new Date().toISOString(),
+    merchant: merchantHeader,
+    judul_struk: 'STRUK RETUR',
+    label_pihak: target.tipeRetur === 'pembelian' ? 'Supplier' : 'Pelanggan',
     pelanggan: { nama: target.namaPelanggan || target.namaSupplier || '-' },
     items: (target.details || []).map((d: any) => ({
       nama_barang: `[RETUR ${(target.tipeRetur || '').toUpperCase()}] ${d.namaBarangSnapshot || 'Item'}`,

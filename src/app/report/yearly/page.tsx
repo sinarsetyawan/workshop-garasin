@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import ReportView, { ReportData } from '@/components/ReportView';
+import ReportView, { ReportData, TopItem } from '@/components/ReportView';
 import { cabangApi, reportApi } from '@/lib/api';
+
+// cabangId 0 = gabungan seluruh cabang
+const ALL_CABANG = 0;
 
 interface CabangOption {
   id: number;
@@ -20,6 +23,10 @@ export default function ReportYearlyPage() {
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [topLimit, setTopLimit] = useState(10);
+  const [topBarang, setTopBarang] = useState<TopItem[]>([]);
+  const [topLayanan, setTopLayanan] = useState<TopItem[]>([]);
+  const [topLoading, setTopLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -37,7 +44,7 @@ export default function ReportYearlyPage() {
   }, []);
 
   const fetchReport = useCallback(async () => {
-    if (!cabangId || !year) return;
+    if (cabangId === null || !year) return;
     setLoading(true);
     setError(null);
     try {
@@ -54,6 +61,30 @@ export default function ReportYearlyPage() {
   useEffect(() => {
     fetchReport();
   }, [fetchReport]);
+
+  const fetchTop = useCallback(async () => {
+    if (cabangId === null || !year) return;
+    const start = `${year}-01-01`;
+    const end = `${year}-12-31`;
+    setTopLoading(true);
+    try {
+      const [barangRes, layananRes] = await Promise.all([
+        reportApi.getTopBarang(start, end, cabangId, topLimit),
+        reportApi.getTopLayanan(start, end, cabangId, topLimit),
+      ]);
+      setTopBarang(((barangRes as any)?.data ?? []) as TopItem[]);
+      setTopLayanan(((layananRes as any)?.data ?? []) as TopItem[]);
+    } catch {
+      setTopBarang([]);
+      setTopLayanan([]);
+    } finally {
+      setTopLoading(false);
+    }
+  }, [year, cabangId, topLimit]);
+
+  useEffect(() => {
+    fetchTop();
+  }, [fetchTop]);
 
   const yearOptions = useMemo(() => {
     const now = new Date().getFullYear();
@@ -85,6 +116,7 @@ export default function ReportYearlyPage() {
         className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
       >
         {cabangList.length === 0 && <option value="">— Memuat cabang —</option>}
+        {cabangList.length > 0 && <option value={ALL_CABANG}>Semua Cabang (Gabungan)</option>}
         {cabangList.map((c) => (
           <option key={c.id} value={c.id}>
             {c.nama_cabang}
@@ -106,6 +138,11 @@ export default function ReportYearlyPage() {
           data={data}
           loading={loading}
           error={error}
+          topBarang={topBarang}
+          topLayanan={topLayanan}
+          topLimit={topLimit}
+          onTopLimitChange={setTopLimit}
+          topLoading={topLoading}
         />
       </Layout>
     </ProtectedRoute>

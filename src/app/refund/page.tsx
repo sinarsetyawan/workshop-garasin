@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { refundApi, transaksiApi, masterDataApi, promoApi } from '@/lib/api';
+import { refundApi, transaksiApi, masterDataApi, promoApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { Transaksi } from '@/lib/types';
 import {
     PlusIcon,
@@ -51,6 +52,43 @@ const statusColor: Record<string, string> = {
 };
 
 export default function RefundPage() {
+    // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak — mirror Transaksi.
+    const { user } = useAuth();
+    const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                if (user?.cabangId) {
+                    const res = await cabangApi.getById(user.cabangId);
+                    const d = res.data as any;
+                    if (!cancelled && res.status && d) {
+                        setMerchantHeader({
+                            nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
+                            cabang: d.nama_cabang || undefined,
+                            alamat: d.alamat || undefined,
+                            telepon: d.telepon || undefined,
+                        });
+                    }
+                } else if (user?.perusahaanId) {
+                    const res = await perusahaanApi.getById(user.perusahaanId);
+                    const d = res.data as any;
+                    if (!cancelled && res.status && d) {
+                        setMerchantHeader({
+                            nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
+                            alamat: d.alamat || undefined,
+                            telepon: d.telepon || undefined,
+                        });
+                    }
+                }
+            } catch {
+                // silent — header opsional, fallback ke default di printer
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [user?.cabangId, user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const [view, setView] = useState<'list' | 'form'>('list');
     const [refundList, setRefundList] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(false);
@@ -119,6 +157,9 @@ export default function RefundPage() {
     const buildPrintData = (target: any): PrintData => ({
         kode_transaksi: target.kodeRefund || `RF-${target.id}`,
         tanggal_transaksi: target.createdAt || new Date().toISOString(),
+        merchant: merchantHeader,
+        judul_struk: 'STRUK REFUND',
+        label_pihak: 'Pelanggan',
         pelanggan: { nama: target.namaPelanggan || '-' },
         items: (target.details || []).map((d: any) => ({
             nama_barang: `[REFUND${d.tipeItem === 'layanan' ? ' • LAYANAN' : ' • BARANG'}] ${d.namaItem || 'Item'}`,

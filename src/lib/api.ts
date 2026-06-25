@@ -1264,6 +1264,11 @@ export const reportApi = {
     apiClient.get(`/report/monthly?month=${encodeURIComponent(month)}&cabangId=${cabangId}`),
   getYearly: (year: number, cabangId: number) =>
     apiClient.get(`/report/yearly?year=${year}&cabangId=${cabangId}`),
+  // Top barang terjual & top layanan (cabangId 0 = gabungan semua cabang)
+  getTopBarang: (start: string, end: string, cabangId: number, limit: number) =>
+    apiClient.get(`/report/top-barang?start=${start}&end=${end}&cabangId=${cabangId}&limit=${limit}`),
+  getTopLayanan: (start: string, end: string, cabangId: number, limit: number) =>
+    apiClient.get(`/report/top-layanan?start=${start}&end=${end}&cabangId=${cabangId}&limit=${limit}`),
 };
 
 export default apiClient;

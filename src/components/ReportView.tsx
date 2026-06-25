@@ -44,6 +44,13 @@ export interface ReportData {
   updatedAt?: string | null;
 }
 
+export interface TopItem {
+  id: number | null;
+  nama: string;
+  qty: number;
+  nilai: number | string;
+}
+
 interface ReportViewProps {
   title: string;
   subtitle: string;
@@ -52,6 +59,11 @@ interface ReportViewProps {
   data: ReportData | null;
   loading: boolean;
   error: string | null;
+  topBarang?: TopItem[];
+  topLayanan?: TopItem[];
+  topLimit?: number;
+  onTopLimitChange?: (n: number) => void;
+  topLoading?: boolean;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -176,6 +188,68 @@ function DeductionRow({ label, value, icon, tone = 'neutral' }: DeductionRowProp
   );
 }
 
+interface TopTableProps {
+  items: TopItem[];
+  qtyLabel: string;
+  loading?: boolean;
+  emptyText: string;
+}
+
+function TopTable({ items, qtyLabel, loading, emptyText }: TopTableProps) {
+  if (loading) {
+    return (
+      <div className="space-y-2">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-10 animate-pulse rounded-lg bg-slate-100" />
+        ))}
+      </div>
+    );
+  }
+  if (!items || items.length === 0) {
+    return <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 p-4 text-center text-xs text-slate-400">{emptyText}</p>;
+  }
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-100">
+      <table className="min-w-full text-sm">
+        <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th className="px-3 py-2 text-left font-medium">#</th>
+            <th className="px-3 py-2 text-left font-medium">Nama</th>
+            <th className="px-3 py-2 text-right font-medium">{qtyLabel}</th>
+            <th className="px-3 py-2 text-right font-medium">Nilai</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {items.map((it, idx) => (
+            <tr key={`${it.id ?? 'x'}-${idx}`} className="hover:bg-slate-50/60">
+              <td className="px-3 py-2 text-slate-400 tabular-nums">{idx + 1}</td>
+              <td className="px-3 py-2 font-medium text-slate-700">{it.nama}</td>
+              <td className="px-3 py-2 text-right font-semibold text-slate-900 tabular-nums">{formatNumber(n(it.qty))}</td>
+              <td className="px-3 py-2 text-right text-slate-500 tabular-nums">{formatCurrency(n(it.nilai))}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function TopLimitSelector({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 shadow-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+    >
+      {[5, 10, 20, 50].map((opt) => (
+        <option key={opt} value={opt}>
+          Top {opt}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 // ─── Skeleton ────────────────────────────────────────────────────────────────
 
 function Skeleton() {
@@ -221,6 +295,11 @@ export default function ReportView({
   data,
   loading,
   error,
+  topBarang,
+  topLayanan,
+  topLimit = 10,
+  onTopLimitChange,
+  topLoading,
 }: ReportViewProps) {
   const handlePrint = () => {
     if (typeof window !== 'undefined') window.print();
@@ -517,6 +596,45 @@ export default function ReportView({
               />
             </div>
           </Section>
+
+          {/* ── Top Barang & Top Layanan ── */}
+          {onTopLimitChange && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Section
+                title="Top Barang Terjual"
+                subtitle="Servis + penjualan, urut kuantitas terbanyak"
+                icon={<CubeIcon className="h-5 w-5" />}
+                accent="bg-emerald-50 text-emerald-600"
+              >
+                <div className="mb-3 flex justify-end">
+                  <TopLimitSelector value={topLimit} onChange={onTopLimitChange} />
+                </div>
+                <TopTable
+                  items={topBarang ?? []}
+                  qtyLabel="Qty"
+                  loading={topLoading}
+                  emptyText="Belum ada barang terjual pada periode ini."
+                />
+              </Section>
+
+              <Section
+                title="Top Layanan Tersering"
+                subtitle="Layanan yang paling sering dikerjakan"
+                icon={<DocumentTextIcon className="h-5 w-5" />}
+                accent="bg-violet-50 text-violet-600"
+              >
+                <div className="mb-3 flex justify-end">
+                  <TopLimitSelector value={topLimit} onChange={onTopLimitChange} />
+                </div>
+                <TopTable
+                  items={topLayanan ?? []}
+                  qtyLabel="Frekuensi"
+                  loading={topLoading}
+                  emptyText="Belum ada layanan dikerjakan pada periode ini."
+                />
+              </Section>
+            </div>
+          )}
 
           {data?.updatedAt && (
             <p className="text-center text-xs text-slate-400 print:hidden">
