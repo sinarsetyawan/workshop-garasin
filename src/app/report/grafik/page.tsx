@@ -4,13 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import TrendCharts, { TrendPoint } from '@/components/TrendCharts';
-import { ReportData } from '@/components/ReportView';
+import CompareCharts, { CompareSeries } from '@/components/CompareCharts';
 import { cabangApi, reportApi } from '@/lib/api';
 
 // cabangId 0 = gabungan seluruh cabang
 const ALL_CABANG = 0;
 
 type Mode = 'bulanan' | 'tahunan';
+type View = 'ringkasan' | 'compare';
 
 interface CabangOption {
   id: number;
@@ -19,20 +20,33 @@ interface CabangOption {
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+interface TrendPointDto {
+  periode: string; // "YYYY-MM" (bulanan) atau "YYYY" (tahunan)
+  pendapatan: number | string;
+  kendaraan: number | string;
+}
+
 const num = (v: number | string | null | undefined): number => {
   if (v === null || v === undefined || v === '') return 0;
   const n = typeof v === 'number' ? v : parseFloat(v);
   return Number.isFinite(n) ? n : 0;
 };
 
-const toPoint = (label: string, d: ReportData | null): TrendPoint => ({
-  label,
-  pendapatan: num(d?.pendapatanTotal),
-  kendaraan: num(d?.jumlahTransaksiServis),
+// "2026-03" → "Mar", "2026" → "2026"
+const periodeToLabel = (periode: string): string => {
+  const m = /^\d{4}-(\d{2})$/.exec(periode);
+  return m ? MONTH_LABELS[Number(m[1]) - 1] ?? periode : periode;
+};
+
+const toPoint = (p: TrendPointDto): TrendPoint => ({
+  label: periodeToLabel(p.periode),
+  pendapatan: num(p.pendapatan),
+  kendaraan: num(p.kendaraan),
 });
 
 export default function ReportGrafikPage() {
   const currentYear = new Date().getFullYear();
+  const [view, setView] = useState<View>('ringkasan');
   const [mode, setMode] = useState<Mode>('bulanan');
   const [year, setYear] = useState<number>(currentYear);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
@@ -40,6 +54,11 @@ export default function ReportGrafikPage() {
   const [series, setSeries] = useState<TrendPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Compare view
+  const [selectedCabangIds, setSelectedCabangIds] = useState<number[]>([]);
+  const [compareSeries, setCompareSeries] = useState<CompareSeries[]>([]);
+  const [compareLoading, setCompareLoading] = useState(false);
 
   const yearOptions = useMemo(
     () => Array.from({ length: 6 }, (_, i) => currentYear - i),
@@ -55,6 +74,8 @@ export default function ReportGrafikPage() {
         const list: CabangOption[] = Array.isArray(items) ? items : [];
         setCabangList(list);
         if (list.length > 0 && cabangId === null) setCabangId(list[0].id);
+        // default compare: hingga 3 cabang pertama
+        if (list.length > 0) setSelectedCabangIds(list.slice(0, 3).map((c) => c.id));
       } catch {
         // diam — error tampil saat fetch grafik
       }
@@ -63,44 +84,52 @@ export default function ReportGrafikPage() {
   }, []);
 
   const fetchSeries = useCallback(async () => {
-    if (cabangId === null) return;
+    if (view !== 'ringkasan' || cabangId === null) return;
     setLoading(true);
     setError(null);
     try {
-      if (mode === 'bulanan') {
-        const months = MONTH_LABELS.map((_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
-        const results = await Promise.all(
-          months.map((m) =>
-            reportApi
-              .getMonthly(m, cabangId)
-              .then((res) => ((res as any)?.data ?? null) as ReportData | null)
-              .catch(() => null)
-          )
-        );
-        setSeries(results.map((d, i) => toPoint(MONTH_LABELS[i], d)));
-      } else {
-        const years = [...yearOptions].sort((a, b) => a - b);
-        const results = await Promise.all(
-          years.map((y) =>
-            reportApi
-              .getYearly(y, cabangId)
-              .then((res) => ((res as any)?.data ?? null) as ReportData | null)
-              .catch(() => null)
-          )
-        );
-        setSeries(results.map((d, i) => toPoint(String(years[i]), d)));
-      }
+      const res = await reportApi.getTrend(mode, year, cabangId);
+      const points = ((res as any)?.data ?? []) as TrendPointDto[];
+      setSeries(points.map(toPoint));
     } catch (err: any) {
       setError(err?.message || 'Gagal memuat data grafik');
       setSeries([]);
     } finally {
       setLoading(false);
     }
-  }, [mode, year, cabangId, yearOptions]);
+  }, [view, mode, year, cabangId]);
 
   useEffect(() => {
     fetchSeries();
   }, [fetchSeries]);
+
+  const fetchCompare = useCallback(async () => {
+    if (view !== 'compare') return;
+    if (selectedCabangIds.length === 0) {
+      setCompareSeries([]);
+      return;
+    }
+    setCompareLoading(true);
+    setError(null);
+    try {
+      const res = await reportApi.compare(mode, year, selectedCabangIds);
+      setCompareSeries(((res as any)?.data ?? []) as CompareSeries[]);
+    } catch (err: any) {
+      setError(err?.message || 'Gagal memuat perbandingan cabang');
+      setCompareSeries([]);
+    } finally {
+      setCompareLoading(false);
+    }
+  }, [view, mode, year, selectedCabangIds]);
+
+  useEffect(() => {
+    fetchCompare();
+  }, [fetchCompare]);
+
+  const toggleCabang = (id: number) =>
+    setSelectedCabangIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
 
   const subtitle =
     mode === 'bulanan'
@@ -121,6 +150,25 @@ export default function ReportGrafikPage() {
               <p className="text-sm text-slate-500">{subtitle}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {/* View toggle: ringkasan / compare */}
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {([
+                  ['ringkasan', 'Ringkasan'],
+                  ['compare', 'Bandingkan Cabang'],
+                ] as [View, string][]).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setView(v)}
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                      view === v ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {/* Mode toggle */}
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                 {(['bulanan', 'tahunan'] as Mode[]).map((m) => (
@@ -150,22 +198,56 @@ export default function ReportGrafikPage() {
                 </select>
               )}
 
-              {/* Cabang filter */}
-              <select
-                value={cabangId ?? ''}
-                onChange={(e) => setCabangId(e.target.value ? Number(e.target.value) : null)}
-                className={controlClass}
-              >
-                {cabangList.length === 0 && <option value="">— Memuat cabang —</option>}
-                {cabangList.length > 0 && <option value={ALL_CABANG}>Semua Cabang (Gabungan)</option>}
-                {cabangList.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nama_cabang}
-                  </option>
-                ))}
-              </select>
+              {/* Cabang filter (ringkasan only) */}
+              {view === 'ringkasan' && (
+                <select
+                  value={cabangId ?? ''}
+                  onChange={(e) => setCabangId(e.target.value ? Number(e.target.value) : null)}
+                  className={controlClass}
+                >
+                  {cabangList.length === 0 && <option value="">— Memuat cabang —</option>}
+                  {cabangList.length > 0 && <option value={ALL_CABANG}>Semua Cabang (Gabungan)</option>}
+                  {cabangList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nama_cabang}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
+
+          {/* Multi-select cabang untuk perbandingan */}
+          {view === 'compare' && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+                Tandai cabang untuk dibandingkan
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {cabangList.length === 0 && <span className="text-sm text-slate-400">Memuat cabang…</span>}
+                {cabangList.map((c) => {
+                  const active = selectedCabangIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleCabang(c.id)}
+                      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${
+                        active
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className={`mr-1.5 ${active ? 'text-indigo-600' : 'text-slate-300'}`}>
+                        {active ? '✓' : '+'}
+                      </span>
+                      {c.nama_cabang}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -173,7 +255,11 @@ export default function ReportGrafikPage() {
             </div>
           )}
 
-          <TrendCharts data={series} loading={loading} />
+          {view === 'ringkasan' ? (
+            <TrendCharts data={series} loading={loading} />
+          ) : (
+            <CompareCharts series={compareSeries} loading={compareLoading} />
+          )}
         </div>
       </Layout>
     </ProtectedRoute>

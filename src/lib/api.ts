@@ -1269,6 +1269,12 @@ export const reportApi = {
     apiClient.get(`/report/top-barang?start=${start}&end=${end}&cabangId=${cabangId}&limit=${limit}`),
   getTopLayanan: (start: string, end: string, cabangId: number, limit: number) =>
     apiClient.get(`/report/top-layanan?start=${start}&end=${end}&cabangId=${cabangId}&limit=${limit}`),
+  // Tren time-series satu seri dalam 1 panggilan (cabangId 0 = gabungan semua cabang)
+  getTrend: (mode: 'bulanan' | 'tahunan', year: number, cabangId: number) =>
+    apiClient.get(`/report/trend?mode=${mode}&year=${year}&cabangId=${cabangId}`),
+  // Perbandingan antar cabang (time-series per cabang) untuk grafik
+  compare: (mode: 'bulanan' | 'tahunan', year: number, cabangIds: number[]) =>
+    apiClient.get(`/report/compare?mode=${mode}&year=${year}&cabangIds=${cabangIds.join(',')}`),
 };
 
 export default apiClient;

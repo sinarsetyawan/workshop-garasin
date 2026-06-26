@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
+import { formatCurrency, formatCurrencyCompact, formatNumber } from '@/lib/format';
 
 export interface TrendPoint {
   label: string;
@@ -22,27 +23,6 @@ interface TrendChartsProps {
   data: TrendPoint[];
   loading?: boolean;
 }
-
-// ─── Formatters ──────────────────────────────────────────────────────────────
-
-const rupiahFull = (v: number) =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(v);
-
-// Compact Rupiah untuk sumbu Y, mis. "Rp 1,2 jt", "Rp 850 rb"
-const rupiahCompact = (v: number) => {
-  const abs = Math.abs(v);
-  if (abs >= 1_000_000_000) return `Rp ${(v / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
-  if (abs >= 1_000_000) return `Rp ${(v / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
-  if (abs >= 1_000) return `Rp ${(v / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;
-  return `Rp ${v.toLocaleString('id-ID')}`;
-};
-
-const intNumber = (v: number) => new Intl.NumberFormat('id-ID').format(v);
 
 // ─── Tooltip ─────────────────────────────────────────────────────────────────
 
@@ -132,13 +112,13 @@ export default function TrendCharts({ data, loading }: TrendChartsProps) {
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={{ stroke: '#e2e8f0' }} />
               <YAxis
-                tickFormatter={rupiahCompact}
+                tickFormatter={formatCurrencyCompact}
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 tickLine={false}
                 axisLine={false}
                 width={70}
               />
-              <Tooltip content={<ChartTooltip format={rupiahFull} />} />
+              <Tooltip content={<ChartTooltip format={formatCurrency} />} />
               <Line
                 type="monotone"
                 dataKey="pendapatan"
@@ -165,13 +145,13 @@ export default function TrendCharts({ data, loading }: TrendChartsProps) {
               <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#64748b' }} tickLine={false} axisLine={{ stroke: '#e2e8f0' }} />
               <YAxis
                 allowDecimals={false}
-                tickFormatter={intNumber}
+                tickFormatter={formatNumber}
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 tickLine={false}
                 axisLine={false}
                 width={40}
               />
-              <Tooltip content={<ChartTooltip format={intNumber} />} cursor={{ fill: '#f1f5f9' }} />
+              <Tooltip content={<ChartTooltip format={formatNumber} />} cursor={{ fill: '#f1f5f9' }} />
               <Bar dataKey="kendaraan" name="Kendaraan Servis" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={48} />
             </BarChart>
           </ResponsiveContainer>

@@ -8,6 +8,17 @@ export const formatCurrency = (amount: number) =>
     minimumFractionDigits: 0,
   }).format(amount || 0);
 
+// Rupiah ringkas untuk sumbu Y chart, mis. "Rp 1,2 jt", "Rp 850 rb"
+export const formatCurrencyCompact = (v: number) => {
+  const abs = Math.abs(v);
+  if (abs >= 1_000_000_000) return `Rp ${(v / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
+  if (abs >= 1_000_000) return `Rp ${(v / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
+  if (abs >= 1_000) return `Rp ${(v / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;
+  return `Rp ${(v || 0).toLocaleString('id-ID')}`;
+};
+
+export const formatNumber = (v: number) => new Intl.NumberFormat('id-ID').format(v || 0);
+
 export const formatDate = (s: string | null | undefined) =>
   s
     ? new Date(s).toLocaleDateString('id-ID', {
