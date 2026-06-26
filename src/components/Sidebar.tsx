@@ -245,7 +245,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       submenu: [
         { title: 'Laporan Harian', href: '/report/daily', permission: 'MENU_REPORT_DAILY' },
         { title: 'Laporan Bulanan', href: '/report/monthly', permission: 'MENU_REPORT_MONTHLY' },
-        { title: 'Laporan Tahunan', href: '/report/yearly', permission: 'MENU_REPORT_YEARLY' }
+        { title: 'Laporan Tahunan', href: '/report/yearly', permission: 'MENU_REPORT_YEARLY' },
+        { title: 'Grafik', href: '/report/grafik', permission: 'MENU_REPORT_GRAFIK' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
