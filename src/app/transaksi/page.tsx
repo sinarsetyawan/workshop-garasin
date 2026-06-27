@@ -333,11 +333,12 @@ export default function TransaksiPage() {
       const [resLayanan, resBarang, resMekanik] = await Promise.all([
         layananApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
         barangApi.getAll({ perPage: 100, status: 'AKTIF' }).catch(() => null),
-        mekanikApi.getAll({ perPage: 100, status: '1' }).catch(() => null),
+        // Hanya mekanik yang ditempatkan (membership aktif) di cabang aktif sesi.
+        mekanikApi.getByCabang().catch(() => null),
       ]);
       if (resLayanan?.status) setLayananMaster(resLayanan.data?.data ?? []);
       if (resBarang?.status) setBarangMaster(resBarang.data?.data ?? []);
-      if (resMekanik?.status) setMekanikMaster(resMekanik.data?.data ?? []);
+      if (resMekanik?.status) setMekanikMaster((resMekanik.data as any)?.data ?? resMekanik.data ?? []);
     } catch (err) { console.error('Failed to load master data', err); }
   };
 

@@ -3,10 +3,26 @@
 // inject HTML, lalu window.print().
 
 import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 
 export interface LabelItem {
   kodeBarang: string;
   namaBarang: string;
+}
+
+export type LabelType = 'qr' | 'barcode';
+
+/** Render kode menjadi data URL barcode (CODE128) lewat canvas browser. */
+function barcodeDataUrl(kode: string): string {
+  const canvas = document.createElement('canvas');
+  JsBarcode(canvas, kode, {
+    format: 'CODE128',
+    width: 2,
+    height: 60,
+    margin: 4,
+    displayValue: false,
+  });
+  return canvas.toDataURL('image/png');
 }
 
 function escapeHtml(s: string): string {
@@ -19,13 +35,15 @@ function escapeHtml(s: string): string {
 }
 
 /**
- * Cetak label QR untuk daftar barang. Tiap barang dicetak sebanyak
- * `copiesPerItem` lembar. Tiap label = QR (encode kodeBarang) + kode + nama,
- * lebar 80mm, dengan page-break antar label agar mudah dipotong.
+ * Cetak label untuk daftar barang. Tiap barang dicetak sebanyak
+ * `copiesPerItem` lembar. Tiap label = kode visual (QR atau barcode) + kode +
+ * nama, lebar 80mm, dengan page-break antar label agar mudah dipotong.
+ * `type` menentukan format kode: 'qr' (default) atau 'barcode' (CODE128).
  */
 export async function printBarangLabels(
   items: LabelItem[],
   copiesPerItem: number,
+  type: LabelType = 'qr',
 ): Promise<void> {
   const copies = Math.max(1, Math.floor(copiesPerItem || 1));
   const valid = items.filter(it => it.kodeBarang);
@@ -33,25 +51,28 @@ export async function printBarangLabels(
     throw new Error('Tidak ada barang dengan kode untuk dicetak.');
   }
 
-  // Generate QR data URL per kode unik (hindari render ulang untuk salinan).
-  const qrByKode = new Map<string, string>();
+  // Generate data URL per kode unik (hindari render ulang untuk salinan).
+  const imgByKode = new Map<string, string>();
   for (const it of valid) {
-    if (!qrByKode.has(it.kodeBarang)) {
-      const url = await QRCode.toDataURL(it.kodeBarang, {
-        margin: 1,
-        width: 240,
-        errorCorrectionLevel: 'M',
-      });
-      qrByKode.set(it.kodeBarang, url);
+    if (!imgByKode.has(it.kodeBarang)) {
+      const url = type === 'barcode'
+        ? barcodeDataUrl(it.kodeBarang)
+        : await QRCode.toDataURL(it.kodeBarang, {
+            margin: 1,
+            width: 240,
+            errorCorrectionLevel: 'M',
+          });
+      imgByKode.set(it.kodeBarang, url);
     }
   }
 
+  const imgClass = type === 'barcode' ? 'barcode' : 'qr';
   const labels: string[] = [];
   for (const it of valid) {
-    const qr = qrByKode.get(it.kodeBarang)!;
+    const img = imgByKode.get(it.kodeBarang)!;
     const block = `
       <div class="label">
-        <img class="qr" src="${qr}" alt="QR ${escapeHtml(it.kodeBarang)}" />
+        <img class="${imgClass}" src="${img}" alt="${escapeHtml(it.kodeBarang)}" />
         <div class="kode">${escapeHtml(it.kodeBarang)}</div>
         <div class="nama">${escapeHtml(it.namaBarang || '')}</div>
       </div>`;
@@ -83,6 +104,7 @@ export async function printBarangLabels(
     }
     .label:last-child { page-break-after: auto; break-after: auto; }
     .qr { width: 28mm; height: 28mm; display: block; margin: 0 auto 1.5mm; }
+    .barcode { width: 70mm; height: 16mm; display: block; margin: 0 auto 1.5mm; object-fit: contain; }
     .kode { font-size: 14px; font-weight: 700; letter-spacing: 1px; }
     .nama {
       font-size: 11px;

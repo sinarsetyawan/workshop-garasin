@@ -489,7 +489,7 @@ export default function BarangPage() {
                                   <button
                                     onClick={() => openPrintModal([item])}
                                     className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                                    title="Cetak Label QR"
+                                    title="Cetak Label"
                                   >
                                     <PrinterIcon className="h-4 w-4" />
                                   </button>
@@ -551,7 +551,7 @@ export default function BarangPage() {
                               <button
                                 onClick={() => openPrintModal([item])}
                                 className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
-                                title="Cetak Label QR"
+                                title="Cetak Label"
                               >
                                 <PrinterIcon className="h-4 w-4" />
                               </button>
@@ -841,7 +841,7 @@ export default function BarangPage() {
           </div>
         </Modal>
 
-        {/* ── Modal Cetak Label QR ── */}
+        {/* ── Modal Cetak Label (QR / Barcode) ── */}
         <PrintLabelModal
           open={showPrintModal}
           onClose={() => setShowPrintModal(false)}

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import FormField from '@/components/ui/FormField';
 import { showSuccess, showError } from '@/lib/toast';
-import { printBarangLabels } from '@/lib/label-printer';
+import { printBarangLabels, type LabelType } from '@/lib/label-printer';
 import { PrinterIcon } from '@/components/Icons';
 import type { Barang } from '@/types/barang';
 
@@ -16,6 +16,7 @@ interface PrintLabelModalProps {
 
 export default function PrintLabelModal({ open, onClose, items }: PrintLabelModalProps) {
   const [copies, setCopies] = useState(1);
+  const [labelType, setLabelType] = useState<LabelType>('qr');
   const [isPrinting, setIsPrinting] = useState(false);
 
   const totalLabels = items.length * copies;
@@ -28,6 +29,7 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
       await printBarangLabels(
         items.map(it => ({ kodeBarang: it.kodeBarang, namaBarang: it.namaBarang })),
         copies,
+        labelType,
       );
       showSuccess(`Menyiapkan ${totalLabels} label untuk dicetak`);
       onClose();
@@ -39,8 +41,35 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Cetak Label QR" contentClassName="max-w-md">
+    <Modal open={open} onClose={onClose} title="Cetak Label" contentClassName="max-w-md">
       <div className="space-y-4">
+        <FormField label="Jenis Label" htmlFor="labelType">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setLabelType('qr')}
+              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                labelType === 'qr'
+                  ? 'border-blue-500 bg-blue-50 text-blue-700'
+                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              QR Code
+            </button>
+            <button
+              type="button"
+              onClick={() => setLabelType('barcode')}
+              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                labelType === 'barcode'
+                  ? 'border-blue-500 bg-blue-50 text-blue-700'
+                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+              }`}
+            >
+              Barcode
+            </button>
+          </div>
+        </FormField>
+
         <FormField
           label="Jumlah Salinan per Barang"
           htmlFor="copies"

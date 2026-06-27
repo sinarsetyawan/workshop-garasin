@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { mekanikApi } from '@/lib/api';
+import { mekanikApi, cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
@@ -25,8 +25,14 @@ interface Mekanik {
   pengalaman: string;
   alamat: string;
   status: string; // "0" = non-aktif, "1" = aktif
+  cabangIds?: number[];
   createdAt: string;
   updatedAt: string | null;
+}
+
+interface Cabang {
+  id: number;
+  namaCabang: string;
 }
 
 interface PaginationInfo {
@@ -42,6 +48,7 @@ interface PaginationInfo {
 
 export default function MekanikPage() {
   const [mekanikList, setMekanikList] = useState<Mekanik[]>([]);
+  const [cabangList, setCabangList] = useState<Cabang[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -65,6 +72,7 @@ export default function MekanikPage() {
     pengalaman: '',
     alamat: '',
     status: '1',
+    cabangIds: [] as number[],
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -114,10 +122,29 @@ export default function MekanikPage() {
     return () => clearTimeout(timer);
   }, [inputSearch]);
 
+  // Muat daftar cabang sekali (untuk penempatan/membership mekanik)
+  useEffect(() => {
+    const loadCabang = async () => {
+      try {
+        const res: any = await cabangApi.getAll({ limit: 100, status: '1' });
+        const items = res?.data?.data ?? res?.data ?? [];
+        setCabangList(
+          (items as any[]).map(c => ({
+            id: c.id,
+            namaCabang: c.nama_cabang ?? c.namaCabang ?? c.nama ?? `Cabang ${c.id}`,
+          })),
+        );
+      } catch (err) {
+        console.error('Gagal memuat cabang', err);
+      }
+    };
+    loadCabang();
+  }, []);
+
   // ─── Form ───────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ nama: '', noHp: '', email: '', spesialisasi: '', pengalaman: '', alamat: '', status: '1' });
+    setFormData({ nama: '', noHp: '', email: '', spesialisasi: '', pengalaman: '', alamat: '', status: '1', cabangIds: [] });
     setEditingMekanik(null);
     setShowModal(false);
   };
@@ -125,6 +152,15 @@ export default function MekanikPage() {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const toggleCabang = (id: number) => {
+    setFormData(prev => ({
+      ...prev,
+      cabangIds: prev.cabangIds.includes(id)
+        ? prev.cabangIds.filter(c => c !== id)
+        : [...prev.cabangIds, id],
+    }));
   };
 
   const handleEdit = (item: Mekanik) => {
@@ -137,6 +173,7 @@ export default function MekanikPage() {
       pengalaman: item.pengalaman || '',
       alamat: item.alamat || '',
       status: item.status || '1',
+      cabangIds: item.cabangIds ?? [],
     });
     setShowModal(true);
   };
@@ -145,6 +182,10 @@ export default function MekanikPage() {
     e.preventDefault();
     if (!formData.nama.trim()) {
       showError('Nama mekanik wajib diisi');
+      return;
+    }
+    if (formData.cabangIds.length === 0) {
+      showError('Pilih minimal satu cabang penempatan');
       return;
     }
 
@@ -161,6 +202,7 @@ export default function MekanikPage() {
           pengalaman: formData.pengalaman.trim(),
           alamat: formData.alamat.trim(),
           status: formData.status,
+          cabangIds: formData.cabangIds,
         });
         showSuccess('Mekanik berhasil diperbarui');
       } else {
@@ -172,6 +214,7 @@ export default function MekanikPage() {
           pengalaman: formData.pengalaman.trim(),
           alamat: formData.alamat.trim(),
           status: formData.status,
+          cabangIds: formData.cabangIds,
         });
         showSuccess('Mekanik berhasil ditambahkan');
       }
@@ -572,6 +615,33 @@ export default function MekanikPage() {
                       value={formData.alamat}
                       onChange={handleChange}
                     />
+                  </div>
+
+                  {/* Cabang Penempatan (membership) */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Cabang Penempatan <span className="text-red-500">*</span>
+                    </label>
+                    <p className="text-xs text-gray-500 mb-2">
+                      Mekanik hanya muncul pada transaksi di cabang yang dipilih.
+                    </p>
+                    {cabangList.length === 0 ? (
+                      <p className="text-sm text-gray-400">Belum ada data cabang.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto rounded-lg border border-gray-200 p-3">
+                        {cabangList.map(cab => (
+                          <label key={cab.id} className="flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 rounded border-gray-300"
+                              checked={formData.cabangIds.includes(cab.id)}
+                              onChange={() => toggleCabang(cab.id)}
+                            />
+                            <span className="text-sm text-gray-700">{cab.namaCabang}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Status */}

@@ -34,6 +34,8 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/report/daily': 'MENU_REPORT_DAILY',
   '/report/monthly': 'MENU_REPORT_MONTHLY',
   '/report/yearly': 'MENU_REPORT_YEARLY',
+  // Performa per role
+  '/performa': 'MENU_PERFORMA',
   // Jadwal (per-submenu)
   '/jadwal/operasional': 'MENU_JADWAL_OPERASIONAL',
   '/jadwal/operasional-khusus': 'MENU_JADWAL_LIBUR',

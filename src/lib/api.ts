@@ -576,6 +576,8 @@ export const mekanikApi = {
     return apiClient.get<PaginationResponse<MekanikData>>(`/mekanik?${queryParams.toString()}`);
   },
   getAktif: () => apiClient.get('/mekanik/aktif'),
+  // Mekanik aktif pada cabang aktif sesi (atau cabang override SuperAdmin).
+  getByCabang: () => apiClient.get<MekanikData[]>('/mekanik/by-cabang'),
   getById: (id: number) => apiClient.get(`/mekanik/${id}`),
   create: (data: {
     nama: string;
@@ -585,6 +587,7 @@ export const mekanikApi = {
     pengalaman: string;
     alamat: string;
     status: string;
+    cabangIds?: number[];
   }) => apiClient.post('/mekanik', data),
   update: (data: {
     id: number;
@@ -595,6 +598,7 @@ export const mekanikApi = {
     pengalaman: string;
     alamat: string;
     status: string;
+    cabangIds?: number[];
   }) => apiClient.post('/mekanik/update-mekanik', data),
   delete: (id: number) => apiClient.delete(`/mekanik/${id}`),
 };
@@ -1275,6 +1279,42 @@ export const reportApi = {
   // Perbandingan antar cabang (time-series per cabang) untuk grafik
   compare: (mode: 'bulanan' | 'tahunan', year: number, cabangIds: number[]) =>
     apiClient.get(`/report/compare?mode=${mode}&year=${year}&cabangIds=${cabangIds.join(',')}`),
+};
+
+// Performa per role (cabangId 0 = gabungan semua cabang)
+export interface PerformaMekanikRow {
+  mekanikId: number;
+  kodeMekanik: string;
+  nama: string;
+  jumlahLayanan: number;
+  totalDurasiMenit: number;
+  totalNilai: number;
+}
+export interface PerformaKasirRow {
+  userId: number;
+  nama: string;
+  jumlahServis: number;
+  nilaiServis: number;
+  jumlahPenjualan: number;
+  nilaiPenjualan: number;
+  totalTransaksi: number;
+  totalNilai: number;
+}
+export interface PerformaGudangRow {
+  userId: number;
+  nama: string;
+  totalMasuk: number;
+  totalKeluar: number;
+  jumlahPenyesuaian: number;
+}
+
+export const performaApi = {
+  getMekanik: (start: string, end: string, cabangId: number) =>
+    apiClient.get<PerformaMekanikRow[]>(`/performa/mekanik?start=${start}&end=${end}&cabangId=${cabangId}`),
+  getKasir: (start: string, end: string, cabangId: number) =>
+    apiClient.get<PerformaKasirRow[]>(`/performa/kasir?start=${start}&end=${end}&cabangId=${cabangId}`),
+  getGudang: (start: string, end: string, cabangId: number) =>
+    apiClient.get<PerformaGudangRow[]>(`/performa/gudang?start=${start}&end=${end}&cabangId=${cabangId}`),
 };
 
 export default apiClient;
