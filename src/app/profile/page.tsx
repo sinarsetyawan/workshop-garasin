@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,6 +19,16 @@ import {
   MapPinIcon,
   EnvelopeIcon,
 } from '@/components/Icons';
+
+// Leaflet butuh `window`, jadi map picker dimuat client-only (tanpa SSR).
+const CabangMapPicker = dynamic(() => import('@/components/CabangMapPicker'), {
+  ssr: false,
+  loading: () => (
+    <div className="h-72 w-full rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center text-sm text-gray-400">
+      Memuat peta…
+    </div>
+  ),
+});
 
 type Tab = 'akun' | 'perusahaan' | 'cabang';
 
@@ -60,7 +71,13 @@ export default function ProfilPage() {
   const [cabangSaving, setCabangSaving] = useState(false);
   const [isEditingCabang, setIsEditingCabang] = useState(false);
   const [cabangDetail, setCabangDetail] = useState<any>(null);
-  const [cabangForm, setCabangForm] = useState({ namaCabang: '', alamat: '', telepon: '' });
+  const [cabangForm, setCabangForm] = useState<{
+    namaCabang: string;
+    alamat: string;
+    telepon: string;
+    latitude: number | null;
+    longitude: number | null;
+  }>({ namaCabang: '', alamat: '', telepon: '', latitude: null, longitude: null });
 
   // ── Init profil ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -139,6 +156,8 @@ export default function ProfilPage() {
           namaCabang: d.nama_cabang || '',
           alamat: d.alamat || '',
           telepon: d.telepon || '',
+          latitude: d.latitude != null ? Number(d.latitude) : null,
+          longitude: d.longitude != null ? Number(d.longitude) : null,
         });
       }
     } catch {
@@ -245,6 +264,8 @@ export default function ProfilPage() {
         nama_cabang: cabangForm.namaCabang,
         alamat: cabangForm.alamat,
         telepon: cabangForm.telepon,
+        latitude: cabangForm.latitude,
+        longitude: cabangForm.longitude,
       });
       showSuccess('Data cabang berhasil diperbarui');
       setIsEditingCabang(false);
@@ -861,6 +882,30 @@ export default function ProfilPage() {
                             <p className="text-sm text-gray-900 font-medium">{cabangDetail?.alamat || '—'}</p>
                           )}
                         </div>
+
+                        {/* Lokasi (Peta OpenStreetMap) */}
+                        <div className="md:col-span-2">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="block text-xs font-medium text-gray-500 uppercase tracking-wide">
+                              Lokasi di Peta
+                            </label>
+                            {isEditingCabang && (cabangForm.latitude != null || cabangForm.longitude != null) && (
+                              <button
+                                type="button"
+                                onClick={() => setCabangForm(p => ({ ...p, latitude: null, longitude: null }))}
+                                className="text-xs text-red-500 hover:text-red-600 font-medium"
+                              >
+                                Hapus titik
+                              </button>
+                            )}
+                          </div>
+                          <CabangMapPicker
+                            lat={cabangForm.latitude}
+                            lng={cabangForm.longitude}
+                            editable={isEditingCabang}
+                            onChange={(la, ln) => setCabangForm(p => ({ ...p, latitude: la, longitude: ln }))}
+                          />
+                        </div>
                       </div>
 
                       {isEditingCabang && (
@@ -873,6 +918,8 @@ export default function ProfilPage() {
                                 namaCabang: cabangDetail?.nama_cabang || '',
                                 alamat: cabangDetail?.alamat || '',
                                 telepon: cabangDetail?.telepon || '',
+                                latitude: cabangDetail?.latitude != null ? Number(cabangDetail.latitude) : null,
+                                longitude: cabangDetail?.longitude != null ? Number(cabangDetail.longitude) : null,
                               });
                             }}
                             className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"

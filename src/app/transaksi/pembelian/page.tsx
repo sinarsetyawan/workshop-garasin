@@ -18,6 +18,7 @@ import {
     PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import {
     connectAndPrint,
     requestSerialPort,
@@ -1495,8 +1496,8 @@ export default function BeliPage() {
                                 <div className="space-y-4">
                                     <div>
                                         <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">Keterangan Internal</label>
-                                        <textarea
-                                            className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all resize-none"
+                                        <AutoGrowTextarea
+                                            className="w-full px-3 py-2.5 bg-gray-50/50 border border-gray-200 rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all"
                                             rows={3} placeholder="Tuliskan keterangan..." value={keterangan} onChange={e => setKeterangan(e.target.value)}
                                         />
                                     </div>

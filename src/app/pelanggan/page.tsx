@@ -8,7 +8,7 @@ import Layout from '@/components/Layout';
 import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 import Modal from '@/components/ui/Modal';
 import StatusBadge from '@/components/ui/StatusBadge';
 import {
@@ -28,6 +28,10 @@ interface Pelanggan {
   email: string;
   jenis_kendaraan: string;
   no_polisi: string;
+  tanggal_lahir?: string | null;
+  jenis_kelamin?: string | null;
+  email_verified?: boolean;
+  last_login_at?: string | null;
   created_at: string;
   updated_at: string;
   riwayat_transaksi?: any[];
@@ -1226,6 +1230,34 @@ export default function PelangganPage() {
                   <div className="bg-gray-50 rounded-lg p-3 sm:col-span-2">
                     <p className="text-[11px] text-gray-500 uppercase font-semibold">Alamat</p>
                     <p className="text-sm text-gray-900 mt-1">{selectedPelangganBiodata.alamat || '-'}</p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Tanggal Lahir</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-1">
+                      {selectedPelangganBiodata.tanggal_lahir ? formatDate(selectedPelangganBiodata.tanggal_lahir) : '-'}
+                    </p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Jenis Kelamin</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-1">
+                      {selectedPelangganBiodata.jenis_kelamin === 'L'
+                        ? 'Laki-laki'
+                        : selectedPelangganBiodata.jenis_kelamin === 'P'
+                          ? 'Perempuan'
+                          : selectedPelangganBiodata.jenis_kelamin || '-'}
+                    </p>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Email Terverifikasi</p>
+                    <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${selectedPelangganBiodata.email_verified ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
+                      {selectedPelangganBiodata.email_verified ? 'Terverifikasi' : 'Belum'}
+                    </span>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <p className="text-[11px] text-gray-500 uppercase font-semibold">Login Terakhir</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-1">
+                      {selectedPelangganBiodata.last_login_at ? formatDateTime(selectedPelangganBiodata.last_login_at) : '-'}
+                    </p>
                   </div>
                   <div className="bg-gray-50 rounded-lg p-3">
                     <p className="text-[11px] text-gray-500 uppercase font-semibold">Terdaftar Sejak</p>

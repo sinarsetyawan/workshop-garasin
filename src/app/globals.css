@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @plugin "daisyui";
 @import "react-datepicker/dist/react-datepicker.css";
+@import "leaflet/dist/leaflet.css";
 
 @layer base {
   * {

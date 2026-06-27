@@ -30,6 +30,7 @@ import {
 } from '@/lib/constants';
 import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
+import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import type { PaginationInfo } from '@/types/api';
 import type {
   Transaksi,
@@ -2067,11 +2068,11 @@ export default function TransaksiPage() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-bold-400 uppercase tracking-widest mb-1.5">Keluhan</label>
-                    <textarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 resize-none font-medium" rows={2} placeholder="Keluhan yang dirasakan pelanggan..." value={keluhan} onChange={e => setKeluhan(e.target.value)} />
+                    <AutoGrowTextarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 font-medium" rows={2} placeholder="Keluhan yang dirasakan pelanggan..." value={keluhan} onChange={e => setKeluhan(e.target.value)} />
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-bold-400 uppercase tracking-widest mb-1.5">Keterangan</label>
-                    <textarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 resize-none font-medium" rows={2} placeholder="Tambahkan keterangan servis jika ada..." value={keterangan} onChange={e => setKeterangan(e.target.value)} />
+                    <AutoGrowTextarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 font-medium" rows={2} placeholder="Tambahkan keterangan servis jika ada..." value={keterangan} onChange={e => setKeterangan(e.target.value)} />
                   </div>
                 </div>
               </div>

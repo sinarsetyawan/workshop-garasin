@@ -31,6 +31,7 @@ import {
   PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 
 
 interface Penjualan {
@@ -1915,7 +1916,7 @@ export default function JualPage() {
                   <h3 className="font-bold text-gray-900 tracking-wide text-sm uppercase">Catatan Transaksi</h3>
                 </div>
                 <div>
-                  <textarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 resize-none font-medium" rows={3} placeholder="Tambahkan keterangan jika ada..." value={keterangan} onChange={e => setKeterangan(e.target.value)} />
+                  <AutoGrowTextarea className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-100 transition-all placeholder:text-gray-400 font-medium" rows={3} placeholder="Tambahkan keterangan jika ada..." value={keterangan} onChange={e => setKeterangan(e.target.value)} />
                 </div>
               </div>
 

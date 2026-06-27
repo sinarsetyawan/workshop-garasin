@@ -790,9 +790,9 @@ export const cabangApi = {
     return apiClient.get(`/cabang?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get(`/cabang/${id}`),
-  create: (data: { nama_cabang: string; alamat?: string; telepon?: string }) =>
+  create: (data: { nama_cabang: string; alamat?: string; telepon?: string; latitude?: number | null; longitude?: number | null }) =>
     apiClient.post('/cabang', data),
-  update: (id: number, data: { nama_cabang: string; alamat?: string; telepon?: string }) =>
+  update: (id: number, data: { nama_cabang: string; alamat?: string; telepon?: string; latitude?: number | null; longitude?: number | null }) =>
     apiClient.put(`/cabang/${id}`, data),
   delete: (id: number) => apiClient.delete(`/cabang/${id}`),
   search: (keyword: string) => apiClient.get(`/cabang/search?keyword=${encodeURIComponent(keyword)}`),
