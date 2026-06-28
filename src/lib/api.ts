@@ -127,6 +127,10 @@ class ApiClient {
   }
 
   private async request<T = any>(method: string, endpoint: string, body?: any): Promise<ApiResponse<T>> {
+    // SuperAdmin tenant override (?perusahaanId=X[&cabangId=Y]) berlaku untuk SEMUA
+    // method — bukan hanya GET — agar operasi write (POST/PUT/DELETE/PATCH) ikut
+    // ter-scope ke perusahaan yang sedang dipilih SuperAdmin. No-op bila override null.
+    const url = _superAdminPerusahaanId ? appendSuperAdminParams(endpoint) : endpoint;
     const init: RequestInit = {
       method,
       credentials: 'include',
@@ -135,14 +139,13 @@ class ApiClient {
     if (body !== undefined) {
       init.body = JSON.stringify(body);
     }
-    const makeRequest = () => fetch(`${API_BASE_URL}${endpoint}`, init);
+    const makeRequest = () => fetch(`${API_BASE_URL}${url}`, init);
     const response = await makeRequest();
     return this.handleResponse<T>(response, makeRequest);
   }
 
   async get<T = any>(endpoint: string): Promise<ApiResponse<T>> {
-    const url = _superAdminPerusahaanId ? appendSuperAdminParams(endpoint) : endpoint;
-    return this.request<T>('GET', url);
+    return this.request<T>('GET', endpoint);
   }
 
   async post<T = any>(endpoint: string, data: any): Promise<ApiResponse<T>> {
@@ -258,11 +261,12 @@ export const merchantApi = {
 
 // Pelanggan API
 export const pelangganApi = {
-  getAll: (params?: { page?: string; limit?: string; search?: string; search_type?: string }) => {
+  getAll: (params?: { page?: string; limit?: string; search?: string; search_type?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     if (params?.page) queryParams.append('page', params.page);
     if (params?.limit) queryParams.append('limit', params.limit);
     if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
     const queryString = queryParams.toString();
     return apiClient.get(`/pelanggan${queryString ? `?${queryString}` : ''}`);
   },

@@ -35,6 +35,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
   const pathname = usePathname();
   const { hasPermission, needsOnboarding, isSuperAdmin } = useAuth();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const pendingScrollRef = useRef<string | null>(null);
 
   const { selectedPerusahaan, selectedCabang, selectPerusahaan, selectCabang, clearSelection } = useSuperAdmin();
   const [perusahaanList, setPerusahaanList] = useState<PerusahaanOption[]>([]);
@@ -88,13 +89,16 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (isMinimized) {
       onToggleMinimize(); // expand when clicking submenu while minimized
       setOpenSubmenus([title]);
+      pendingScrollRef.current = title;
       return;
     }
-    setOpenSubmenus(prev =>
-      prev.includes(title)
-        ? prev.filter(item => item !== title)
-        : [...prev, title]
-    );
+    setOpenSubmenus(prev => {
+      const isOpening = !prev.includes(title);
+      pendingScrollRef.current = isOpening ? title : null;
+      return isOpening
+        ? [...prev, title]
+        : prev.filter(item => item !== title);
+    });
   };
 
   useEffect(() => {
@@ -104,6 +108,12 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     }
     if (pathname.startsWith('/master')) {
       setOpenSubmenus(prev => prev.includes('Master') ? prev : [...prev, 'Master']);
+    }
+    if (pathname.startsWith('/performa')) {
+      setOpenSubmenus(prev => prev.includes('Performa') ? prev : [...prev, 'Performa']);
+    }
+    if (pathname.startsWith('/layanan')) {
+      setOpenSubmenus(prev => prev.includes('Layanan') ? prev : [...prev, 'Layanan']);
     }
     if (pathname.startsWith('/report')) {
       setOpenSubmenus(prev => prev.includes('Report') ? prev : [...prev, 'Report']);
@@ -132,14 +142,24 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (!scrollContainerRef.current) return;
     const activeEl = scrollContainerRef.current.querySelector<HTMLElement>('[data-menu-active="true"]');
     if (activeEl) {
-      activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [pathname]);
+
+  useEffect(() => {
+    const title = pendingScrollRef.current;
+    if (!title || !scrollContainerRef.current) return;
+    const el = scrollContainerRef.current.querySelector<HTMLElement>(
+      `[data-submenu-title="${CSS.escape(title)}"]`
+    );
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    pendingScrollRef.current = null;
+  }, [openSubmenus]);
 
   const menuItems: MenuItem[] = [
     {
       title: 'Dashboard',
-      href: '/',
+      href: '/dashboard',
       permission: 'MENU_DASHBOARD',
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -555,7 +575,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                     <button
                       onClick={() => toggleSubmenu(item.title)}
                       data-menu-active={isActive || undefined}
-                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
+                      data-submenu-title={item.title}
+                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 scroll-mt-4 transition-all duration-200 ${isActive ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:bg-slate-50 hover:text-blue-600'
                         }`}
                       title={isMinimized ? item.title : ''}
                     >

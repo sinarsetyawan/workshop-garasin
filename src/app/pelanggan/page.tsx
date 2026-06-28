@@ -30,6 +30,7 @@ interface Pelanggan {
   no_polisi: string;
   tanggal_lahir?: string | null;
   jenis_kelamin?: string | null;
+  membership_status?: string | null;
   email_verified?: boolean;
   last_login_at?: string | null;
   created_at: string;
@@ -154,11 +155,13 @@ interface HistoriServiceDetail {
 }
 
 export default function PelangganPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, isSuperAdmin } = useAuth();
   const [pelanggan, setPelanggan] = useState<Pelanggan[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  // Filter status keanggotaan: '1' aktif (default), '0' nonaktif, '' semua
+  const [membershipFilter, setMembershipFilter] = useState('1');
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
   const [searchInfo, setSearchInfo] = useState<SearchInfo | null>(null);
@@ -182,6 +185,14 @@ export default function PelangganPage() {
     kilometer_terakhir: 0,
   });
   const [daftarKendaraan, setDaftarKendaraan] = useState<DaftarKendaraan[]>([]);
+  // Password sementara hasil create (ditampilkan sekali ke admin mitra)
+  const [tempPwInfo, setTempPwInfo] = useState<{
+    nama: string;
+    email: string;
+    password: string;
+    expiredAt: string | null;
+  } | null>(null);
+  const [tempPwCopied, setTempPwCopied] = useState(false);
   // Deteksi pelanggan global (lintas perusahaan) saat input email/no_hp
   const [lookupResult, setLookupResult] = useState<PelangganLookup | null>(null);
   const [isLinking, setIsLinking] = useState(false);
@@ -260,6 +271,18 @@ export default function PelangganPage() {
     return () => clearTimeout(timeoutId);
   }, [searchTerm]);
 
+  // Reload saat filter status keanggotaan berubah
+  const isFirstFilterRun = useRef(true);
+  useEffect(() => {
+    if (isFirstFilterRun.current) {
+      isFirstFilterRun.current = false;
+      return;
+    }
+    setCurrentPage(1);
+    loadPelanggan(1, searchTerm, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [membershipFilter]);
+
   const handleSearch = () => {
     setCurrentPage(1);
     loadPelanggan(1, searchTerm, true);
@@ -284,6 +307,10 @@ export default function PelangganPage() {
 
       if (search.trim()) {
         params.search = search.trim();
+      }
+
+      if (membershipFilter) {
+        params.status = membershipFilter;
       }
 
       const response = await pelangganApi.getAll(params);
@@ -320,7 +347,8 @@ export default function PelangganPage() {
           nama_pelanggan: formData.nama_pelanggan,
           no_hp: formData.no_hp,
           alamat: formData.alamat,
-          email: formData.email,
+          // Email hanya dikirim bila boleh diubah (SuperAdmin). Backend tetap penjaga utama.
+          ...(isSuperAdmin ? { email: formData.email } : {}),
           tanggal_lahir: formData.tanggal_lahir || null,
           jenis_kelamin: formData.jenis_kelamin || null,
         };
@@ -357,6 +385,16 @@ export default function PelangganPage() {
         const response = await pelangganApi.create(createData);
         if (response.status) {
           showSuccess('Pelanggan berhasil ditambahkan');
+          const tempPassword = (response.data as any)?.temporary_password as string | undefined;
+          if (tempPassword) {
+            setTempPwInfo({
+              nama: formData.nama_pelanggan,
+              email: formData.email,
+              password: tempPassword,
+              expiredAt: (response.data as any)?.password_expired_at ?? null,
+            });
+            setTempPwCopied(false);
+          }
           loadPelanggan(); // Reload data
           resetForm();
         } else {
@@ -714,6 +752,9 @@ export default function PelangganPage() {
     setDetailError('');
   };
 
+  // Email pelanggan terkunci saat edit kecuali user SuperAdmin.
+  const emailLocked = !!editingPelanggan && !isSuperAdmin;
+
   return (
     <ProtectedRoute>
       <Layout>
@@ -747,6 +788,28 @@ export default function PelangganPage() {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
+              </div>
+
+              {/* Filter status keanggotaan */}
+              <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1 self-start">
+                {[
+                  { value: '1', label: 'Aktif' },
+                  { value: '0', label: 'Nonaktif' },
+                  { value: '', label: 'Semua' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value || 'all'}
+                    type="button"
+                    onClick={() => setMembershipFilter(opt.value)}
+                    className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                      membershipFilter === opt.value
+                        ? 'bg-white text-blue-700 shadow-sm'
+                        : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -785,7 +848,16 @@ export default function PelangganPage() {
                           <UserCircleIcon className="h-6 w-6 text-blue-600" />
                         </div>
                         <div>
-                          <h3 className="font-semibold text-gray-900">{item.nama_pelanggan}</h3>
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-semibold text-gray-900">{item.nama_pelanggan}</h3>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                              item.membership_status === '0'
+                                ? 'bg-gray-200 text-gray-600'
+                                : 'bg-green-100 text-green-700'
+                            }`}>
+                              {item.membership_status === '0' ? 'Nonaktif' : 'Aktif'}
+                            </span>
+                          </div>
                           <p className="text-sm text-gray-600">{item.no_hp}</p>
                         </div>
                       </div>
@@ -976,11 +1048,17 @@ export default function PelangganPage() {
                       type="email"
                       id="email"
                       name="email"
-                      className="input-field"
+                      disabled={emailLocked}
+                      className={`input-field ${emailLocked ? 'bg-gray-100 cursor-not-allowed text-gray-500' : ''}`}
                       placeholder="agus@email.com"
                       value={formData.email || ''}
                       onChange={handleChange}
                     />
+                    {emailLocked && (
+                      <p className="mt-1 text-xs text-gray-500">
+                        Hanya SuperAdmin yang dapat mengubah email pelanggan.
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1243,6 +1321,68 @@ export default function PelangganPage() {
                   </div>
                 </form>
               </div>
+          </Modal>
+        )}
+
+        {/* Modal Password Sementara (tampil sekali setelah create) */}
+        {tempPwInfo && (
+          <Modal
+            open
+            onClose={() => setTempPwInfo(null)}
+            ariaLabel="Password Sementara"
+            contentClassName="max-w-md"
+          >
+            <div className="text-center">
+              <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                <svg className="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h2 className="text-lg font-bold text-gray-900">Pelanggan Berhasil Dibuat</h2>
+              <p className="text-sm text-gray-500 mt-1">
+                Password sementara untuk <span className="font-semibold text-gray-700">{tempPwInfo.nama}</span>
+              </p>
+            </div>
+
+            <div className="mt-5">
+              <label className="block text-[11px] uppercase font-semibold text-gray-500 mb-1">Password Sementara</label>
+              <div className="flex items-stretch gap-2">
+                <div className="flex-1 bg-gray-50 border border-dashed border-gray-300 rounded-lg px-4 py-3 font-mono text-lg font-bold tracking-widest text-gray-900 text-center select-all">
+                  {tempPwInfo.password}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(tempPwInfo.password);
+                    setTempPwCopied(true);
+                  }}
+                  className="btn-secondary px-4 whitespace-nowrap"
+                >
+                  {tempPwCopied ? 'Tersalin' : 'Salin'}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+              <p>
+                Password berlaku sampai{' '}
+                <span className="font-semibold">
+                  {tempPwInfo.expiredAt ? formatDateTime(tempPwInfo.expiredAt) : '1 hari'}
+                </span>
+                . Catat sekarang — tidak akan ditampilkan lagi.
+              </p>
+              {tempPwInfo.email ? (
+                <p className="mt-1">Password juga telah dikirim ke email <span className="font-semibold">{tempPwInfo.email}</span>.</p>
+              ) : (
+                <p className="mt-1">Pelanggan tidak punya email — sampaikan password ini secara manual.</p>
+              )}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button onClick={() => setTempPwInfo(null)} className="btn-primary">
+                Selesai
+              </button>
+            </div>
           </Modal>
         )}
 
