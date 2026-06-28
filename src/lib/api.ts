@@ -755,6 +755,8 @@ export const userApi = {
     update: (id: number, data: UserUpdatePayload) =>
       apiClient.post(`/users/cabang/update-user/${id}`, data),
     deactivate: (id: number) => apiClient.delete(`/users/cabang/${id}`),
+    lookup: (email: string) =>
+      apiClient.get(`/users/cabang/lookup?email=${encodeURIComponent(email)}`),
   },
 };
 

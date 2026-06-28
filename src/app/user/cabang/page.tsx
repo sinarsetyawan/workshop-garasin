@@ -110,6 +110,15 @@ export default function UserPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Pengecekan email terdaftar (mode tambah keanggotaan)
+  const [emailCheck, setEmailCheck] = useState<{
+    exists: boolean;
+    nama: string | null;
+    alreadyMember: boolean;
+  } | null>(null);
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  const isMembershipMode = !editingUser && !!emailCheck?.exists;
+
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -170,6 +179,37 @@ export default function UserPage() {
     return () => clearTimeout(t);
   }, [inputSearch]);
 
+  // Cek email terdaftar saat menambah user (debounced)
+  useEffect(() => {
+    if (!showModal || editingUser) return;
+    const email = formData.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailCheck(null);
+      setIsCheckingEmail(false);
+      return;
+    }
+    setIsCheckingEmail(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await userApi.cabang.lookup(email);
+        const data = (res as any)?.data;
+        setEmailCheck({
+          exists: !!data?.exists,
+          nama: data?.nama ?? null,
+          alreadyMember: !!data?.alreadyMember,
+        });
+        if (data?.exists && data?.nama) {
+          setFormData(prev => (prev.nama ? prev : { ...prev, nama: data.nama }));
+        }
+      } catch {
+        setEmailCheck(null);
+      } finally {
+        setIsCheckingEmail(false);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [formData.email, showModal, editingUser]);
+
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
@@ -183,12 +223,16 @@ export default function UserPage() {
       cabangId: '',
       status: '1',
     });
+    setEmailCheck(null);
+    setIsCheckingEmail(false);
     setEditingUser(null);
     setShowModal(false);
   };
 
   const handleAdd = () => {
     setEditingUser(null);
+    setEmailCheck(null);
+    setIsCheckingEmail(false);
     setFormData({
       email: '',
       password: '',
@@ -222,8 +266,13 @@ export default function UserPage() {
 
     if (!editingUser) {
       if (!formData.email.trim()) return showError('Email wajib diisi');
-      if (!formData.password.trim()) return showError('Password wajib diisi');
-      if (formData.password.length < 6) return showError('Password minimal 6 karakter');
+      if (emailCheck?.alreadyMember) {
+        return showError('Email ini sudah menjadi anggota perusahaan ini');
+      }
+      if (!isMembershipMode) {
+        if (!formData.password.trim()) return showError('Password wajib diisi');
+        if (formData.password.length < 6) return showError('Password minimal 6 karakter');
+      }
     }
     if (!formData.nama.trim()) return showError('Nama wajib diisi');
 
@@ -243,7 +292,9 @@ export default function UserPage() {
       } else {
         await userApi.cabang.create({
           email: formData.email.trim(),
-          password: formData.password,
+          // Mode keanggotaan: identitas sudah ada, password di-ignore backend.
+          // Kirim placeholder acak ≥6 char agar lolos validasi DTO.
+          password: isMembershipMode ? crypto.randomUUID().slice(0, 12) : formData.password,
           nama: formData.nama.trim(),
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
@@ -251,7 +302,9 @@ export default function UserPage() {
           cabangId: formData.cabangId ? Number(formData.cabangId) : undefined,
           status: formData.status,
         });
-        showSuccess('User berhasil ditambahkan');
+        showSuccess(isMembershipMode
+          ? 'User ditambahkan sebagai anggota cabang'
+          : 'User berhasil ditambahkan');
       }
       resetForm();
       await loadUsers(editingUser ? pagination.currentPage : 1);
@@ -578,6 +631,20 @@ export default function UserPage() {
                       {editingUser && (
                         <p className="text-xs text-gray-400 mt-1">Email tidak dapat diubah.</p>
                       )}
+                      {!editingUser && isCheckingEmail && (
+                        <p className="text-xs text-gray-400 mt-1">Mengecek email…</p>
+                      )}
+                      {!editingUser && emailCheck?.exists && emailCheck.alreadyMember && (
+                        <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-700">
+                          Email ini sudah menjadi anggota perusahaan ini.
+                        </div>
+                      )}
+                      {!editingUser && emailCheck?.exists && !emailCheck.alreadyMember && (
+                        <div className="mt-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 text-xs text-indigo-700">
+                          Email terdaftar atas nama <span className="font-semibold">{emailCheck.nama || '-'}</span>.
+                          User akan ditambahkan sebagai anggota cabang — password tidak diperlukan.
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -590,12 +657,16 @@ export default function UserPage() {
                         placeholder="Budi Santoso"
                         value={formData.nama}
                         onChange={e => setFormData(prev => ({ ...prev, nama: e.target.value }))}
+                        readOnly={isMembershipMode}
                         required
                       />
+                      {isMembershipMode && (
+                        <p className="text-xs text-gray-400 mt-1">Nama mengikuti data user terdaftar.</p>
+                      )}
                     </div>
                   </div>
 
-                  {!editingUser && (
+                  {!editingUser && !isMembershipMode && (
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
                         Password <span className="text-red-500">*</span>
@@ -713,13 +784,15 @@ export default function UserPage() {
                     type="submit"
                     form="user-form"
                     className="btn-primary w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || (!editingUser && !!emailCheck?.alreadyMember)}
                   >
                     {isSubmitting
                       ? 'Menyimpan...'
                       : editingUser
                         ? 'Perbarui User'
-                        : 'Tambah User'}
+                        : isMembershipMode
+                          ? 'Tambah Anggota'
+                          : 'Tambah User'}
                   </button>
                 </div>
               </div>
