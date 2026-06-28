@@ -403,7 +403,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       hasSubmenu: true,
       submenu: [
         { title: 'Cabang', href: '/user/cabang', permission: 'MENU_USER_CABANG' },
-        { title: 'Admin', href: '/user/admin', permission: 'MENU_USER_ADMIN' }
+        { title: 'Admin', href: '/user/admin', permission: 'MENU_USER_OWNER' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

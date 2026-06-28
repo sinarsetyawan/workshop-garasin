@@ -86,7 +86,6 @@ export default function UserPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [cabangFilter, setCabangFilter] = useState('');
-  const [perusahaanFilter, setPerusahaanFilter] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -106,11 +105,19 @@ export default function UserPage() {
     alamat: '',
     roleId: '',
     cabangId: '',
-    perusahaanId: '',
     status: '1',
     newPassword: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Pengecekan email terdaftar (mode tambah keanggotaan)
+  const [emailCheck, setEmailCheck] = useState<{
+    exists: boolean;
+    nama: string | null;
+    alreadyMember: boolean;
+  } | null>(null);
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  const isMembershipMode = !editingUser && !!emailCheck?.exists;
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -147,13 +154,12 @@ export default function UserPage() {
   const loadUsers = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      const res = await userApi.admin.getAll({
+      const res = await userApi.cabang.getAll({
         page,
         perPage: pagination.perPage,
         search: searchTerm || undefined,
         status: statusFilter || undefined,
         cabangId: cabangFilter ? Number(cabangFilter) : undefined,
-        perusahaanId: perusahaanFilter ? Number(perusahaanFilter) : undefined,
       });
       const resData = (res as any)?.data;
       const items: UserItem[] = resData?.data ?? [];
@@ -176,7 +182,7 @@ export default function UserPage() {
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, statusFilter, cabangFilter, perusahaanFilter, pagination.perPage]);
+  }, [searchTerm, statusFilter, cabangFilter, pagination.perPage]);
 
   useEffect(() => {
     loadUsers(1);
@@ -187,6 +193,37 @@ export default function UserPage() {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
+
+  // Cek email terdaftar saat menambah user (debounced)
+  useEffect(() => {
+    if (!showModal || editingUser) return;
+    const email = formData.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailCheck(null);
+      setIsCheckingEmail(false);
+      return;
+    }
+    setIsCheckingEmail(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await userApi.cabang.lookup(email);
+        const data = (res as any)?.data;
+        setEmailCheck({
+          exists: !!data?.exists,
+          nama: data?.nama ?? null,
+          alreadyMember: !!data?.alreadyMember,
+        });
+        if (data?.exists && data?.nama) {
+          setFormData(prev => (prev.nama ? prev : { ...prev, nama: data.nama }));
+        }
+      } catch {
+        setEmailCheck(null);
+      } finally {
+        setIsCheckingEmail(false);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [formData.email, showModal, editingUser]);
 
   // ─── Form ────────────────────────────────────────────────────────────────────
 
@@ -199,16 +236,19 @@ export default function UserPage() {
       alamat: '',
       roleId: '',
       cabangId: '',
-      perusahaanId: '',
       status: '1',
       newPassword: '',
     });
+    setEmailCheck(null);
+    setIsCheckingEmail(false);
     setEditingUser(null);
     setShowModal(false);
   };
 
   const handleAdd = () => {
     setEditingUser(null);
+    setEmailCheck(null);
+    setIsCheckingEmail(false);
     setFormData({
       email: '',
       password: '',
@@ -217,7 +257,6 @@ export default function UserPage() {
       alamat: '',
       roleId: '',
       cabangId: '',
-      perusahaanId: '',
       status: '1',
       newPassword: '',
     });
@@ -234,7 +273,6 @@ export default function UserPage() {
       alamat: item.alamat || '',
       roleId: item.roleId != null ? String(item.roleId) : '',
       cabangId: item.cabangId != null ? String(item.cabangId) : '',
-      perusahaanId: item.perusahaanId != null ? String(item.perusahaanId) : '',
       status: item.status || '1',
       newPassword: '',
     });
@@ -246,9 +284,13 @@ export default function UserPage() {
 
     if (!editingUser) {
       if (!formData.email.trim()) return showError('Email wajib diisi');
-      if (!formData.password.trim()) return showError('Password wajib diisi');
-      if (formData.password.length < 6) return showError('Password minimal 6 karakter');
-      if (!formData.perusahaanId) return showError('Perusahaan ID wajib diisi');
+      if (emailCheck?.alreadyMember) {
+        return showError('Email ini sudah menjadi anggota perusahaan ini');
+      }
+      if (!isMembershipMode) {
+        if (!formData.password.trim()) return showError('Password wajib diisi');
+        if (formData.password.length < 6) return showError('Password minimal 6 karakter');
+      }
     } else {
       if (formData.newPassword && formData.newPassword.length < 6) {
         return showError('Password baru minimal 6 karakter');
@@ -260,7 +302,7 @@ export default function UserPage() {
 
     try {
       if (editingUser) {
-        await userApi.admin.update(editingUser.id, {
+        await userApi.cabang.update(editingUser.id, {
           nama: formData.nama.trim(),
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
@@ -271,18 +313,21 @@ export default function UserPage() {
         });
         showSuccess('User berhasil diperbarui');
       } else {
-        await userApi.admin.create({
+        await userApi.cabang.create({
           email: formData.email.trim(),
-          password: formData.password,
+          // Mode keanggotaan: identitas sudah ada, password di-ignore backend.
+          // Kirim placeholder acak ≥6 char agar lolos validasi DTO.
+          password: isMembershipMode ? crypto.randomUUID().slice(0, 12) : formData.password,
           nama: formData.nama.trim(),
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
           roleId: formData.roleId ? Number(formData.roleId) : undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : undefined,
-          perusahaanId: formData.perusahaanId ? Number(formData.perusahaanId) : undefined,
           status: formData.status,
         });
-        showSuccess('User berhasil ditambahkan');
+        showSuccess(isMembershipMode
+          ? 'User ditambahkan sebagai anggota cabang'
+          : 'User berhasil ditambahkan');
       }
       resetForm();
       await loadUsers(editingUser ? pagination.currentPage : 1);
@@ -299,7 +344,7 @@ export default function UserPage() {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
     try {
-      await userApi.admin.deactivate(deleteConfirmId);
+      await userApi.cabang.deactivate(deleteConfirmId);
       showSuccess('User berhasil dinonaktifkan');
       setDeleteConfirmId(null);
       const newPage =
@@ -325,8 +370,8 @@ export default function UserPage() {
           {/* Header */}
           <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Manajemen User (Superadmin)</h1>
-              <p className="text-gray-600">Kelola user lintas perusahaan.</p>
+              <h1 className="text-2xl font-bold text-gray-900">Manajemen User</h1>
+              <p className="text-gray-600">Tunjuk admin & kelola user di tiap cabang perusahaan ini.</p>
             </div>
             <button onClick={handleAdd} className="btn-primary flex items-center">
               <PlusIcon className="h-5 w-5 mr-2" />
@@ -366,13 +411,6 @@ export default function UserPage() {
                 <option key={c.id} value={c.id}>{c.nama_cabang}</option>
               ))}
             </select>
-            <input
-              type="number"
-              className="input-field md:col-span-4"
-              placeholder="Filter Perusahaan ID (kosongkan untuk semua perusahaan)"
-              value={perusahaanFilter}
-              onChange={e => setPerusahaanFilter(e.target.value)}
-            />
           </div>
 
           {/* Table */}
@@ -577,7 +615,7 @@ export default function UserPage() {
                 <p className="text-sm text-indigo-100/90 mt-1">
                   {editingUser
                     ? `Perbarui data user ${editingUser.email}.`
-                    : 'Buat akun user baru lintas perusahaan (superadmin).'}
+                    : 'Tambah / tunjuk user dalam perusahaan ini.'}
                 </p>
               </div>
 
@@ -601,6 +639,20 @@ export default function UserPage() {
                       {editingUser && (
                         <p className="text-xs text-gray-400 mt-1">Email tidak dapat diubah.</p>
                       )}
+                      {!editingUser && isCheckingEmail && (
+                        <p className="text-xs text-gray-400 mt-1">Mengecek email…</p>
+                      )}
+                      {!editingUser && emailCheck?.exists && emailCheck.alreadyMember && (
+                        <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-700">
+                          Email ini sudah menjadi anggota perusahaan ini.
+                        </div>
+                      )}
+                      {!editingUser && emailCheck?.exists && !emailCheck.alreadyMember && (
+                        <div className="mt-2 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 text-xs text-indigo-700">
+                          Email terdaftar atas nama <span className="font-semibold">{emailCheck.nama || '-'}</span>.
+                          User akan ditambahkan sebagai anggota cabang — password tidak diperlukan.
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -613,12 +665,16 @@ export default function UserPage() {
                         placeholder="Budi Santoso"
                         value={formData.nama}
                         onChange={e => setFormData(prev => ({ ...prev, nama: e.target.value }))}
+                        readOnly={isMembershipMode}
                         required
                       />
+                      {isMembershipMode && (
+                        <p className="text-xs text-gray-400 mt-1">Nama mengikuti data user terdaftar.</p>
+                      )}
                     </div>
                   </div>
 
-                  {!editingUser ? (
+                  {!editingUser && !isMembershipMode ? (
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
                         Password <span className="text-red-500">*</span>
@@ -633,7 +689,7 @@ export default function UserPage() {
                         minLength={6}
                       />
                     </div>
-                  ) : (
+                  ) : editingUser ? (
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
                         Password Baru (opsional)
@@ -647,7 +703,7 @@ export default function UserPage() {
                         minLength={6}
                       />
                     </div>
-                  )}
+                  ) : null}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -679,25 +735,6 @@ export default function UserPage() {
                       </select>
                     </div>
                   </div>
-
-                  {!editingUser && (
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Perusahaan ID <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="number"
-                        className="input-field"
-                        placeholder="ID perusahaan tujuan user ini didaftarkan"
-                        value={formData.perusahaanId}
-                        onChange={e => setFormData(prev => ({ ...prev, perusahaanId: e.target.value }))}
-                        required
-                      />
-                      <p className="text-xs text-gray-400 mt-1">
-                        Untuk superadmin: tentukan perusahaan tujuan user ini didaftarkan.
-                      </p>
-                    </div>
-                  )}
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
@@ -762,13 +799,15 @@ export default function UserPage() {
                     type="submit"
                     form="user-form"
                     className="btn-primary w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || (!editingUser && !!emailCheck?.alreadyMember)}
                   >
                     {isSubmitting
                       ? 'Menyimpan...'
                       : editingUser
                         ? 'Perbarui User'
-                        : 'Tambah User'}
+                        : isMembershipMode
+                          ? 'Tambah Anggota'
+                          : 'Tambah User'}
                   </button>
                 </div>
               </div>

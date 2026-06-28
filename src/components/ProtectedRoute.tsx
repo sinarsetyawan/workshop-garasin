@@ -49,7 +49,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/perusahaan': 'MENU_PERUSAHAAN',
   // Management User (per-submenu)
   '/user/cabang': 'MENU_USER_CABANG',
-  '/user/admin': 'MENU_USER_ADMIN',
+  '/user/admin': 'MENU_USER_OWNER',
   '/role': 'MENU_ROLE',
   '/profile': 'MENU_PROFILE',
   '/kuota': 'MENU_KUOTA_BOOKING',
