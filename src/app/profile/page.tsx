@@ -30,6 +30,9 @@ const CabangMapPicker = dynamic(() => import('@/components/CabangMapPicker'), {
   ),
 });
 
+// react-easy-crop butuh `window` → client-only.
+const LogoCropModal = dynamic(() => import('@/components/LogoCropModal'), { ssr: false });
+
 type Tab = 'akun' | 'perusahaan' | 'cabang';
 
 export default function ProfilPage() {
@@ -63,8 +66,10 @@ export default function ProfilPage() {
     alamat: '',
     telepon: '',
     emailOwner: '',
+    logo: '',
   });
   const [perusahaanDetail, setPerusahaanDetail] = useState<any>(null);
+  const [cropSrc, setCropSrc] = useState<string | null>(null); // gambar mentah utk modal crop
 
   // ── Cabang state ─────────────────────────────────────────────────────
   const [cabangLoading, setCabangLoading] = useState(false);
@@ -130,6 +135,7 @@ export default function ProfilPage() {
           alamat: d.alamat || '',
           telepon: d.telepon || '',
           emailOwner: d.email_owner || d.emailOwner || '',
+          logo: d.logo || '',
         });
       }
     } catch {
@@ -227,6 +233,7 @@ export default function ProfilPage() {
         alamat: perusahaanForm.alamat,
         telepon: perusahaanForm.telepon,
         email_owner: perusahaanForm.emailOwner,
+        logo: perusahaanForm.logo,
       };
 
       if (user?.perusahaanId) {
@@ -248,6 +255,27 @@ export default function ProfilPage() {
     } finally {
       setPerusahaanSaving(false);
     }
+  };
+
+  // ── Handler logo perusahaan ──────────────────────────────────────────
+  // Pilih file → buka modal crop. Hasil crop (PNG base64) disimpan ke form,
+  // backend yang mengonversi ke WebP & menyimpan sebagai file.
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // izinkan pilih file yang sama lagi
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showError('File harus berupa gambar (PNG / JPG)');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showError('Ukuran file terlalu besar (maks 5 MB). Logo akan dikompres otomatis ≤25 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setCropSrc(reader.result as string);
+    reader.onerror = () => showError('Gagal membaca file');
+    reader.readAsDataURL(file);
   };
 
   // ── Handler cabang ───────────────────────────────────────────────────
@@ -598,6 +626,40 @@ export default function ProfilPage() {
                 </div>
               ) : (
                 <form onSubmit={handleSavePerusahaan} className="p-6 space-y-5">
+                  {/* Logo Perusahaan */}
+                  <div>
+                    <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                      Logo Perusahaan
+                    </label>
+                    <div className="flex items-center gap-4">
+                      <div className="w-20 h-20 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden shrink-0">
+                        {perusahaanForm.logo ? (
+                          <img src={perusahaanForm.logo} alt="Logo" className="w-full h-full object-contain" />
+                        ) : (
+                          <BuildingStorefrontIcon className="w-8 h-8 text-gray-300" />
+                        )}
+                      </div>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <label className="cursor-pointer px-3 py-1.5 text-sm font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+                            {perusahaanForm.logo ? 'Ganti Logo' : 'Unggah Logo'}
+                            <input type="file" accept="image/*" className="hidden" onChange={handleLogoChange} />
+                          </label>
+                          {perusahaanForm.logo && (
+                            <button
+                              type="button"
+                              onClick={() => setPerusahaanForm(p => ({ ...p, logo: '' }))}
+                              className="px-3 py-1.5 text-sm font-medium text-red-500 border border-red-200 rounded-lg hover:bg-red-50"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-400">PNG / JPG (maks 5 MB), dikompres otomatis ≤25 KB. Tampil di kop struk cetakan.</p>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {/* Nama Perusahaan */}
                     <div className="md:col-span-2">
@@ -944,6 +1006,17 @@ export default function ProfilPage() {
             </div>
           )}
         </div>
+
+        {cropSrc && (
+          <LogoCropModal
+            imageSrc={cropSrc}
+            onCancel={() => setCropSrc(null)}
+            onCropped={(png) => {
+              setPerusahaanForm(p => ({ ...p, logo: png }));
+              setCropSrc(null);
+            }}
+          />
+        )}
       </Layout>
     </ProtectedRoute>
   );

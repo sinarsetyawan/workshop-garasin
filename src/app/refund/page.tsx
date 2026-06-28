@@ -63,12 +63,21 @@ export default function RefundPage() {
                 if (user?.cabangId) {
                     const res = await cabangApi.getById(user.cabangId);
                     const d = res.data as any;
+                    // Logo tersimpan di perusahaan, bukan cabang — ambil terpisah bila ada.
+                    let logo: string | undefined;
+                    if (user?.perusahaanId) {
+                        try {
+                            const pres = await perusahaanApi.getById(user.perusahaanId);
+                            logo = (pres.data as any)?.logo || undefined;
+                        } catch { /* logo opsional */ }
+                    }
                     if (!cancelled && res.status && d) {
                         setMerchantHeader({
                             nama: d.nama_perusahaan || user.namaPerusahaan || 'BENGKEL',
                             cabang: d.nama_cabang || undefined,
                             alamat: d.alamat || undefined,
                             telepon: d.telepon || undefined,
+                            logo,
                         });
                     }
                 } else if (user?.perusahaanId) {
@@ -79,6 +88,7 @@ export default function RefundPage() {
                             nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'BENGKEL',
                             alamat: d.alamat || undefined,
                             telepon: d.telepon || undefined,
+                            logo: d.logo || undefined,
                         });
                     }
                 }

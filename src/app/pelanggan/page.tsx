@@ -170,6 +170,8 @@ export default function PelangganPage() {
     no_hp: '',
     alamat: '',
     email: '',
+    tanggal_lahir: '',
+    jenis_kelamin: '',
     // Vehicle fields
     tahun: 2024,
     warna: '',
@@ -319,6 +321,8 @@ export default function PelangganPage() {
           no_hp: formData.no_hp,
           alamat: formData.alamat,
           email: formData.email,
+          tanggal_lahir: formData.tanggal_lahir || null,
+          jenis_kelamin: formData.jenis_kelamin || null,
         };
         const response = await pelangganApi.update(editingPelanggan.id, updateData);
         if (response.status) {
@@ -336,6 +340,8 @@ export default function PelangganPage() {
           no_hp: formData.no_hp,
           alamat: formData.alamat,
           email: formData.email,
+          tanggal_lahir: formData.tanggal_lahir || null,
+          jenis_kelamin: formData.jenis_kelamin || null,
           kendaraan: [
             {
               tahun: Number(formData.tahun),
@@ -370,6 +376,8 @@ export default function PelangganPage() {
       no_hp: pelanggan.no_hp || '',
       alamat: pelanggan.alamat || '',
       email: pelanggan.email || '',
+      tanggal_lahir: pelanggan.tanggal_lahir ?? '',
+      jenis_kelamin: pelanggan.jenis_kelamin ?? '',
       // Note: Vehicles are usually separate, but for the form we reset or pick first
       tahun: 2024,
       warna: '',
@@ -404,6 +412,8 @@ export default function PelangganPage() {
       no_hp: '',
       alamat: '',
       email: '',
+      tanggal_lahir: '',
+      jenis_kelamin: '',
       tahun: 2024,
       warna: '',
       daftar_kendaraan_id: '',
@@ -972,6 +982,57 @@ export default function PelangganPage() {
                       onChange={handleChange}
                     />
                   </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="tanggal_lahir" className="block text-sm font-medium text-gray-700 mb-1">
+                        Tanggal Lahir
+                      </label>
+                      <input
+                        type="date"
+                        id="tanggal_lahir"
+                        name="tanggal_lahir"
+                        className="input-field"
+                        value={formData.tanggal_lahir || ''}
+                        onChange={handleChange}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="jenis_kelamin" className="block text-sm font-medium text-gray-700 mb-1">
+                        Jenis Kelamin
+                      </label>
+                      <select
+                        id="jenis_kelamin"
+                        name="jenis_kelamin"
+                        className="input-field"
+                        value={formData.jenis_kelamin || ''}
+                        onChange={handleChange}
+                      >
+                        <option value="">Pilih Jenis Kelamin</option>
+                        <option value="L">Laki-laki</option>
+                        <option value="P">Perempuan</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Info sistem (read-only) saat edit */}
+                  {editingPelanggan && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">Email Terverifikasi</p>
+                        <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${editingPelanggan.email_verified ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
+                          {editingPelanggan.email_verified ? 'Terverifikasi' : 'Belum'}
+                        </span>
+                      </div>
+                      <div className="bg-gray-50 rounded-lg p-3">
+                        <p className="text-[11px] text-gray-500 uppercase font-semibold">Login Terakhir</p>
+                        <p className="text-sm font-semibold text-gray-900 mt-1">
+                          {editingPelanggan.last_login_at ? formatDateTime(editingPelanggan.last_login_at) : '-'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Banner deteksi pelanggan global (lintas perusahaan) */}
                   {!editingPelanggan && lookupResult && (

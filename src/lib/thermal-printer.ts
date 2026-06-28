@@ -27,7 +27,10 @@ export interface PrintData {
     alamat?: string;
     telepon?: string;
     cabang?: string;
+    logo?: string; // base64 data URL — dipakai untuk cetak HTML & dikonversi ke raster ESC/POS
   };
+  // Logo yang sudah dikonversi ke perintah raster ESC/POS (diisi sebelum buildReceiptBytes).
+  logoRaster?: Uint8Array;
   pelanggan: {
     nama: string;
     no_hp?: string;
@@ -145,6 +148,73 @@ function wrapText(text: string, width = WIDTH): string[] {
   return lines;
 }
 
+// ─── Logo → raster ESC/POS (GS v 0) ───────────────────────────────────────────
+//
+// Memuat logo (base64 data URL) ke canvas, skala ≤ maxWidth dot, ubah ke bitmap
+// monochrome 1-bit, lalu kemas jadi perintah raster `GS v 0`. Dipanggil sebelum
+// buildReceiptBytes; hasilnya disuntik ke data.logoRaster.
+export async function rasterizeLogo(dataUrl: string, maxWidth = 384): Promise<Uint8Array> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('Gagal memuat logo'));
+    im.src = dataUrl;
+  });
+
+  // Skala turun bila perlu, lebar dibulatkan ke kelipatan 8 (1 byte = 8 dot).
+  let w = img.width;
+  let h = img.height;
+  if (w > maxWidth) {
+    h = Math.round((h * maxWidth) / w);
+    w = maxWidth;
+  }
+  w = Math.max(8, w - (w % 8)); // kelipatan 8
+  h = Math.max(1, h);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas context tidak tersedia');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const { data: px } = ctx.getImageData(0, 0, w, h);
+
+  const bytesPerRow = w / 8;
+  const raster = new Uint8Array(bytesPerRow * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const alpha = px[i + 3];
+      const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      // Piksel gelap & tidak transparan → dot hitam (bit 1).
+      const black = alpha > 128 && lum < 160;
+      if (black) raster[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+
+  // GS v 0: 0x1D 0x76 0x30 m xL xH yL yH [data]
+  const xL = bytesPerRow & 0xff;
+  const xH = (bytesPerRow >> 8) & 0xff;
+  const yL = h & 0xff;
+  const yH = (h >> 8) & 0xff;
+  const header = bytes(GS, 0x76, 0x30, 0x00, xL, xH, yL, yH);
+  return concat(header, raster, CMD.LINE_FEED(1));
+}
+
+// Lengkapi data.logoRaster dari merchant.logo bila ada. Gagal render logo tidak
+// boleh membatalkan cetak struk — kembalikan data apa adanya.
+async function withLogoRaster(data: PrintData): Promise<PrintData> {
+  if (!data.merchant?.logo || data.logoRaster) return data;
+  try {
+    const logoRaster = await rasterizeLogo(data.merchant.logo);
+    return { ...data, logoRaster };
+  } catch {
+    return data;
+  }
+}
+
 // ─── Build receipt as raw ESC/POS bytes ──────────────────────────────────────
 //
 // Typography hierarchy used:
@@ -166,6 +236,9 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
   add(CMD.INIT());
 
   // ── Header ─────────────────────────────────────────────────────────────────
+  if (data.logoRaster && data.logoRaster.length > 0) {
+    add(CMD.ALIGN_CENTER(), data.logoRaster);
+  }
   add(CMD.ALIGN_CENTER(), CMD.BOLD_ON(), CMD.SIZE_DOUBLE_H());
   text(data.merchant?.nama || 'BENGKEL MOTOR');
   add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
@@ -426,7 +499,7 @@ export async function connectAndPrint(data: PrintData, device?: BluetoothDevice)
   }
 
   // STEP 4 – Build and send receipt
-  const receiptBytes = buildReceiptBytes(data);
+  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
   try {
     await sendBytesViaBle(writeChar, receiptBytes);
   } finally {
@@ -577,6 +650,7 @@ export function printReceiptHTML(data: PrintData): void {
 <body>
   <div class="receipt">
     <div class="header">
+      ${data.merchant?.logo ? `<img src="${data.merchant.logo}" alt="" style="max-width:48mm;max-height:24mm;object-fit:contain;margin:0 auto 6px;display:block" />` : ''}
       <div class="store-name">${data.merchant?.nama || 'BENGKEL MOTOR'}</div>
       ${data.merchant
         ? `${data.merchant.cabang ? `<div>${data.merchant.cabang}</div>` : ''}
@@ -704,9 +778,10 @@ export async function printToSerialPort(port: SerialPort, data: PrintData, baudR
   // macOS cu.* ports need time for the underlying radio to sync
   await new Promise(r => setTimeout(r, 2000));
 
+  const dataWithLogo = await withLogoRaster(data);
   const writer = port.writable.getWriter();
   try {
-    const receiptBytes = buildReceiptBytes(data);
+    const receiptBytes = buildReceiptBytes(dataWithLogo);
     const CHUNK = 64;
     console.log(`[PrintToSerial] Mengirim ${receiptBytes.length} bytes ke printer (${Math.ceil(receiptBytes.length / CHUNK)} chunks)...`);
 

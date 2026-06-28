@@ -230,7 +230,7 @@ export const authApi = {
 export const onboardingApi = {
   getStatus: () => apiClient.get('/onboarding/status'),
 
-  saveProfil: (data: { namaPerusahaan: string; telepon: string; alamat: string; logo?: string }) =>
+  saveProfil: (data: { namaPerusahaan: string; telepon: string; alamat: string }) =>
     apiClient.put('/onboarding/profil', data),
 
   saveCabang: (data: { namaCabang: string; alamat?: string; telepon?: string }) =>
@@ -355,6 +355,35 @@ export const layananApi = {
   update: (data: { id: number; namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
     apiClient.post('/layanan/update-layanan', data),
   delete: (id: number) => apiClient.delete(`/layanan/${id}`),
+  // Jadikan baris layanan manual (transaksi_layanan) sebagai master layanan.
+  promote: (transaksiLayananId: number) => apiClient.post(`/layanan/promote/${transaksiLayananId}`, {}),
+};
+
+// Riwayat baris layanan transaksi (transaksi_layanan)
+export interface TransaksiLayananHistory {
+  id: number;
+  transaksiId: number | null;
+  kodeTransaksi: string | null;
+  tanggalServis: string | null;
+  namaLayanan: string;
+  manual: boolean;
+  hargaLayanan: number;
+  durasi: number | null;
+  mekanikNama: string | null;
+  statusServis: string | null;
+  keterangan: string | null;
+  createdAt: string;
+}
+
+export const transaksiLayananApi = {
+  getHistory: (params?: { page?: number; perPage?: number; search?: string; manual?: boolean }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('manual', (params?.manual ?? false).toString());
+    return apiClient.get<PaginationResponse<TransaksiLayananHistory>>(`/transaksi-layanan/history?${queryParams.toString()}`);
+  },
 };
 
 // Promo API — promo engine generik (target/rule/benefit)
@@ -761,6 +790,7 @@ type PerusahaanPayload = {
   alamat?: string;
   telepon?: string;
   email_owner?: string;
+  logo?: string;
 };
 
 export const perusahaanApi = {

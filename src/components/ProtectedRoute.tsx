@@ -15,6 +15,7 @@ interface ProtectedRouteProps {
 const ROUTE_PERMISSIONS: Record<string, string> = {
   '/pelanggan': 'MENU_PELANGGAN',
   '/layanan': 'MENU_LAYANAN',
+  '/layanan/history': 'MENU_LAYANAN',
   '/mekanik': 'MENU_MEKANIK',
   // Barang (per-submenu)
   '/barang': 'MENU_BARANG_DATA',
