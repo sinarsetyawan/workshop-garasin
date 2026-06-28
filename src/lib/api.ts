@@ -683,6 +683,7 @@ type UserCreatePayload = {
   noTelepon?: string;
   alamat?: string;
   roleId?: number;
+  roleName?: string;
   cabangId?: number;
   perusahaanId?: number;
   status?: string;
@@ -694,6 +695,7 @@ type UserUpdatePayload = {
   alamat?: string;
   status?: string;
   roleId?: number;
+  roleName?: string;
   cabangId?: number | null;
   newPassword?: string;
 };

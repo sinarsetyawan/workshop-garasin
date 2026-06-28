@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { userApi, cabangApi, roleApi } from '@/lib/api';
+import { userApi, cabangApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
@@ -42,12 +42,6 @@ interface CabangOption {
   kode_cabang: string | null;
 }
 
-interface RoleOption {
-  id: number;
-  name: string;
-  description: string;
-}
-
 interface PaginationInfo {
   currentPage: number;
   perPage: number;
@@ -61,6 +55,8 @@ const STATUS_OPTIONS = [
   { value: '1', label: 'Aktif' },
   { value: '0', label: 'Nonaktif' },
 ];
+
+const ROLE_OPTIONS = ['Kasir', 'Gudang'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -86,7 +82,6 @@ export default function UserPage() {
 
   const [list, setList] = useState<UserItem[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
-  const [roleList, setRoleList] = useState<RoleOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -109,10 +104,9 @@ export default function UserPage() {
     nama: '',
     noTelepon: '',
     alamat: '',
-    roleId: '',
+    roleName: '',
     cabangId: '',
     status: '1',
-    newPassword: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -131,20 +125,9 @@ export default function UserPage() {
     }
   }, []);
 
-  const loadRoles = useCallback(async () => {
-    try {
-      const res = await roleApi.getAllCabang({ perPage: 100 });
-      const items: RoleOption[] = (res as any)?.data?.data ?? [];
-      setRoleList(Array.isArray(items) ? items : []);
-    } catch {
-      // silently ignore
-    }
-  }, []);
-
   useEffect(() => {
     loadCabang();
-    loadRoles();
-  }, [loadCabang, loadRoles]);
+  }, [loadCabang]);
 
   // ─── Load users ─────────────────────────────────────────────────────────────
 
@@ -196,10 +179,9 @@ export default function UserPage() {
       nama: '',
       noTelepon: '',
       alamat: '',
-      roleId: '',
+      roleName: '',
       cabangId: '',
       status: '1',
-      newPassword: '',
     });
     setEditingUser(null);
     setShowModal(false);
@@ -213,10 +195,9 @@ export default function UserPage() {
       nama: '',
       noTelepon: '',
       alamat: '',
-      roleId: '',
+      roleName: '',
       cabangId: '',
       status: '1',
-      newPassword: '',
     });
     setShowModal(true);
   };
@@ -229,10 +210,9 @@ export default function UserPage() {
       nama: item.nama || '',
       noTelepon: item.noTelepon || '',
       alamat: item.alamat || '',
-      roleId: item.roleId != null ? String(item.roleId) : '',
+      roleName: item.roleNama || '',
       cabangId: item.cabangId != null ? String(item.cabangId) : '',
       status: item.status || '1',
-      newPassword: '',
     });
     setShowModal(true);
   };
@@ -244,10 +224,6 @@ export default function UserPage() {
       if (!formData.email.trim()) return showError('Email wajib diisi');
       if (!formData.password.trim()) return showError('Password wajib diisi');
       if (formData.password.length < 6) return showError('Password minimal 6 karakter');
-    } else {
-      if (formData.newPassword && formData.newPassword.length < 6) {
-        return showError('Password baru minimal 6 karakter');
-      }
     }
     if (!formData.nama.trim()) return showError('Nama wajib diisi');
 
@@ -260,9 +236,8 @@ export default function UserPage() {
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
           status: formData.status,
-          roleId: formData.roleId ? Number(formData.roleId) : undefined,
+          roleName: formData.roleName || undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : null,
-          newPassword: formData.newPassword || undefined,
         });
         showSuccess('User berhasil diperbarui');
       } else {
@@ -272,7 +247,7 @@ export default function UserPage() {
           nama: formData.nama.trim(),
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
-          roleId: formData.roleId ? Number(formData.roleId) : undefined,
+          roleName: formData.roleName || undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : undefined,
           status: formData.status,
         });
@@ -310,6 +285,8 @@ export default function UserPage() {
   };
 
   // ─── Render ──────────────────────────────────────────────────────────────────
+
+  const isEditingAdmin = !!editingUser && editingUser.roleNama?.toLowerCase() === 'admin';
 
   return (
     <ProtectedRoute>
@@ -618,7 +595,7 @@ export default function UserPage() {
                     </div>
                   </div>
 
-                  {!editingUser ? (
+                  {!editingUser && (
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
                         Password <span className="text-red-500">*</span>
@@ -630,20 +607,6 @@ export default function UserPage() {
                         value={formData.password}
                         onChange={e => setFormData(prev => ({ ...prev, password: e.target.value }))}
                         required
-                        minLength={6}
-                      />
-                    </div>
-                  ) : (
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Password Baru (opsional)
-                      </label>
-                      <input
-                        type="password"
-                        className="input-field"
-                        placeholder="Kosongkan jika tidak ingin mengubah"
-                        value={formData.newPassword}
-                        onChange={e => setFormData(prev => ({ ...prev, newPassword: e.target.value }))}
                         minLength={6}
                       />
                     </div>
@@ -669,14 +632,21 @@ export default function UserPage() {
                       </label>
                       <select
                         className="input-field"
-                        value={formData.roleId}
-                        onChange={e => setFormData(prev => ({ ...prev, roleId: e.target.value }))}
+                        value={formData.roleName}
+                        onChange={e => setFormData(prev => ({ ...prev, roleName: e.target.value }))}
+                        disabled={isEditingAdmin}
                       >
                         <option value="">Pilih Role</option>
-                        {roleList.map(r => (
-                          <option key={r.id} value={r.id}>{r.name}</option>
+                        {isEditingAdmin && (
+                          <option value={formData.roleName}>{editingUser?.roleNama}</option>
+                        )}
+                        {ROLE_OPTIONS.map(r => (
+                          <option key={r} value={r}>{r}</option>
                         ))}
                       </select>
+                      {isEditingAdmin && (
+                        <p className="text-xs text-gray-400 mt-1">Role Admin tidak dapat diubah.</p>
+                      )}
                     </div>
                   </div>
 
