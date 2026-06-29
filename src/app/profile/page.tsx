@@ -36,8 +36,14 @@ const LogoCropModal = dynamic(() => import('@/components/LogoCropModal'), { ssr:
 type Tab = 'akun' | 'perusahaan' | 'cabang';
 
 export default function ProfilPage() {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, isSuperAdmin } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('akun');
+
+  // ── Hak edit berdasarkan role ────────────────────────────────────────
+  // Perusahaan: hanya Owner. Cabang: Admin & Owner. (SuperAdmin bypass.)
+  const role = (user?.roleNama ?? '').toLowerCase();
+  const canEditPerusahaan = role === 'owner' || isSuperAdmin;
+  const canEditCabang = role === 'owner' || role === 'admin' || isSuperAdmin;
 
   // ── Akun state ──────────────────────────────────────────────────────
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -222,6 +228,10 @@ export default function ProfilPage() {
   // ── Handler perusahaan ───────────────────────────────────────────────
   const handleSavePerusahaan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditPerusahaan) {
+      showError('Hanya Owner yang dapat mengubah data perusahaan');
+      return;
+    }
     if (!perusahaanForm.namaPerusahaan.trim()) {
       showError('Nama perusahaan wajib diisi');
       return;
@@ -281,6 +291,10 @@ export default function ProfilPage() {
   // ── Handler cabang ───────────────────────────────────────────────────
   const handleSaveCabang = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditCabang) {
+      showError('Hanya Admin atau Owner yang dapat mengubah data cabang');
+      return;
+    }
     if (!user?.cabangId) return;
     if (!cabangForm.namaCabang.trim()) {
       showError('Nama cabang wajib diisi');
@@ -626,6 +640,12 @@ export default function ProfilPage() {
                 </div>
               ) : (
                 <form onSubmit={handleSavePerusahaan} className="p-6 space-y-5">
+                  {!canEditPerusahaan && (
+                    <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl flex items-center gap-2 text-xs text-gray-500">
+                      <LockClosedIcon className="w-4 h-4 shrink-0" />
+                      Hanya Owner yang dapat mengubah data perusahaan. Anda hanya dapat melihat.
+                    </div>
+                  )}
                   {/* Logo Perusahaan */}
                   <div>
                     <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
@@ -640,21 +660,23 @@ export default function ProfilPage() {
                         )}
                       </div>
                       <div className="space-y-1.5">
-                        <div className="flex items-center gap-2">
-                          <label className="cursor-pointer px-3 py-1.5 text-sm font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
-                            {perusahaanForm.logo ? 'Ganti Logo' : 'Unggah Logo'}
-                            <input type="file" accept="image/*" className="hidden" onChange={handleLogoChange} />
-                          </label>
-                          {perusahaanForm.logo && (
-                            <button
-                              type="button"
-                              onClick={() => setPerusahaanForm(p => ({ ...p, logo: '' }))}
-                              className="px-3 py-1.5 text-sm font-medium text-red-500 border border-red-200 rounded-lg hover:bg-red-50"
-                            >
-                              Hapus
-                            </button>
-                          )}
-                        </div>
+                        {canEditPerusahaan && (
+                          <div className="flex items-center gap-2">
+                            <label className="cursor-pointer px-3 py-1.5 text-sm font-medium text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+                              {perusahaanForm.logo ? 'Ganti Logo' : 'Unggah Logo'}
+                              <input type="file" accept="image/*" className="hidden" onChange={handleLogoChange} />
+                            </label>
+                            {perusahaanForm.logo && (
+                              <button
+                                type="button"
+                                onClick={() => setPerusahaanForm(p => ({ ...p, logo: '' }))}
+                                className="px-3 py-1.5 text-sm font-medium text-red-500 border border-red-200 rounded-lg hover:bg-red-50"
+                              >
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                        )}
                         <p className="text-xs text-gray-400">PNG / JPG (maks 5 MB), dikompres otomatis ≤25 KB. Tampil di kop struk cetakan.</p>
                       </div>
                     </div>
@@ -671,9 +693,10 @@ export default function ProfilPage() {
                         <input
                           type="text"
                           required
+                          disabled={!canEditPerusahaan}
                           value={perusahaanForm.namaPerusahaan}
                           onChange={e => setPerusahaanForm(p => ({ ...p, namaPerusahaan: e.target.value }))}
-                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
                           placeholder="Bengkel Maju Jaya"
                         />
                       </div>
@@ -688,9 +711,10 @@ export default function ProfilPage() {
                         <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <input
                           type="tel"
+                          disabled={!canEditPerusahaan}
                           value={perusahaanForm.telepon}
                           onChange={e => setPerusahaanForm(p => ({ ...p, telepon: e.target.value }))}
-                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
                           placeholder="021xxxxxxxx"
                         />
                       </div>
@@ -705,9 +729,10 @@ export default function ProfilPage() {
                         <EnvelopeIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                         <input
                           type="email"
+                          disabled={!canEditPerusahaan}
                           value={perusahaanForm.emailOwner}
                           onChange={e => setPerusahaanForm(p => ({ ...p, emailOwner: e.target.value }))}
-                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
                           placeholder="owner@bengkel.com"
                         />
                       </div>
@@ -722,9 +747,10 @@ export default function ProfilPage() {
                         <MapPinIcon className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
                         <textarea
                           rows={3}
+                          disabled={!canEditPerusahaan}
                           value={perusahaanForm.alamat}
                           onChange={e => setPerusahaanForm(p => ({ ...p, alamat: e.target.value }))}
-                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none"
+                          className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none resize-none disabled:bg-gray-50 disabled:text-gray-500 disabled:cursor-not-allowed"
                           placeholder="Alamat lengkap perusahaan"
                         />
                       </div>
@@ -793,16 +819,18 @@ export default function ProfilPage() {
                     return null;
                   })()}
 
-                  <div className="flex justify-end pt-2">
-                    <button
-                      type="submit"
-                      disabled={perusahaanSaving}
-                      className="px-6 py-2.5 text-sm font-medium bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-lg hover:from-blue-700 hover:to-cyan-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
-                    >
-                      {perusahaanSaving && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
-                      {user?.perusahaanId ? 'Simpan Perubahan' : 'Buat Perusahaan'}
-                    </button>
-                  </div>
+                  {canEditPerusahaan && (
+                    <div className="flex justify-end pt-2">
+                      <button
+                        type="submit"
+                        disabled={perusahaanSaving}
+                        className="px-6 py-2.5 text-sm font-medium bg-gradient-to-r from-blue-600 to-cyan-600 text-white rounded-lg hover:from-blue-700 hover:to-cyan-700 disabled:opacity-50 flex items-center gap-2 shadow-sm"
+                      >
+                        {perusahaanSaving && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                        {user?.perusahaanId ? 'Simpan Perubahan' : 'Buat Perusahaan'}
+                      </button>
+                    </div>
+                  )}
                 </form>
               )}
             </div>
@@ -846,7 +874,7 @@ export default function ProfilPage() {
                           {cabangDetail.status === '1' ? 'Aktif' : cabangDetail.status === '0' ? 'Non-aktif' : '-'}
                         </span>
                       )}
-                      {!isEditingCabang && (
+                      {canEditCabang && !isEditingCabang && (
                         <button
                           onClick={() => setIsEditingCabang(true)}
                           className="flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700 font-medium"

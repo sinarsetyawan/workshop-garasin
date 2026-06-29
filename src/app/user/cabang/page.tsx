@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { userApi, cabangApi } from '@/lib/api';
+import { userApi, cabangApi, roleApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
@@ -42,6 +42,12 @@ interface CabangOption {
   kode_cabang: string | null;
 }
 
+interface RoleOption {
+  id: number;
+  name: string;
+  description: string;
+}
+
 interface PaginationInfo {
   currentPage: number;
   perPage: number;
@@ -55,8 +61,6 @@ const STATUS_OPTIONS = [
   { value: '1', label: 'Aktif' },
   { value: '0', label: 'Nonaktif' },
 ];
-
-const ROLE_OPTIONS = ['Kasir', 'Gudang'];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -75,17 +79,32 @@ const statusBadgeClass = (s: string | null) => {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function UserPage() {
-  const { hasPermission } = useAuth();
+  const { user, isSuperAdmin, hasPermission } = useAuth();
   const canCreate = hasPermission('USER_CREATE');
   const canUpdate = hasPermission('USER_UPDATE');
   const canDelete = hasPermission('USER_DELETE');
 
+  const myRole = (user?.roleNama ?? '').toLowerCase();
+  const isOwner = myRole === 'owner';
+  const isPrivileged = isOwner || isSuperAdmin; // boleh kelola Admin & Owner, lintas cabang
+
+  // Admin di-scope ke cabang-nya sendiri; Owner/SuperAdmin lintas cabang.
+  const lockedCabangId = !isPrivileged && user?.cabangId != null ? user.cabangId : null;
+
+  // Boleh-kah current user mengelola baris target?
+  const canManageRow = (item: UserItem) => {
+    if (isPrivileged) return true;
+    const r = (item.roleNama ?? '').toLowerCase();
+    return r !== 'owner' && r !== 'admin'; // Admin tidak boleh sentuh Admin/Owner
+  };
+
   const [list, setList] = useState<UserItem[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
+  const [roleList, setRoleList] = useState<RoleOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('1');
   const [cabangFilter, setCabangFilter] = useState('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
@@ -104,9 +123,10 @@ export default function UserPage() {
     nama: '',
     noTelepon: '',
     alamat: '',
-    roleName: '',
+    roleId: '',
     cabangId: '',
     status: '1',
+    newPassword: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -134,9 +154,20 @@ export default function UserPage() {
     }
   }, []);
 
+  const loadRoles = useCallback(async () => {
+    try {
+      const res = await roleApi.getCabangOptions();
+      const items: RoleOption[] = (res as any)?.data ?? [];
+      setRoleList(Array.isArray(items) ? items : []);
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
   useEffect(() => {
     loadCabang();
-  }, [loadCabang]);
+    loadRoles();
+  }, [loadCabang, loadRoles]);
 
   // ─── Load users ─────────────────────────────────────────────────────────────
 
@@ -148,11 +179,13 @@ export default function UserPage() {
         perPage: pagination.perPage,
         search: searchTerm || undefined,
         status: statusFilter || undefined,
-        cabangId: cabangFilter ? Number(cabangFilter) : undefined,
+        cabangId: lockedCabangId ?? (cabangFilter ? Number(cabangFilter) : undefined),
       });
       const resData = (res as any)?.data;
       const items: UserItem[] = resData?.data ?? [];
-      setList(items);
+      // Dedupe berdasarkan id untuk mencegah duplicate key di React
+      const uniqueItems = Array.from(new Map(items.map((u) => [u.id, u])).values());
+      setList(uniqueItems);
       setPagination({
         currentPage: resData?.currentPage ?? page,
         perPage: resData?.perPage ?? 10,
@@ -166,8 +199,7 @@ export default function UserPage() {
     } finally {
       setIsLoading(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, statusFilter, cabangFilter, pagination.perPage]);
+  }, [searchTerm, statusFilter, cabangFilter, pagination.perPage, lockedCabangId]);
 
   useEffect(() => {
     loadUsers(1);
@@ -212,17 +244,20 @@ export default function UserPage() {
 
   // ─── Form ────────────────────────────────────────────────────────────────────
 
+  const emptyForm = () => ({
+    email: '',
+    password: '',
+    nama: '',
+    noTelepon: '',
+    alamat: '',
+    roleId: '',
+    cabangId: lockedCabangId != null ? String(lockedCabangId) : '',
+    status: '1',
+    newPassword: '',
+  });
+
   const resetForm = () => {
-    setFormData({
-      email: '',
-      password: '',
-      nama: '',
-      noTelepon: '',
-      alamat: '',
-      roleName: '',
-      cabangId: '',
-      status: '1',
-    });
+    setFormData(emptyForm());
     setEmailCheck(null);
     setIsCheckingEmail(false);
     setEditingUser(null);
@@ -233,16 +268,7 @@ export default function UserPage() {
     setEditingUser(null);
     setEmailCheck(null);
     setIsCheckingEmail(false);
-    setFormData({
-      email: '',
-      password: '',
-      nama: '',
-      noTelepon: '',
-      alamat: '',
-      roleName: '',
-      cabangId: '',
-      status: '1',
-    });
+    setFormData(emptyForm());
     setShowModal(true);
   };
 
@@ -254,9 +280,10 @@ export default function UserPage() {
       nama: item.nama || '',
       noTelepon: item.noTelepon || '',
       alamat: item.alamat || '',
-      roleName: item.roleNama || '',
+      roleId: item.roleId != null ? String(item.roleId) : '',
       cabangId: item.cabangId != null ? String(item.cabangId) : '',
       status: item.status || '1',
+      newPassword: '',
     });
     setShowModal(true);
   };
@@ -273,6 +300,10 @@ export default function UserPage() {
         if (!formData.password.trim()) return showError('Password wajib diisi');
         if (formData.password.length < 6) return showError('Password minimal 6 karakter');
       }
+    } else {
+      if (formData.newPassword && formData.newPassword.length < 6) {
+        return showError('Password baru minimal 6 karakter');
+      }
     }
     if (!formData.nama.trim()) return showError('Nama wajib diisi');
 
@@ -285,8 +316,9 @@ export default function UserPage() {
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
           status: formData.status,
-          roleName: formData.roleName || undefined,
+          roleId: formData.roleId ? Number(formData.roleId) : undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : null,
+          newPassword: formData.newPassword || undefined,
         });
         showSuccess('User berhasil diperbarui');
       } else {
@@ -298,7 +330,7 @@ export default function UserPage() {
           nama: formData.nama.trim(),
           noTelepon: formData.noTelepon.trim() || undefined,
           alamat: formData.alamat.trim() || undefined,
-          roleName: formData.roleName || undefined,
+          roleId: formData.roleId ? Number(formData.roleId) : undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : undefined,
           status: formData.status,
         });
@@ -339,7 +371,16 @@ export default function UserPage() {
 
   // ─── Render ──────────────────────────────────────────────────────────────────
 
-  const isEditingAdmin = !!editingUser && editingUser.roleNama?.toLowerCase() === 'admin';
+  // Role yang boleh di-assign dari dropdown (API sudah exclude Owner & SuperAdmin).
+  const assignableRoles = roleList.filter((r) => {
+    const n = r.name.toLowerCase();
+    if (n === 'owner' || n === 'superadmin') return false; // tak bisa assign Owner
+    if (!isPrivileged && n === 'admin') return false;       // Admin hanya Kasir/Gudang
+    return true;
+  });
+
+  // Saat mengedit user ber-role Owner, role-nya dikunci agar tetap Owner.
+  const isRoleLocked = !!editingUser && (editingUser.roleNama ?? '').toLowerCase() === 'owner';
 
   return (
     <ProtectedRoute>
@@ -350,7 +391,7 @@ export default function UserPage() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Manajemen User</h1>
-              <p className="text-gray-600">Kelola user dalam perusahaan ini.</p>
+              <p className="text-gray-600">Kelola user, admin, dan staf dalam perusahaan ini.</p>
             </div>
             {canCreate && (
               <button onClick={handleAdd} className="btn-primary flex items-center">
@@ -382,16 +423,18 @@ export default function UserPage() {
                 <option key={s.value} value={s.value}>{s.label}</option>
               ))}
             </select>
-            <select
-              className="input-field"
-              value={cabangFilter}
-              onChange={e => setCabangFilter(e.target.value)}
-            >
-              <option value="">Semua Cabang</option>
-              {cabangList.map(c => (
-                <option key={c.id} value={c.id}>{c.nama_cabang}</option>
-              ))}
-            </select>
+            {lockedCabangId == null && (
+              <select
+                className="input-field"
+                value={cabangFilter}
+                onChange={e => setCabangFilter(e.target.value)}
+              >
+                <option value="">Semua Cabang</option>
+                {cabangList.map(c => (
+                  <option key={c.id} value={c.id}>{c.nama_cabang}</option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Table */}
@@ -455,29 +498,36 @@ export default function UserPage() {
                               </span>
                             </td>
                             <td className="table-cell">
-                              <div className="flex space-x-2">
-                                {canUpdate && (
-                                  <button
-                                    onClick={() => handleEdit(item)}
-                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                    title="Edit"
-                                  >
-                                    <PencilIcon className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {canDelete && (
-                                  <button
-                                    onClick={() => setDeleteConfirmId(item.id)}
-                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                    title="Nonaktifkan"
-                                  >
-                                    <TrashIcon className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {!canUpdate && !canDelete && (
-                                  <span className="text-xs text-gray-400">-</span>
-                                )}
-                              </div>
+                              {(() => {
+                                const manageable = canManageRow(item);
+                                const showEdit = canUpdate && manageable;
+                                const showDelete = canDelete && manageable;
+                                return (
+                                  <div className="flex space-x-2">
+                                    {showEdit && (
+                                      <button
+                                        onClick={() => handleEdit(item)}
+                                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                        title="Edit"
+                                      >
+                                        <PencilIcon className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {showDelete && (
+                                      <button
+                                        onClick={() => setDeleteConfirmId(item.id)}
+                                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                        title="Nonaktifkan"
+                                      >
+                                        <TrashIcon className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {!showEdit && !showDelete && (
+                                      <span className="text-xs text-gray-400">-</span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
                           </tr>
                         ))
@@ -511,12 +561,12 @@ export default function UserPage() {
                             </div>
                           </div>
                           <div className="flex space-x-1">
-                            {canUpdate && (
+                            {canUpdate && canManageRow(item) && (
                               <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
                                 <PencilIcon className="h-4 w-4" />
                               </button>
                             )}
-                            {canDelete && (
+                            {canDelete && canManageRow(item) && (
                               <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
                                 <TrashIcon className="h-4 w-4" />
                               </button>
@@ -666,7 +716,7 @@ export default function UserPage() {
                     </div>
                   </div>
 
-                  {!editingUser && !isMembershipMode && (
+                  {!editingUser && !isMembershipMode ? (
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">
                         Password <span className="text-red-500">*</span>
@@ -681,7 +731,21 @@ export default function UserPage() {
                         minLength={6}
                       />
                     </div>
-                  )}
+                  ) : editingUser ? (
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-1">
+                        Password Baru (opsional)
+                      </label>
+                      <input
+                        type="password"
+                        className="input-field"
+                        placeholder="Kosongkan jika tidak ingin mengubah"
+                        value={formData.newPassword}
+                        onChange={e => setFormData(prev => ({ ...prev, newPassword: e.target.value }))}
+                        minLength={6}
+                      />
+                    </div>
+                  ) : null}
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -703,20 +767,20 @@ export default function UserPage() {
                       </label>
                       <select
                         className="input-field"
-                        value={formData.roleName}
-                        onChange={e => setFormData(prev => ({ ...prev, roleName: e.target.value }))}
-                        disabled={isEditingAdmin}
+                        value={formData.roleId}
+                        onChange={e => setFormData(prev => ({ ...prev, roleId: e.target.value }))}
+                        disabled={isRoleLocked}
                       >
                         <option value="">Pilih Role</option>
-                        {isEditingAdmin && (
-                          <option value={formData.roleName}>{editingUser?.roleNama}</option>
+                        {isRoleLocked && (
+                          <option value={formData.roleId}>{editingUser?.roleNama}</option>
                         )}
-                        {ROLE_OPTIONS.map(r => (
-                          <option key={r} value={r}>{r}</option>
+                        {assignableRoles.map(r => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
                         ))}
                       </select>
-                      {isEditingAdmin && (
-                        <p className="text-xs text-gray-400 mt-1">Role Admin tidak dapat diubah.</p>
+                      {isRoleLocked && (
+                        <p className="text-xs text-gray-400 mt-1">Role Owner tidak dapat diubah.</p>
                       )}
                     </div>
                   </div>
@@ -743,12 +807,16 @@ export default function UserPage() {
                         className="input-field"
                         value={formData.cabangId}
                         onChange={e => setFormData(prev => ({ ...prev, cabangId: e.target.value }))}
+                        disabled={lockedCabangId != null}
                       >
                         <option value="">Tanpa Cabang</option>
                         {cabangList.map(c => (
                           <option key={c.id} value={c.id}>{c.nama_cabang}</option>
                         ))}
                       </select>
+                      {lockedCabangId != null && (
+                        <p className="text-xs text-gray-400 mt-1">Cabang dikunci ke cabang Anda.</p>
+                      )}
                     </div>
 
                     <div>

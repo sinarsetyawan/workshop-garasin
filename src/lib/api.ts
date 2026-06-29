@@ -1285,6 +1285,8 @@ export const roleApi = {
     if (params?.search) queryParams.append('search', params.search);
     return apiClient.get(`/role/cabang?${queryParams.toString()}`);
   },
+  // Role ringkas (id/name/description) untuk dropdown — tanpa permissions.
+  getCabangOptions: () => apiClient.get('/role/cabang/options'),
   getById: (id: number) => apiClient.get(`/role/${id}`),
   create: (data: { name: string; description?: string; permissionIds: number[] }) =>
     apiClient.post('/role', data),
