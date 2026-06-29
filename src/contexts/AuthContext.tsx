@@ -30,6 +30,9 @@ interface User {
   createdAt?: string;
   updatedAt?: string;
   permissions?: string[];
+  // 2FA Google Authenticator (TOTP)
+  totpEnabled?: boolean;
+  mfaVerified?: boolean;
 }
 
 interface AuthContextType {
@@ -42,6 +45,10 @@ interface AuthContextType {
   needsTenantSelection: boolean;
   // True bila user wajib menyelesaikan onboarding (Owner baru); SuperAdmin dikecualikan.
   needsOnboarding: boolean;
+  // True bila SuperAdmin ber-2FA belum melewati gate kode pada sesi ini.
+  needsOtpVerification: boolean;
+  // Ambil ulang profil dari /auth/me (mis. setelah verifikasi 2FA / enroll).
+  refreshUser: () => Promise<void>;
   // Halaman "home" sesuai peran (SuperAdmin: /perusahaan, lainnya: /dashboard).
   homePath: string;
   googleAuthError: string | null;
@@ -94,6 +101,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // SuperAdmin global tidak punya perusahaan untuk di-onboarding.
   const needsOnboarding =
     isAuthenticated && user?.onboardingCompleted === false && !isSuperAdmin;
+  // Gate 2FA: SuperAdmin yang mengaktifkan TOTP tapi sesi belum terverifikasi.
+  const needsOtpVerification =
+    isAuthenticated && isSuperAdmin && !!user?.totpEnabled && !user?.mfaVerified;
   // Halaman "home" sesuai peran (SuperAdmin: kelola perusahaan lintas-tenant).
   const homePath = isSuperAdmin ? '/perusahaan' : '/dashboard';
 
@@ -252,6 +262,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     return user?.permissions?.includes(code) ?? false;
   };
 
+  // Re-fetch profil dari /me (cookie HttpOnly). Dipakai setelah verifikasi/enroll 2FA
+  // agar flag totpEnabled/mfaVerified ter-update dan gate tertutup.
+  const refreshUser = async () => {
+    try {
+      const response = await authApi.me();
+      if (response.status && response.data) {
+        setUser(response.data as User);
+      }
+    } catch {
+      // abaikan — biarkan state lama
+    }
+  };
+
   const value: AuthContextType = {
     user,
     isLoading,
@@ -259,6 +282,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isSuperAdmin,
     needsTenantSelection,
     needsOnboarding,
+    needsOtpVerification,
+    refreshUser,
     homePath,
     googleAuthError,
     clearGoogleAuthError,

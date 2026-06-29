@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { showError } from '@/lib/toast';
+import OtpGateModal from '@/components/OtpGateModal';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -68,7 +69,7 @@ function resolvePermissionFromPath(pathname: string): string | null {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission }) => {
-  const { isAuthenticated, isLoading, hasPermission, user, needsTenantSelection, needsOnboarding } = useAuth();
+  const { isAuthenticated, isLoading, hasPermission, user, needsTenantSelection, needsOnboarding, needsOtpVerification } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -106,7 +107,16 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
     );
   }
 
-  if (!isAuthenticated || needsTenantSelection || needsOnboarding || !allowed) {
+  if (!isAuthenticated || needsTenantSelection || needsOnboarding) {
+    return null;
+  }
+
+  // Gate 2FA: blokir seluruh aplikasi (termasuk menu/Layout) sampai kode diverifikasi.
+  if (needsOtpVerification) {
+    return <OtpGateModal />;
+  }
+
+  if (!allowed) {
     return null;
   }
 

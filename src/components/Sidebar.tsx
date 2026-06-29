@@ -33,7 +33,8 @@ interface MenuItem {
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
   const [openSubmenus, setOpenSubmenus] = useState<string[]>([]);
   const pathname = usePathname();
-  const { hasPermission, needsOnboarding, isSuperAdmin } = useAuth();
+  const { user, hasPermission, needsOnboarding, isSuperAdmin } = useAuth();
+  const isOwner = (user?.roleNama ?? '').toLowerCase() === 'owner';
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pendingScrollRef = useRef<string | null>(null);
 
@@ -61,8 +62,13 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
   const loadCabang = useCallback(async (perusahaanId: number) => {
     setLoadingCabang(true);
     try {
-      const res = await cabangApi.admin.getByPerusahaan(perusahaanId);
-      const raw: any[] = (res.data as any) ?? [];
+      // SuperAdmin pakai endpoint admin (/cabang/admin); owner pakai /cabang
+      // yang sudah ter-scope ke perusahaannya sendiri oleh backend.
+      const res = isOwner
+        ? await cabangApi.getAll({ limit: 100 })
+        : await cabangApi.admin.getByPerusahaan(perusahaanId);
+      const payload = (res.data as any);
+      const raw: any[] = Array.isArray(payload) ? payload : (payload?.data ?? []);
       setCabangList(raw.map(c => ({
         id: c.id,
         namaCabang: c.nama_cabang ?? c.namaCabang ?? '',
@@ -71,11 +77,19 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     } catch { /* silent */ } finally {
       setLoadingCabang(false);
     }
-  }, []);
+  }, [isOwner]);
 
   useEffect(() => {
     if (isSuperAdmin) loadPerusahaan();
   }, [isSuperAdmin, loadPerusahaan]);
+
+  // Owner: kunci scope ke perusahaannya sendiri. Pre-select perusahaan owner
+  // agar override (perusahaanId) aktif & cabang miliknya termuat otomatis.
+  useEffect(() => {
+    if (isOwner && user?.perusahaanId && !selectedPerusahaan) {
+      selectPerusahaan({ id: user.perusahaanId, namaPerusahaan: user.namaPerusahaan ?? '' });
+    }
+  }, [isOwner, user?.perusahaanId, user?.namaPerusahaan, selectedPerusahaan, selectPerusahaan]);
 
   useEffect(() => {
     if (selectedPerusahaan) {
@@ -490,6 +504,50 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
             <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
+
+        {/* Owner Cabang Switcher — scope terkunci ke tenant sendiri */}
+        {isOwner && !isSuperAdmin && !isMinimized && (
+          <div className="shrink-0 bg-gradient-to-br from-blue-600 to-blue-700 px-4 py-3">
+            <div className="flex items-center gap-1.5 mb-2.5">
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/20">
+                <svg className="h-2.5 w-2.5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M4 4a2 2 0 012-2h8a2 2 0 012 2v14l-4-2-4 2-4-2V4z" clipRule="evenodd" />
+                </svg>
+              </span>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100">Tampilan Cabang</p>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-white truncate" title={selectedPerusahaan?.namaPerusahaan ?? user?.namaPerusahaan ?? ''}>
+                {selectedPerusahaan?.namaPerusahaan ?? user?.namaPerusahaan ?? '—'}
+              </p>
+              <select
+                value={selectedCabang?.id ?? ''}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  if (!id) { selectCabang(null); return; }
+                  const c = cabangList.find(x => x.id === id) ?? null;
+                  selectCabang(c ? { id: c.id, namaCabang: c.namaCabang, kodeCabang: c.kodeCabang } : null);
+                }}
+                disabled={loadingCabang}
+                className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
+              >
+                <option value="">— Semua Cabang —</option>
+                {cabangList.map(c => (
+                  <option key={c.id} value={c.id}>{c.namaCabang}</option>
+                ))}
+              </select>
+
+              {selectedCabang && (
+                <button
+                  onClick={() => selectCabang(null)}
+                  className="w-full text-[10px] text-blue-200 hover:text-white transition-colors text-right pr-0.5"
+                >
+                  Reset Cabang ×
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* SuperAdmin Tenant Switcher */}
         {isSuperAdmin && !isMinimized && (

@@ -32,6 +32,13 @@ const nextConfig: NextConfig = {
       '/api/auth/verify-email',
       '/api/auth/my-perusahaan',
       '/api/auth/select-tenant',
+      // 2FA Google Authenticator (TOTP) — endpoint Spring, bukan NextAuth.
+      '/api/auth/totp/setup',
+      '/api/auth/totp/activate',
+      '/api/auth/totp/disable',
+      '/api/auth/totp/verify',
+      '/api/auth/totp/reset/request',
+      '/api/auth/totp/reset/confirm',
     ];
 
     return {

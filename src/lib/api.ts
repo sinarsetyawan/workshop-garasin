@@ -227,6 +227,22 @@ export const authApi = {
 
   verifyEmail: (token: string) =>
     apiClient.post('/auth/verify-email', { token }),
+
+  // 2FA Google Authenticator (TOTP) — SuperAdmin.
+  totp: {
+    // Mulai enrollment: balikan { qrDataUri, secret, otpauthUrl }.
+    setup: () => apiClient.post<any>('/auth/totp/setup', {}),
+    // Aktifkan 2FA dengan kode pertama dari authenticator.
+    activate: (code: string) => apiClient.post('/auth/totp/activate', { code }),
+    // Nonaktifkan 2FA (butuh kode saat ini).
+    disable: (code: string) => apiClient.post('/auth/totp/disable', { code }),
+    // Gate login: verifikasi kode → backend terbitkan ulang cookie (mfa=true).
+    verify: (code: string) => apiClient.post<any>('/auth/totp/verify', { code }),
+    // Recovery: minta link reset 2FA ke email (saat HP authenticator hilang).
+    resetRequest: () => apiClient.post('/auth/totp/reset/request', {}),
+    // Konfirmasi reset via token dari email → 2FA dinonaktifkan.
+    resetConfirm: (token: string) => apiClient.post('/auth/totp/reset/confirm', { token }),
+  },
 };
 
 // Onboarding API

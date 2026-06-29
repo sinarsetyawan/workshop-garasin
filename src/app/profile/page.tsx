@@ -36,7 +36,7 @@ const LogoCropModal = dynamic(() => import('@/components/LogoCropModal'), { ssr:
 type Tab = 'akun' | 'perusahaan' | 'cabang';
 
 export default function ProfilPage() {
-  const { user, updateUser, isSuperAdmin } = useAuth();
+  const { user, updateUser, isSuperAdmin, refreshUser } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('akun');
 
   // ── Hak edit berdasarkan role ────────────────────────────────────────
@@ -52,6 +52,94 @@ export default function ProfilPage() {
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
+
+  // ── 2FA Google Authenticator (TOTP) — SuperAdmin ────────────────────
+  const totpEnabled = !!user?.totpEnabled;
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpSetup, setTotpSetup] = useState<{ qrDataUri: string; secret: string } | null>(null);
+  const [totpDisabling, setTotpDisabling] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [totpError, setTotpError] = useState<string | null>(null);
+
+  const resetTotpFlow = () => {
+    setTotpSetup(null);
+    setTotpDisabling(false);
+    setTotpCode('');
+    setTotpError(null);
+  };
+
+  const handleStartEnroll = async () => {
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      const res = await authApi.totp.setup();
+      const d: any = res.data;
+      if (res.status && d?.qrDataUri) {
+        setTotpSetup({ qrDataUri: d.qrDataUri, secret: d.secret });
+      } else {
+        showError(res.message || 'Gagal memulai aktivasi 2FA');
+      }
+    } catch (e: any) {
+      showError(e?.message || 'Gagal memulai aktivasi 2FA');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleActivateTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      const res = await authApi.totp.activate(totpCode.trim());
+      if (res.status) {
+        await refreshUser();
+        resetTotpFlow();
+        showSuccess('2FA berhasil diaktifkan');
+      } else {
+        setTotpError(res.message || 'Kode tidak valid');
+      }
+    } catch (err: any) {
+      setTotpError(err?.message || 'Kode tidak valid');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleDisableTotp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTotpBusy(true);
+    setTotpError(null);
+    try {
+      const res = await authApi.totp.disable(totpCode.trim());
+      if (res.status) {
+        await refreshUser();
+        resetTotpFlow();
+        showSuccess('2FA berhasil dinonaktifkan');
+      } else {
+        setTotpError(res.message || 'Kode tidak valid');
+      }
+    } catch (err: any) {
+      setTotpError(err?.message || 'Kode tidak valid');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleToggleTotp = () => {
+    if (totpBusy) return;
+    if (totpEnabled) {
+      // Mulai alur nonaktifkan (minta kode).
+      setTotpSetup(null);
+      setTotpDisabling(true);
+      setTotpCode('');
+      setTotpError(null);
+    } else if (totpSetup) {
+      resetTotpFlow();
+    } else {
+      void handleStartEnroll();
+    }
+  };
 
   const [profileForm, setProfileForm] = useState({
     nama: '',
@@ -598,6 +686,95 @@ export default function ProfilPage() {
                   </div>
                 )}
               </div>
+
+              {/* Google Authenticator (2FA) — SuperAdmin */}
+              {isSuperAdmin && (
+                <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-gray-50">
+                    <div className="flex-1 min-w-0 pr-3">
+                      <h2 className="font-semibold text-gray-900">Google Authenticator (2FA)</h2>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {totpEnabled
+                          ? <><span className="text-green-600 font-semibold">Diaktifkan</span> — kode wajib dimasukkan setiap login.</>
+                          : <><span className="text-orange-600 font-semibold">Dinonaktifkan</span> — login tanpa kode tambahan.</>}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={totpEnabled}
+                      disabled={totpBusy}
+                      onClick={handleToggleTotp}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${totpEnabled ? 'bg-green-500' : 'bg-gray-300'}`}
+                    >
+                      <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${totpEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+
+                  {/* Alur aktivasi: tampilkan QR + input kode */}
+                  {totpSetup && !totpEnabled && (
+                    <form onSubmit={handleActivateTotp} className="p-6 space-y-4">
+                      <p className="text-sm text-gray-600">
+                        Scan QR berikut dengan aplikasi Google Authenticator, lalu masukkan kode 6 digit untuk mengaktifkan.
+                      </p>
+                      <div className="flex justify-center">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={totpSetup.qrDataUri} alt="QR Google Authenticator" className="h-44 w-44 rounded-lg border border-gray-200" />
+                      </div>
+                      <p className="text-center text-xs text-gray-500">
+                        Atau masukkan kode manual: <span className="font-mono font-medium text-gray-700 break-all">{totpSetup.secret}</span>
+                      </p>
+                      <input
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={totpCode}
+                        onChange={e => { setTotpCode(e.target.value.replace(/\D/g, '')); setTotpError(null); }}
+                        placeholder="000000"
+                        className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-center text-xl font-semibold tracking-[0.4em] focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                      />
+                      {totpError && <p className="text-center text-sm text-red-600">{totpError}</p>}
+                      <div className="flex justify-end gap-3">
+                        <button type="button" onClick={resetTotpFlow} disabled={totpBusy}
+                          className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">
+                          Batal
+                        </button>
+                        <button type="submit" disabled={totpBusy || totpCode.length < 6}
+                          className="px-5 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+                          {totpBusy && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                          Aktifkan
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* Alur nonaktifkan: minta kode konfirmasi */}
+                  {totpDisabling && totpEnabled && (
+                    <form onSubmit={handleDisableTotp} className="p-6 space-y-4">
+                      <p className="text-sm text-gray-600">Masukkan kode 6 digit dari Google Authenticator untuk menonaktifkan 2FA.</p>
+                      <input
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={totpCode}
+                        onChange={e => { setTotpCode(e.target.value.replace(/\D/g, '')); setTotpError(null); }}
+                        placeholder="000000"
+                        className="w-full rounded-lg border border-gray-200 px-4 py-2.5 text-center text-xl font-semibold tracking-[0.4em] focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                      />
+                      {totpError && <p className="text-center text-sm text-red-600">{totpError}</p>}
+                      <div className="flex justify-end gap-3">
+                        <button type="button" onClick={resetTotpFlow} disabled={totpBusy}
+                          className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">
+                          Batal
+                        </button>
+                        <button type="submit" disabled={totpBusy || totpCode.length < 6}
+                          className="px-5 py-2 text-sm font-medium bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
+                          {totpBusy && <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+                          Nonaktifkan
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
