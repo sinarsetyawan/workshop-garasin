@@ -192,6 +192,9 @@ export default function TransaksiPage() {
   const [isPrinting, setIsPrinting] = useState(false);
   const [authorizedPorts, setAuthorizedPorts] = useState<any[]>([]);
   const [isTestingPort, setIsTestingPort] = useState<number | null>(null);
+  // Baud rate untuk printer USB/Serial. Salah baud = printer terima "sampah" &
+  // jadi offline walau port terbuka. 9600 default paling aman untuk thermal.
+  const [usbBaud, setUsbBaud] = useState<number>(9600);
   const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
   const [printTarget, setPrintTarget] = useState<Transaksi | null>(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
@@ -710,7 +713,13 @@ export default function TransaksiPage() {
 
   useEffect(() => {
     const saved = localStorage.getItem('default_printer_config_servis');
-    if (saved) { try { setDefaultPrinterState(JSON.parse(saved)); } catch { /* ignore */ } }
+    if (saved) {
+      try {
+        const cfg = JSON.parse(saved);
+        setDefaultPrinterState(cfg);
+        if (cfg?.type === 'usb' && cfg.baud) setUsbBaud(cfg.baud);
+      } catch { /* ignore */ }
+    }
   }, []);
 
   const buildPrintData = (target: Transaksi): PrintData => ({
@@ -750,7 +759,7 @@ export default function TransaksiPage() {
     kembalian: target.kembalian,
   });
 
-  const testPrintPort = async (port: any, index: number, baud = 9600) => {
+  const testPrintPort = async (port: any, index: number, baud = usbBaud) => {
     setIsTestingPort(index);
     try {
       const td: PrintData = {
@@ -760,10 +769,11 @@ export default function TransaksiPage() {
         total_harga: 0, status_transaksi: 'testing',
       };
       await printToSerialPort(port, td, baud);
-      showSuccess(`Cetak tes BERHASIL Port ${index + 1} (${baud} baud)`);
+      // Cetakan bisa "berhasil" secara koneksi tapi berupa karakter acak kalau baud
+      // salah — minta user cek hasil fisik, jangan auto-ganti baud diam-diam.
+      showSuccess(`Terkirim ke Port ${index + 1} @ ${baud} baud. Cek hasil cetak — bila teks acak, ganti baud lalu tes lagi.`);
     } catch {
-      if (baud === 9600) return testPrintPort(port, index, 115200);
-      showError('Gagal cetak tes port');
+      showError(`Gagal cetak tes port @ ${baud} baud. Coba baud lain.`);
     } finally { setIsTestingPort(null); }
   };
 
@@ -826,7 +836,7 @@ export default function TransaksiPage() {
     try {
       const info = port.getInfo();
       const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
-      saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
+      saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: usbBaud });
       showSuccess('Port USB disimpan');
     } catch (err: any) { showError(err.message || 'Gagal'); }
     finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
@@ -885,7 +895,7 @@ export default function TransaksiPage() {
     try { port = await requestSerialPort(); }
     catch { return; }
     setShowPrintModal(false);
-    try { await printToSerialPort(port, buildPrintData(target)); showSuccess('Struk dicetak via USB'); }
+    try { await printToSerialPort(port, buildPrintData(target), usbBaud); showSuccess('Struk dicetak via USB'); }
     catch (err: any) { showError(err.message || 'Gagal mencetak USB'); }
   };
   const handlePrintPDF = () => {
@@ -1585,6 +1595,20 @@ export default function TransaksiPage() {
                     </button>
                   </div>
 
+                  <div className="mt-1">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Baud Rate USB / Serial</label>
+                    <select
+                      value={usbBaud}
+                      onChange={(e) => setUsbBaud(Number(e.target.value))}
+                      className="mt-1 w-full px-3 py-2 border rounded-xl bg-white text-xs font-bold text-gray-700"
+                    >
+                      {[9600, 19200, 38400, 57600, 115200].map((b) => (
+                        <option key={b} value={b}>{b} baud{b === 9600 ? ' (default thermal)' : ''}</option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[10px] text-gray-400">Kalau cetak USB jadi offline / teks acak: ganti baud, klik Test, cek hasilnya, lalu Pilih.</p>
+                  </div>
+
                   {authorizedPorts.length > 0 && (
                     <div className="mt-1 space-y-2">
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Port Serial Terdaftar</p>
@@ -1602,8 +1626,8 @@ export default function TransaksiPage() {
                               </button>
                               <button onClick={() => {
                                 const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
-                                saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: 9600, _idxHint: idx } as any);
-                                showSuccess(`Port ${idx + 1} dipilih`);
+                                saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: usbBaud, _idxHint: idx } as any);
+                                showSuccess(`Port ${idx + 1} dipilih @ ${usbBaud} baud`);
                               }} className="px-2 py-1 rounded text-[9px] font-bold bg-blue-600 text-white hover:bg-blue-700">Pilih</button>
                             </div>
                           </div>

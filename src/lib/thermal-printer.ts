@@ -179,9 +179,23 @@ export async function rasterizeLogo(dataUrl: string, maxWidth = 384): Promise<Ui
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0, w, h);
-  const { data: px } = ctx.getImageData(0, 0, w, h);
+  return concat(canvasToRasterBytes(canvas, ctx), CMD.LINE_FEED(1));
+}
 
-  const bytesPerRow = w / 8;
+// Konversi canvas (lebar kelipatan 8) menjadi perintah raster ESC/POS `GS v 0`.
+// Threshold monokrom 1-bit: piksel gelap & tidak transparan → dot hitam. Dipakai
+// oleh rasterizeLogo() (logo struk) dan label-printer (sheet label 2 kolom).
+export function canvasToRasterBytes(
+  canvas: HTMLCanvasElement,
+  ctx?: CanvasRenderingContext2D,
+): Uint8Array {
+  const context = ctx || canvas.getContext('2d');
+  if (!context) throw new Error('Canvas context tidak tersedia');
+  const w = canvas.width;
+  const h = canvas.height;
+  const { data: px } = context.getImageData(0, 0, w, h);
+
+  const bytesPerRow = Math.ceil(w / 8);
   const raster = new Uint8Array(bytesPerRow * h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -200,7 +214,12 @@ export async function rasterizeLogo(dataUrl: string, maxWidth = 384): Promise<Ui
   const yL = h & 0xff;
   const yH = (h >> 8) & 0xff;
   const header = bytes(GS, 0x76, 0x30, 0x00, xL, xH, yL, yH);
-  return concat(header, raster, CMD.LINE_FEED(1));
+  return concat(header, raster);
+}
+
+// Perintah feed + potong kertas — dipakai label-printer setelah raster label.
+export function feedAndCutBytes(feedLines = 4): Uint8Array {
+  return concat(CMD.LINE_FEED(feedLines), CMD.CUT());
 }
 
 // Lengkapi data.logoRaster dari merchant.logo bila ada. Gagal render logo tidak
@@ -429,8 +448,22 @@ export async function getAuthorizedSerialPorts(): Promise<SerialPort[]> {
   }
 }
 
+// Perangkat Bluetooth terakhir yang berhasil dipakai — disimpan selama sesi
+// (tab belum di-reload) supaya cetak berikutnya tidak memunculkan popup pair.
+let cachedBleDevice: BluetoothDevice | null = null;
+
 // ─── connectAndPrint: Can take an existing device or trigger a picker ────────
 export async function connectAndPrint(data: PrintData, device?: BluetoothDevice): Promise<void> {
+  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
+  await printRawBluetooth(receiptBytes, device);
+}
+
+/**
+ * Kirim byte ESC/POS mentah (struk ATAU label) ke printer Bluetooth LE.
+ * Menangani resolusi device (cache sesi / getDevices / picker), koneksi GATT,
+ * pencarian characteristic writable, lalu mengirim byte per-chunk.
+ */
+export async function printRawBluetooth(receiptBytes: Uint8Array, device?: BluetoothDevice): Promise<void> {
   if (!('bluetooth' in navigator)) {
     throw new Error(
       'Web Bluetooth tidak didukung. Gunakan Chrome/Edge terbaru dan pastikan HTTPS atau localhost.'
@@ -438,6 +471,14 @@ export async function connectAndPrint(data: PrintData, device?: BluetoothDevice)
   }
 
   let targetDevice = device;
+
+  // Sebelum memunculkan picker, coba pakai perangkat yang sudah pernah diizinkan:
+  // 1) cache sesi ini, lalu 2) daftar getDevices() (izin persisten Chrome 105+).
+  if (!targetDevice) targetDevice = cachedBleDevice ?? undefined;
+  if (!targetDevice) {
+    const authorized = await getAuthorizedBluetoothDevices();
+    if (authorized.length === 1) targetDevice = authorized[0];
+  }
 
   if (!targetDevice) {
     // STEP 1 – requestDevice (triggers picker)
@@ -469,6 +510,8 @@ export async function connectAndPrint(data: PrintData, device?: BluetoothDevice)
   // STEP 2 – Connect to GATT server
   if (!targetDevice.gatt) throw new Error('Perangkat tidak mendukung GATT');
   const server = await targetDevice.gatt.connect();
+  // Ingat perangkat ini untuk cetak berikutnya (tanpa popup pair).
+  cachedBleDevice = targetDevice;
 
   // STEP 3 – Find any writable characteristic
   let writeChar: BluetoothRemoteGATTCharacteristic | null = null;
@@ -498,8 +541,7 @@ export async function connectAndPrint(data: PrintData, device?: BluetoothDevice)
     );
   }
 
-  // STEP 4 – Build and send receipt
-  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
+  // STEP 4 – Send bytes
   try {
     await sendBytesViaBle(writeChar, receiptBytes);
   } finally {
@@ -721,6 +763,15 @@ export async function requestSerialPort(): Promise<SerialPort> {
 
 /** Step 2 – open & write receipt; pass the port from requestSerialPort() or getPorts() */
 export async function printToSerialPort(port: SerialPort, data: PrintData, baudRate = 115200): Promise<void> {
+  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
+  await printRawSerial(port, receiptBytes, baudRate);
+}
+
+/**
+ * Kirim byte ESC/POS mentah (struk ATAU label) ke port serial/USB.
+ * Menangani buka port (dengan retry), tunggu stabilisasi, write per-chunk, tutup.
+ */
+export async function printRawSerial(port: SerialPort, receiptBytes: Uint8Array, baudRate = 115200): Promise<void> {
   if (!('serial' in navigator)) {
     throw new Error('Web Serial API tidak didukung. Gunakan Chrome/Edge terbaru.');
   }
@@ -778,10 +829,8 @@ export async function printToSerialPort(port: SerialPort, data: PrintData, baudR
   // macOS cu.* ports need time for the underlying radio to sync
   await new Promise(r => setTimeout(r, 2000));
 
-  const dataWithLogo = await withLogoRaster(data);
   const writer = port.writable.getWriter();
   try {
-    const receiptBytes = buildReceiptBytes(dataWithLogo);
     const CHUNK = 64;
     console.log(`[PrintToSerial] Mengirim ${receiptBytes.length} bytes ke printer (${Math.ceil(receiptBytes.length / CHUNK)} chunks)...`);
 

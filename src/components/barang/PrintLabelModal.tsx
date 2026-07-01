@@ -4,7 +4,16 @@ import { useState } from 'react';
 import Modal from '@/components/ui/Modal';
 import FormField from '@/components/ui/FormField';
 import { showSuccess, showError } from '@/lib/toast';
-import { printBarangLabels, type LabelType } from '@/lib/label-printer';
+import {
+  printBarangLabels,
+  buildLabelRasterBytes,
+  DEFAULT_LABEL_OPTIONS,
+  type LabelType,
+  type LabelOptions,
+  type LabelItem,
+} from '@/lib/label-printer';
+import { useThermalPrinter } from '@/lib/useThermalPrinter';
+import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 import { PrinterIcon } from '@/components/Icons';
 import type { Barang } from '@/types/barang';
 
@@ -17,106 +26,201 @@ interface PrintLabelModalProps {
 export default function PrintLabelModal({ open, onClose, items }: PrintLabelModalProps) {
   const [copies, setCopies] = useState(1);
   const [labelType, setLabelType] = useState<LabelType>('qr');
-  const [isPrinting, setIsPrinting] = useState(false);
+  const [labelHeightMm, setLabelHeightMm] = useState(DEFAULT_LABEL_OPTIONS.labelHeightMm);
+  const [labelWidthMm, setLabelWidthMm] = useState(DEFAULT_LABEL_OPTIONS.labelWidthMm);
+  const [columns, setColumns] = useState(DEFAULT_LABEL_OPTIONS.columns);
+  const [showKode, setShowKode] = useState(true);
+  const [showNama, setShowNama] = useState(true);
+  const [showHarga, setShowHarga] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const printer = useThermalPrinter('default_printer_config_label');
 
   const totalLabels = items.length * copies;
-  const canPrint = items.length > 0 && copies >= 1 && !isPrinting;
+  const canPrint = items.length > 0 && copies >= 1 && !printer.isPrinting;
+
+  const buildOptions = (): LabelOptions => ({
+    type: labelType,
+    copiesPerItem: copies,
+    columns,
+    labelWidthMm,
+    labelHeightMm,
+    showKode,
+    showNama,
+    showHarga,
+  });
+
+  const toLabelItems = (): LabelItem[] =>
+    items.map(it => ({ kodeBarang: it.kodeBarang, namaBarang: it.namaBarang, hargaJual: it.hargaJual }));
 
   const handlePrint = async () => {
     if (!canPrint) return;
-    setIsPrinting(true);
+    const opts = buildOptions();
+    const labelItems = toLabelItems();
     try {
-      await printBarangLabels(
-        items.map(it => ({ kodeBarang: it.kodeBarang, namaBarang: it.namaBarang })),
-        copies,
-        labelType,
+      // Belum ada printer default → arahkan ke pengaturan.
+      if (!printer.defaultPrinter) {
+        setShowSettings(true);
+        return;
+      }
+      const done = await printer.executePrint(
+        () => buildLabelRasterBytes(labelItems, opts),
+        () => printBarangLabels(labelItems, opts),
       );
-      showSuccess(`Menyiapkan ${totalLabels} label untuk dicetak`);
-      onClose();
+      if (done) {
+        showSuccess(`Menyiapkan ${totalLabels} label untuk dicetak`);
+        onClose();
+      }
     } catch (err: any) {
       showError(err.message || 'Gagal menyiapkan label');
-    } finally {
-      setIsPrinting(false);
     }
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Cetak Label" contentClassName="max-w-md">
-      <div className="space-y-4">
-        <FormField label="Jenis Label" htmlFor="labelType">
-          <div className="grid grid-cols-2 gap-2">
+    <>
+      <Modal open={open} onClose={onClose} title="Cetak Label" contentClassName="max-w-md max-h-[90vh] overflow-y-auto">
+        <div className="space-y-4">
+          {/* Printer aktif + pengaturan */}
+          <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <PrinterIcon className="h-5 w-5 text-gray-500 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">Printer</p>
+                <p className="text-sm font-medium text-gray-700 truncate">
+                  {printer.defaultPrinter
+                    ? (printer.defaultPrinter.type === 'pdf' ? 'PDF / Browser' : printer.defaultPrinter.name)
+                    : 'Belum dipilih'}
+                </p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => setLabelType('qr')}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                labelType === 'qr'
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}
+              onClick={() => setShowSettings(true)}
+              className="text-xs font-bold text-blue-600 hover:text-blue-800 px-2 py-1 rounded-lg hover:bg-blue-50 shrink-0"
             >
-              QR Code
-            </button>
-            <button
-              type="button"
-              onClick={() => setLabelType('barcode')}
-              className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                labelType === 'barcode'
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              Barcode
+              Atur
             </button>
           </div>
-        </FormField>
 
-        <FormField
-          label="Jumlah Salinan per Barang"
-          htmlFor="copies"
-          hint="(minimal 1)"
-        >
-          <input
-            type="number"
-            id="copies"
-            min={1}
-            className="input-field"
-            value={copies}
-            onChange={e => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
-          />
-        </FormField>
+          <FormField label="Jenis Label" htmlFor="labelType">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setLabelType('qr')}
+                className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                  labelType === 'qr'
+                    ? 'border-blue-500 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                QR Code
+              </button>
+              <button
+                type="button"
+                onClick={() => setLabelType('barcode')}
+                className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                  labelType === 'barcode'
+                    ? 'border-blue-500 bg-blue-50 text-blue-700'
+                    : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                Barcode
+              </button>
+            </div>
+          </FormField>
 
-        <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-          <p className="text-xs font-medium text-gray-500 mb-2">
-            Barang ({items.length}) — total {totalLabels} label
-          </p>
-          <ul className="max-h-40 overflow-y-auto space-y-1">
-            {items.map(it => (
-              <li key={it.id} className="text-sm text-gray-700 flex justify-between gap-2">
-                <span className="truncate">{it.namaBarang}</span>
-                <span className="font-mono text-xs text-gray-500 shrink-0">{it.kodeBarang}</span>
-              </li>
-            ))}
-            {items.length === 0 && (
-              <li className="text-sm text-gray-400">Belum ada barang dipilih.</li>
-            )}
-          </ul>
+          {/* Dimensi label */}
+          <div className="grid grid-cols-3 gap-3">
+            <FormField label="Lebar (mm)" htmlFor="labelWidth">
+              <input
+                type="number" id="labelWidth" min={20} max={80}
+                className="input-field"
+                value={labelWidthMm}
+                onChange={e => setLabelWidthMm(Math.max(10, parseInt(e.target.value) || 40))}
+              />
+            </FormField>
+            <FormField label="Tinggi (mm)" htmlFor="labelHeight">
+              <input
+                type="number" id="labelHeight" min={10} max={100}
+                className="input-field"
+                value={labelHeightMm}
+                onChange={e => setLabelHeightMm(Math.max(10, parseInt(e.target.value) || 20))}
+              />
+            </FormField>
+            <FormField label="Kolom" htmlFor="labelColumns">
+              <input
+                type="number" id="labelColumns" min={1} max={3}
+                className="input-field"
+                value={columns}
+                onChange={e => setColumns(Math.min(3, Math.max(1, parseInt(e.target.value) || 2)))}
+              />
+            </FormField>
+          </div>
+
+          {/* Isi label */}
+          <FormField label="Isi Label" htmlFor="labelContent">
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" className="h-4 w-4 rounded border-gray-300" checked={showKode} onChange={e => setShowKode(e.target.checked)} />
+                Kode
+              </label>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" className="h-4 w-4 rounded border-gray-300" checked={showNama} onChange={e => setShowNama(e.target.checked)} />
+                Nama
+              </label>
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input type="checkbox" className="h-4 w-4 rounded border-gray-300" checked={showHarga} onChange={e => setShowHarga(e.target.checked)} />
+                Harga
+              </label>
+            </div>
+          </FormField>
+
+          <FormField label="Jumlah Salinan per Barang" htmlFor="copies" hint="(minimal 1)">
+            <input
+              type="number"
+              id="copies"
+              min={1}
+              className="input-field"
+              value={copies}
+              onChange={e => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
+            />
+          </FormField>
+
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+            <p className="text-xs font-medium text-gray-500 mb-2">
+              Barang ({items.length}) — total {totalLabels} label
+            </p>
+            <ul className="max-h-40 overflow-y-auto space-y-1">
+              {items.map(it => (
+                <li key={it.id} className="text-sm text-gray-700 flex justify-between gap-2">
+                  <span className="truncate">{it.namaBarang}</span>
+                  <span className="font-mono text-xs text-gray-500 shrink-0">{it.kodeBarang}</span>
+                </li>
+              ))}
+              {items.length === 0 && (
+                <li className="text-sm text-gray-400">Belum ada barang dipilih.</li>
+              )}
+            </ul>
+          </div>
+
+          <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-2">
+            <button type="button" onClick={onClose} className="btn-secondary w-full sm:w-auto" disabled={printer.isPrinting}>
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="btn-primary w-full sm:w-auto flex items-center justify-center"
+              disabled={!canPrint}
+            >
+              <PrinterIcon className="h-5 w-5 mr-2" />
+              {printer.isPrinting ? 'Menyiapkan...' : 'Cetak'}
+            </button>
+          </div>
         </div>
+      </Modal>
 
-        <div className="flex flex-col sm:flex-row justify-end space-y-2 sm:space-y-0 sm:space-x-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary w-full sm:w-auto" disabled={isPrinting}>
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="btn-primary w-full sm:w-auto flex items-center justify-center"
-            disabled={!canPrint}
-          >
-            <PrinterIcon className="h-5 w-5 mr-2" />
-            {isPrinting ? 'Menyiapkan...' : 'Cetak'}
-          </button>
-        </div>
-      </div>
-    </Modal>
+      <PrinterSettingsModal open={showSettings} onClose={() => setShowSettings(false)} printer={printer} />
+    </>
   );
 }
