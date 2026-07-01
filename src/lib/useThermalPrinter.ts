@@ -13,6 +13,9 @@ import {
   requestSerialPort,
   getAuthorizedBluetoothDevices,
   getAuthorizedSerialPorts,
+  buildReceiptBytesWithLogo,
+  printReceiptHTML,
+  type PrintData,
 } from '@/lib/thermal-printer';
 
 export type PrinterConfig =
@@ -144,8 +147,10 @@ export function useThermalPrinter(storageKey: string) {
   const executePrint = useCallback(async (
     buildBytes: () => Promise<Uint8Array>,
     htmlFallback: () => void | Promise<void>,
+    opts?: { successMessage?: string },
   ): Promise<boolean> => {
     if (!defaultPrinter) return false;
+    const okMsg = opts?.successMessage || 'Dokumen dicetak';
     setIsPrinting(true);
     try {
       if (defaultPrinter.type === 'pdf') {
@@ -156,8 +161,19 @@ export function useThermalPrinter(storageKey: string) {
       if (defaultPrinter.type === 'bluetooth') {
         const authorized = await getAuthorizedBluetoothDevices();
         const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
-        await printRawBluetooth(bytes, bleDevice);
-        showSuccess('✅ Label dicetak via Bluetooth');
+        try {
+          await printRawBluetooth(bytes, bleDevice);
+          showSuccess(`✅ ${okMsg} via Bluetooth`);
+        } catch (e) {
+          // Fallback BLE→serial (mirror transaksi): coba port serial terdaftar.
+          const ports = await getAuthorizedSerialPorts();
+          if (ports.length > 0) {
+            await printRawSerial(ports[0], bytes, (defaultPrinter as any).baud || usbBaud);
+            showSuccess(`✅ ${okMsg}`);
+          } else {
+            throw e;
+          }
+        }
       } else {
         const ports = await getAuthorizedSerialPorts();
         if (!ports.length) { showError('Port USB tidak tersedia. Buka pengaturan printer.'); return true; }
@@ -167,7 +183,7 @@ export function useThermalPrinter(storageKey: string) {
           return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid;
         }) || ports[0];
         await printRawSerial(port, bytes, cfg.baud || usbBaud);
-        showSuccess('✅ Label dicetak via USB');
+        showSuccess(`✅ ${okMsg} via USB`);
       }
       return true;
     } catch (err: any) {
@@ -175,6 +191,14 @@ export function useThermalPrinter(storageKey: string) {
       return true;
     } finally { setIsPrinting(false); }
   }, [defaultPrinter, usbBaud]);
+
+  /** Cetak struk dari PrintData ke printer default. False bila belum ada printer. */
+  const printReceipt = useCallback((data: PrintData, successMessage = 'Struk dicetak') =>
+    executePrint(
+      () => buildReceiptBytesWithLogo(data),
+      () => printReceiptHTML(data),
+      { successMessage },
+    ), [executePrint]);
 
   return {
     defaultPrinter, saveDefaultPrinter, clearDefaultPrinter,
@@ -184,6 +208,6 @@ export function useThermalPrinter(storageKey: string) {
     isTestingPort, testPrintPort,
     isTestingBluetooth, testBluetoothPrint,
     pickAndSaveBluetooth, pickAndSaveUSB, savePortByIndex,
-    executePrint,
+    executePrint, printReceipt,
   };
 }

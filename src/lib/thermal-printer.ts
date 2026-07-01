@@ -402,6 +402,75 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
   return concat(...parts);
 }
 
+// Bangun byte struk + logo raster (bila ada). Dipakai hook useThermalPrinter
+// agar tidak perlu akses withLogoRaster internal.
+export async function buildReceiptBytesWithLogo(data: PrintData): Promise<Uint8Array> {
+  return buildReceiptBytes(await withLogoRaster(data));
+}
+
+// ─── Tiket Antrian (queue ticket) ─────────────────────────────────────────────
+
+export interface AntrianTicketData {
+  nomorAntrian: string;
+  merchant?: PrintData['merchant']; // header cabang/perusahaan
+  namaPelanggan?: string;
+  noHpPelanggan?: string;
+  tanggal?: string;       // ISO string
+  statusLabel?: string;   // label status siap-tampil
+  footer_lines?: string[];
+}
+
+// Bangun tiket antrian ESC/POS: header cabang, "NOMOR ANTRIAN", nomor besar
+// (double size), lalu detail pelanggan/tanggal/status + footer.
+export function buildAntrianTicketBytes(data: AntrianTicketData): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const add = (...c: Uint8Array[]) => { for (const x of c) parts.push(x); };
+  const text = (s: string) => add(textBytes(s + '\n'));
+  const line = () => text(separator('-'));
+
+  add(CMD.INIT());
+
+  // Header
+  add(CMD.ALIGN_CENTER(), CMD.BOLD_ON(), CMD.SIZE_DOUBLE_H());
+  text(data.merchant?.nama || 'BENGKEL');
+  add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
+  if (data.merchant?.cabang) text(data.merchant.cabang);
+  if (data.merchant?.alamat) for (const l of wrapText(data.merchant.alamat)) text(l);
+  if (data.merchant?.telepon) text(`Telp: ${data.merchant.telepon}`);
+  line();
+
+  // Nomor antrian besar
+  text('NOMOR ANTRIAN');
+  add(CMD.BOLD_ON(), CMD.SIZE_DOUBLE());
+  text(data.nomorAntrian);
+  add(CMD.SIZE_NORMAL(), CMD.BOLD_OFF());
+  line();
+
+  // Detail
+  add(CMD.ALIGN_LEFT());
+  if (data.namaPelanggan) {
+    add(CMD.BOLD_ON());
+    text(padLine('Pelanggan:', data.namaPelanggan.substring(0, 36)));
+    add(CMD.BOLD_OFF());
+  }
+  if (data.noHpPelanggan) text(padLine('No. HP:', data.noHpPelanggan));
+  if (data.tanggal) text(padLine('Tanggal:', formatDate(data.tanggal).substring(0, 36)));
+  if (data.statusLabel) text(padLine('Status:', data.statusLabel));
+  line();
+
+  // Footer
+  add(CMD.ALIGN_CENTER());
+  const footerLines = data.footer_lines && data.footer_lines.length > 0
+    ? data.footer_lines
+    : ['Mohon menunggu hingga', 'nomor antrian Anda dipanggil.', 'Terima kasih'];
+  for (const fl of footerLines) text(fl);
+
+  add(CMD.LINE_FEED(4));
+  add(CMD.CUT());
+
+  return concat(...parts);
+}
+
 // ─── Send raw bytes via BLE in chunks ─────────────────────────────────────────
 
 async function sendBytesViaBle(

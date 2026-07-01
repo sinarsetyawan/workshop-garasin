@@ -66,6 +66,7 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
       const done = await printer.executePrint(
         () => buildLabelRasterBytes(labelItems, opts),
         () => printBarangLabels(labelItems, opts),
+        { successMessage: 'Label dicetak' },
       );
       if (done) {
         showSuccess(`Menyiapkan ${totalLabels} label untuk dicetak`);
@@ -220,7 +221,13 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
         </div>
       </Modal>
 
-      <PrinterSettingsModal open={showSettings} onClose={() => setShowSettings(false)} printer={printer} />
+      <PrinterSettingsModal
+        open={showSettings}
+        onClose={() => setShowSettings(false)}
+        printer={printer}
+        title="Pengaturan Printer Label"
+        subtitle="Simpan printer default untuk cetak label"
+      />
     </>
   );
 }

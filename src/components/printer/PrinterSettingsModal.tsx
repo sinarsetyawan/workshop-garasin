@@ -9,6 +9,8 @@ interface PrinterSettingsModalProps {
   open: boolean;
   onClose: () => void;
   printer: ThermalPrinter;
+  title?: string;
+  subtitle?: string;
 }
 
 /**
@@ -16,7 +18,11 @@ interface PrinterSettingsModalProps {
  * (Bluetooth / USB / PDF), atur baud, dan test cetak. Semua state & aksi
  * diambil dari hook useThermalPrinter yang diteruskan lewat prop `printer`.
  */
-export default function PrinterSettingsModal({ open, onClose, printer }: PrinterSettingsModalProps) {
+export default function PrinterSettingsModal({
+  open, onClose, printer,
+  title = 'Pengaturan Printer',
+  subtitle = 'Simpan printer default untuk cetak langsung',
+}: PrinterSettingsModalProps) {
   if (!open) return null;
 
   const {
@@ -34,8 +40,8 @@ export default function PrinterSettingsModal({ open, onClose, printer }: Printer
             <div className="flex items-center gap-3">
               <PrinterIcon className="h-6 w-6" />
               <div>
-                <h3 className="font-bold text-lg">Pengaturan Printer Label</h3>
-                <p className="text-slate-300 text-xs mt-0.5">Simpan printer default untuk cetak label</p>
+                <h3 className="font-bold text-lg">{title}</h3>
+                <p className="text-slate-300 text-xs mt-0.5">{subtitle}</p>
               </div>
             </div>
             <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">

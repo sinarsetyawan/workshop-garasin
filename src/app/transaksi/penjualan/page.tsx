@@ -7,15 +7,9 @@ import Layout from '@/components/Layout';
 import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
-import {
-  connectAndPrint,
-  requestSerialPort,
-  printToSerialPort,
-  printReceiptHTML,
-  PrintData,
-  getAuthorizedBluetoothDevices,
-  getAuthorizedSerialPorts
-} from '@/lib/thermal-printer';
+import { PrintData } from '@/lib/thermal-printer';
+import { useThermalPrinter } from '@/lib/useThermalPrinter';
+import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 import {
   PlusIcon,
   TrashIcon,
@@ -141,8 +135,6 @@ export default function JualPage() {
   const [promoSearch, setPromoSearch] = useState('');
   const [showPromoDropdown, setShowPromoDropdown] = useState(false);
 
-  const [printTarget, setPrintTarget] = useState<Penjualan | null>(null);
-
   // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
   const { user } = useAuth();
   const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
@@ -223,19 +215,9 @@ export default function JualPage() {
   const [pelangganLoading, setPelangganLoading] = useState(false);
   const [barangLoading, setBarangLoading] = useState(false);
 
-  // Default printer config  (persisted to localStorage)
-  type PrinterConfig =
-    | { type: 'bluetooth'; name: string }
-    | { type: 'usb'; name: string; vid: number; pid: number; baud?: number }
-    | { type: 'pdf' };
-  const [defaultPrinter, setDefaultPrinterState] = useState<PrinterConfig | null>(null);
-  const [showPrintModal, setShowPrintModal] = useState(false);
+  // Printer thermal (hook bersama — mirror transaksi)
+  const printer = useThermalPrinter('default_printer_config');
   const [showPrinterSettings, setShowPrinterSettings] = useState(false);
-  const [isSavingPrinter, setIsSavingPrinter] = useState(false);
-  const [isPrinting, setIsPrinting] = useState(false);
-  const [authorizedPorts, setAuthorizedPorts] = useState<any[]>([]);
-  const [isTestingPort, setIsTestingPort] = useState<number | null>(null);
-  const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
 
   const subtotalBarang = formBarang.reduce((acc, b) => acc + (b.hargaJual * b.jumlah), 0);
 
@@ -346,170 +328,6 @@ export default function JualPage() {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
-
-  // Load default printer from localStorage
-  useEffect(() => {
-    const saved = localStorage.getItem('default_printer_config');
-    if (saved) {
-      try { setDefaultPrinterState(JSON.parse(saved)); } catch { /* ignore */ }
-    }
-  }, []);
-
-  const saveDefaultPrinter = (config: PrinterConfig) => {
-    setDefaultPrinterState(config);
-    localStorage.setItem('default_printer_config', JSON.stringify(config));
-  };
-
-  const clearDefaultPrinter = () => {
-    setDefaultPrinterState(null);
-    localStorage.removeItem('default_printer_config');
-  };
-
-  const loadAuthorizedPorts = async () => {
-    try {
-      const ports = await getAuthorizedSerialPorts();
-      setAuthorizedPorts(ports);
-    } catch (e) {
-      console.warn('Failed to load authorized ports:', e);
-    }
-  };
-
-  const testPrintPort = async (port: any, index: number, baud = 9600) => {
-    setIsTestingPort(index);
-    try {
-      const testData: any = {
-        kode_transaksi: 'TEST-BAUD-' + baud,
-        tanggal_transaksi: new Date().toISOString(),
-        pelanggan: { nama: 'TEST PRINTER' },
-        items: [{ nama_barang: `TES KONEKSI ${baud} BAUD`, jumlah: 1, harga_satuan: 0, subtotal: 0 }],
-        total_harga: 0,
-        status_transaksi: 'testing',
-      };
-      await printToSerialPort(port, testData, baud);
-      showSuccess(`Cetak tes BERHASIL pada Port ${index + 1} (${baud} baud)`);
-      return true;
-    } catch (err: any) {
-      // If we failed at 9600, automatically try 115200
-      if (baud === 9600) {
-        return await testPrintPort(port, index, 115200);
-      }
-      showError(`Gagal cetak tes: ${err.message}`);
-      return false;
-    } finally {
-      setIsTestingPort(null);
-    }
-  };
-
-  // ─── Test Bluetooth BLE Connection ────────────────────────────────────────
-  const testBluetoothPrint = async () => {
-    setIsTestingBluetooth(true);
-    try {
-      const testData: PrintData = {
-        kode_transaksi: 'TEST-BLE',
-        tanggal_transaksi: new Date().toISOString(),
-        pelanggan: { nama: 'TES KONEKSI BLE' },
-        items: [{ nama_barang: 'TES CETAK BLUETOOTH', jumlah: 1, harga_satuan: 0, subtotal: 0 }],
-        total_harga: 0,
-        status_transaksi: 'testing',
-      };
-
-      // 1. Try via getDevices() first (silent, no picker)
-      const authorized = await getAuthorizedBluetoothDevices();
-      const bleDevice = defaultPrinter?.type === 'bluetooth'
-        ? authorized.find(d => d.name === (defaultPrinter as any).name)
-        : undefined;
-
-      if (bleDevice) {
-        await connectAndPrint(testData, bleDevice);
-        showSuccess('✅ Test BLE BERHASIL! Printer merespons.');
-        return;
-      }
-
-      // 2. Fallback: trigger picker so user can reselect (we're in a user gesture)
-      await connectAndPrint(testData);
-      showSuccess('✅ Test BLE BERHASIL! Printer merespons.');
-    } catch (err: any) {
-      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
-        // user cancelled picker — no-op
-      } else {
-        showError(`Test BLE gagal: ${err.message || err}. Pastikan printer BLE menyala dan dalam jangkauan.`);
-      }
-    } finally {
-      setIsTestingBluetooth(false);
-    }
-  };
-
-  // ─── Printer Settings: Pick & Save Bluetooth ──────────────────────────────
-  const pickAndSaveBluetooth = async () => {
-    setIsSavingPrinter(true);
-    try {
-      // Use a dummy PrintData just to trigger requestDevice for pairing
-      const optionalServices = [
-        '000018f0-0000-1000-8000-00805f9b34fb',
-        '00001101-0000-1000-8000-00805f9b34fb',
-        '0000ff00-0000-1000-8000-00805f9b34fb',
-        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-        '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
-        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-      ];
-      const device: BluetoothDevice = await (navigator as any).bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
-          { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'Receipt' },
-          { namePrefix: 'BT' }, { namePrefix: 'ZJ' }, { namePrefix: 'MP' },
-          { namePrefix: 'PT' }, { namePrefix: 'ESC' }, { namePrefix: 'SPP' },
-          { namePrefix: 'Goojprt' }, { namePrefix: 'ITPP' }, { namePrefix: 'InnerPrint' },
-          { namePrefix: 'iDPRT' }, { namePrefix: 'DP' }, { namePrefix: 'Star' },
-          { namePrefix: 'TSP' }, { namePrefix: 'SM' },
-        ],
-        optionalServices,
-      });
-      const name = device.name || 'Bluetooth Printer';
-      saveDefaultPrinter({ type: 'bluetooth', name });
-      showSuccess(`Printer Bluetooth "${name}" disimpan sebagai default`);
-    } catch (err: any) {
-      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
-        // user cancelled — no-op
-      } else {
-        showError(err.message || 'Gagal memilih printer Bluetooth');
-      }
-    } finally {
-      setIsSavingPrinter(false);
-    }
-  };
-
-  // ─── Printer Settings: Pick & Save USB ────────────────────────────────────
-  const pickAndSaveUSB = async () => {
-    setIsSavingPrinter(true);
-    let port: SerialPort;
-    try {
-      port = await requestSerialPort();
-    } catch (err: any) {
-      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
-        showError(err.message || 'Gagal memilih port USB');
-      }
-      setIsSavingPrinter(false);
-      return;
-    }
-    try {
-      const info = port.getInfo();
-      const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'} PID:${info.usbProductId?.toString(16)?.toUpperCase() || '?'})`;
-      saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0 });
-      showSuccess(`Port USB disimpan sebagai default`);
-    } catch (err: any) {
-      showError(err.message || 'Gagal menyimpan port USB');
-    } finally {
-      setIsSavingPrinter(false);
-      loadAuthorizedPorts();
-    }
-  };
-
-  // ─── Printer Settings: Set PDF ─────────────────────────────────────────────
-  const setDefaultPDF = () => {
-    saveDefaultPrinter({ type: 'pdf' });
-    showSuccess('PDF / Browser Print disimpan sebagai default');
-  };
-
 
   // ─── Load Master Data ──────────────────────────────────────────────────────
 
@@ -784,147 +602,10 @@ export default function JualPage() {
     kembalian: target.kembalian,
   });
 
-  // ─── Execute print with the saved default printer ─────────────────────────
-  // IMPORTANT: never calls requestDevice() or requestSerialPort() — no popups ever.
-  const executePrint = async (target: Penjualan) => {
-    if (!defaultPrinter) {
-      setShowPrinterSettings(true);
-      return;
-    }
-    setIsPrinting(true);
-    const printData = buildPrintData(target);
-
-    try {
-      if (defaultPrinter.type === 'bluetooth') {
-
-        // Check authorized devices — this is a fast call (~100ms)
-        const authorized = await getAuthorizedBluetoothDevices();
-        const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
-
-        if (bleDevice) {
-          // Silent path: device already authorized, attempt GATT without picker
-          try {
-            await connectAndPrint(printData, bleDevice);
-            showSuccess('✅ Struk dicetak via Bluetooth');
-            return;
-          } catch (gattErr) {
-            console.warn('[DirectPrint] Silent GATT failed:', gattErr);
-            // GATT timed out — user activation might be expired here.
-            // Try serial SPP as non-picker fallback.
-            const ports = await getAuthorizedSerialPorts();
-            if (ports.length > 0) {
-              const hint = (defaultPrinter as any)._idxHint;
-              const baud = (defaultPrinter as any).baud || 115200;
-              const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
-              await printToSerialPort(ports[portIndex], printData, baud);
-              showSuccess(`✅ Struk dicetak (${defaultPrinter.name})`);
-              return;
-            }
-            throw new Error(
-              `Koneksi BLE gagal: ${(gattErr as Error).message}.\nPastikan printer menyala & dekat, lalu coba lagi.`
-            );
-          }
-        }
-
-        // Device NOT in authorized list — call requestDevice() NOW while user gesture is still fresh
-        // (only 1 fast async call above: getAuthorizedBluetoothDevices)
-        await connectAndPrint(printData);
-        showSuccess('✅ Struk dicetak via Bluetooth');
-        return;
-
-      } else if (defaultPrinter.type === 'usb') {
-        const ports = await getAuthorizedSerialPorts();
-        if (ports.length === 0) {
-          console.error('[DirectPrint] No authorized serial ports available.');
-          showError('Port USB tidak tersedia. Klik ikon 🖨️ lalu pilih "USB / Serial" untuk memberikan izin.');
-          return;
-        }
-
-        const cfg = defaultPrinter as { type: 'usb'; vid: number; pid: number; name: string };
-
-        // Try exact VID/PID match first (for real USB printers)
-        let port = ports.find(p => {
-          const info = p.getInfo();
-          return cfg.vid !== 0 && cfg.pid !== 0 &&
-            info.usbVendorId === cfg.vid && info.usbProductId === cfg.pid;
-        });
-
-        if (!port) {
-          // If no VID/PID (like BT-SPP) use the hint or first available
-          const hint = (defaultPrinter as any)._idxHint;
-          const portIndex = (hint !== undefined && hint < ports.length) ? hint : 0;
-          port = ports[portIndex];
-        }
-
-        await printToSerialPort(port, printData, (defaultPrinter as any).baud || 115200);
-        showSuccess('✅ Struk dicetak via USB/Serial');
-
-      } else if (defaultPrinter.type === 'pdf') {
-        printReceiptHTML(printData);
-      }
-    } catch (err: any) {
-      console.error('[DirectPrint] Error during print flow:', err);
-      showError(err.message || 'Gagal mencetak. Cek koneksi printer dan coba lagi.');
-    } finally {
-      setIsPrinting(false);
-    }
-  };
-
-  // Legacy: open the original selection modal (kept for the fallback button inside settings)
-  const openPrintModal = (item?: Penjualan) => {
-    const target = item || detailPenjualan;
-    if (!target) return;
-    setPrintTarget(target);
-    setShowPrintModal(true);
-  };
-
-  // ── Bluetooth print (called from the old selection modal) ──────────────────
-  const handlePrintThermal = async () => {
-    const target = printTarget || detailPenjualan;
-    if (!target) return;
-    setShowPrintModal(false);
-    const printData = buildPrintData(target);
-    try {
-      await connectAndPrint(printData);
-      showSuccess('Struk berhasil dicetak via Bluetooth');
-    } catch (err: any) {
-      if (err.name === 'NotFoundError' || err.message?.includes('cancel')) {
-        showError('Pemilihan printer dibatalkan.');
-      } else {
-        showError(err.message || 'Gagal mencetak Bluetooth');
-      }
-    }
-  };
-
-  // ── USB / Serial print (called from the old selection modal) ──────────────
-  const handlePrintUSB = async () => {
-    const target = printTarget || detailPenjualan;
-    if (!target) return;
-    const printData = buildPrintData(target);
-    let port: SerialPort;
-    try {
-      port = await requestSerialPort();
-    } catch (err: any) {
-      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel')) {
-        showError(err.message || 'Gagal memilih port USB');
-      }
-      return;
-    }
-    setShowPrintModal(false);
-    try {
-      await printToSerialPort(port, printData);
-      showSuccess('Struk berhasil dicetak via USB');
-    } catch (err: any) {
-      showError(err.message || 'Gagal mencetak USB');
-    }
-  };
-
-  // ── PDF / Window print (called from the old selection modal) ──────────────
-  const handlePrintPDF = (item?: Penjualan) => {
-    const target = item || printTarget || detailPenjualan;
-    if (!target) return;
-    setShowPrintModal(false);
-    printReceiptHTML(buildPrintData(target));
+  // Cetak ke printer default; bila belum ada → buka pengaturan printer.
+  const executePrint = (target: Penjualan) => {
+    if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+    printer.printReceipt(buildPrintData(target));
   };
 
   const formatCurrency = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
@@ -1100,11 +781,11 @@ export default function JualPage() {
                 {/* Printer Settings Trigger */}
                 <button
                   onClick={() => {
-                    loadAuthorizedPorts();
+                    printer.loadAuthorizedPorts();
                     setShowPrinterSettings(true);
                   }}
                   title="Pengaturan Printer"
-                  className={`p-2.5 rounded-xl border transition-all ${defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
+                  className={`p-2.5 rounded-xl border transition-all ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
                 >
                   <PrinterIcon className="h-5 w-5" />
                 </button>
@@ -1191,7 +872,7 @@ export default function JualPage() {
                                 <button onClick={() => setDetailPenjualan(item)} className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" title="Detail">
                                   <EyeIcon className="h-4 w-4" />
                                 </button>
-                                <button onClick={() => executePrint(item)} disabled={isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
+                                <button onClick={() => executePrint(item)} disabled={printer.isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
@@ -1368,11 +1049,11 @@ export default function JualPage() {
                   <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
                     <button
                       onClick={() => executePrint(detailPenjualan)}
-                      disabled={isPrinting}
+                      disabled={printer.isPrinting}
                       className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-6 py-2 rounded-lg font-bold shadow-md transform active:scale-95 transition-all flex items-center gap-2 group"
                     >
-                      <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
-                      {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
+                      <PrinterIcon className={`h-4 w-4 ${printer.isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
+                      {printer.isPrinting ? 'Mencetak...' : printer.defaultPrinter ? `Cetak (${printer.defaultPrinter.type === 'bluetooth' ? printer.defaultPrinter.name : printer.defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                     </button>
                     <button onClick={() => setDetailPenjualan(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
                   </div>
@@ -1382,226 +1063,13 @@ export default function JualPage() {
           </div>
 
           {/* ─── Printer Settings Modal ───────────────────────────────────────── */}
-          {showPrinterSettings && (
-            <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrinterSettings(false)}>
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
-                {/* Header */}
-                <div className="bg-gradient-to-r from-slate-700 to-slate-900 p-5 text-white">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <PrinterIcon className="h-6 w-6" />
-                      <div>
-                        <h3 className="font-bold text-lg">Pengaturan Printer</h3>
-                        <p className="text-slate-300 text-xs mt-0.5">Simpan printer default untuk cetak langsung</p>
-                      </div>
-                    </div>
-                    <button onClick={() => setShowPrinterSettings(false)} className="text-slate-400 hover:text-white transition-colors">
-                      <XMarkIcon className="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Current */}
-                {defaultPrinter ? (
-                  <div className="mx-5 mt-5 space-y-2">
-                    <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                        <div>
-                          <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Printer Aktif</p>
-                          <p className="text-sm font-bold text-emerald-900">
-                            {defaultPrinter.type === 'pdf' ? 'PDF / Browser Print'
-                              : (defaultPrinter as any).name}
-                          </p>
-                          <p className="text-[10px] text-emerald-600 mt-0.5 capitalize">{defaultPrinter.type}</p>
-                        </div>
-                      </div>
-                      <button
-                        onClick={clearDefaultPrinter}
-                        className="text-xs font-bold text-red-500 hover:text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-all border border-red-200"
-                      >
-                        Hapus
-                      </button>
-                    </div>
-                    {/* Test button for Bluetooth BLE */}
-                    {defaultPrinter.type === 'bluetooth' && (
-                      <button
-                        onClick={testBluetoothPrint}
-                        disabled={isTestingBluetooth}
-                        className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-all disabled:opacity-50"
-                      >
-                        <svg className={`h-4 w-4 ${isTestingBluetooth ? 'animate-spin' : ''}`} fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
-                        </svg>
-                        {isTestingBluetooth ? 'Menguji koneksi BLE...' : `Test Cetak BLE "${(defaultPrinter as any).name}"`}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mx-5 mt-5 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                    <p className="text-xs font-bold text-amber-700">⚠️ Belum ada printer default tersimpan. Pilih salah satu di bawah untuk menyimpannya.</p>
-                  </div>
-                )}
-
-                {/* Options */}
-                <div className="p-5 flex flex-col gap-3">
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Aksi</p>
-
-                  <div className="flex gap-2">
-                    {/* Bluetooth */}
-                    <button
-                      onClick={pickAndSaveBluetooth}
-                      disabled={isSavingPrinter}
-                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 transition-all disabled:opacity-50"
-                    >
-                      <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center shrink-0">
-                        <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" />
-                        </svg>
-                      </div>
-                      <span className="text-[10px] font-bold text-blue-800">Cari BT BLE</span>
-                    </button>
-
-                    {/* USB / Serial Pair */}
-                    <button
-                      onClick={pickAndSaveUSB}
-                      disabled={isSavingPrinter}
-                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 transition-all disabled:opacity-50"
-                    >
-                      <div className="w-10 h-10 rounded-lg bg-violet-600 flex items-center justify-center shrink-0">
-                        <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" />
-                        </svg>
-                      </div>
-                      <span className="text-[10px] font-bold text-violet-800">Tambah Port</span>
-                    </button>
-
-                    {/* PDF */}
-                    <button
-                      onClick={() => { setDefaultPDF(); setShowPrinterSettings(false); }}
-                      className="flex-1 flex flex-col items-center gap-2 p-3 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 transition-all"
-                    >
-                      <div className="w-10 h-10 rounded-lg bg-rose-600 flex items-center justify-center shrink-0">
-                        <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                        </svg>
-                      </div>
-                      <span className="text-[10px] font-bold text-rose-800">Gunakan PDF</span>
-                    </button>
-                  </div>
-
-                  {/* List Authorized Ports */}
-                  {authorizedPorts.length > 0 && (
-                    <div className="mt-2 space-y-2">
-                      <div className="flex justify-between items-center">
-                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Port Serial Terdaftar</p>
-                        <button onClick={loadAuthorizedPorts} className="text-[9px] font-bold text-blue-600 hover:underline">Refresh</button>
-                      </div>
-                      <div className="max-h-48 overflow-y-auto pr-1 space-y-2">
-                        {authorizedPorts.map((port, idx) => {
-                          const info = port.getInfo();
-                          const isSelected = defaultPrinter?.type === 'usb' &&
-                            (defaultPrinter as any).vid === info.usbVendorId &&
-                            (defaultPrinter as any).pid === info.usbProductId &&
-                            (defaultPrinter as any)._idxHint === idx;
-
-                          return (
-                            <div key={idx} className="p-3 border rounded-xl bg-gray-50 flex items-center justify-between group">
-                              <div className="flex flex-col">
-                                <span className="text-xs font-bold text-gray-700">Port {idx + 1} {info.usbVendorId ? `(USB ${info.usbVendorId.toString(16).toUpperCase()})` : '(Bluetooth/Other)'}</span>
-                                <span className="text-[9px] text-gray-400 uppercase tracking-tighter">Authorized Serial Port</span>
-                              </div>
-                              <div className="flex gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
-                                <button
-                                  onClick={() => testPrintPort(port, idx)}
-                                  disabled={isTestingPort !== null}
-                                  className="px-2 py-1 bg-white border border-gray-200 rounded text-[9px] font-bold text-gray-600 hover:bg-gray-100 disabled:opacity-50"
-                                >
-                                  {isTestingPort === idx ? 'Testing...' : 'Test'}
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${idx + 1}`;
-                                    saveDefaultPrinter({
-                                      type: 'usb',
-                                      name,
-                                      vid: info.usbVendorId ?? 0,
-                                      pid: info.usbProductId ?? 0,
-                                      baud: (defaultPrinter as any)?.baud || 9600,
-                                      _idxHint: idx
-                                    } as any);
-                                    showSuccess(`Port ${idx + 1} dipilih. Klik 'Test' untuk verifikasi.`);
-                                  }}
-                                  className={`px-2 py-1 rounded text-[9px] font-bold transition-all ${isSelected ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
-                                >
-                                  {isSelected ? 'Aktif' : 'Pilih'}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-2 p-3 bg-red-50 rounded-xl border border-red-100">
-                    <p className="text-[10px] font-bold text-red-700 mb-1">💡 Solusi Error &quot;Failed to open port&quot;:</p>
-                    <ul className="text-[9px] text-red-600 space-y-1 list-disc pl-3">
-                      <li>Pastikan Bluetooth printer statusnya <b>DONE/CONNECTED</b> di menu Mac.</li>
-                      <li><b>JANGAN PAKAI DRIVER</b>: Jika anda menginstall driver .pkg/.dmg untuk printer ini, hapus dulu. Web Serial hanya butuh Bluetooth pairing standar.</li>
-                      <li>Coba matikan & nyalakan Bluetooth Mac Anda.</li>
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="px-5 pb-5">
-                  <button onClick={() => setShowPrinterSettings(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium transition-all">
-                    Tutup
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ─── Fallback: One-time Print Selection Modal ───────────────────────── */}
-          {showPrintModal && (
-            <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowPrintModal(false)}>
-              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden" onClick={e => e.stopPropagation()}>
-                <div className="bg-gradient-to-r from-emerald-600 to-teal-600 p-5 text-white">
-                  <div className="flex items-center gap-3">
-                    <PrinterIcon className="h-6 w-6" />
-                    <div>
-                      <h3 className="font-bold text-lg">Cetak Struk</h3>
-                      <p className="text-emerald-100 text-xs mt-0.5">{printTarget?.noFaktur || ''}</p>
-                    </div>
-                  </div>
-                </div>
-                <div className="p-5 flex flex-col gap-3">
-                  <button onClick={() => handlePrintThermal()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-blue-100 bg-blue-50 hover:bg-blue-100 hover:border-blue-300 transition-all group text-left">
-                    <div className="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
-                      <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 14.41V22h1l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z" /></svg>
-                    </div>
-                    <div><div className="font-bold text-blue-800">Bluetooth Thermal</div><div className="text-xs text-blue-600 mt-0.5">Printer BLE 58mm/80mm (RPP, ZJ, dll)</div></div>
-                  </button>
-                  <button onClick={() => handlePrintUSB()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-violet-100 bg-violet-50 hover:bg-violet-100 hover:border-violet-300 transition-all group text-left">
-                    <div className="w-11 h-11 rounded-xl bg-violet-600 flex items-center justify-center shrink-0">
-                      <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" /></svg>
-                    </div>
-                    <div><div className="font-bold text-violet-800">USB / Serial</div><div className="text-xs text-violet-600 mt-0.5">Printer terhubung via kabel USB</div></div>
-                  </button>
-                  <button onClick={() => handlePrintPDF()} className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-rose-100 bg-rose-50 hover:bg-rose-100 hover:border-rose-300 transition-all group text-left">
-                    <div className="w-11 h-11 rounded-xl bg-rose-600 flex items-center justify-center shrink-0">
-                      <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
-                    </div>
-                    <div><div className="font-bold text-rose-800">PDF / Cetak Browser</div><div className="text-xs text-rose-600 mt-0.5">Simpan PDF atau cetak via browser</div></div>
-                  </button>
-                </div>
-                <div className="px-5 pb-5">
-                  <button onClick={() => setShowPrintModal(false)} className="w-full py-2.5 rounded-xl border border-gray-200 text-gray-500 hover:bg-gray-50 text-sm font-medium transition-all">Batal</button>
-                </div>
-              </div>
-            </div>
-          )}
+          <PrinterSettingsModal
+            open={showPrinterSettings}
+            onClose={() => setShowPrinterSettings(false)}
+            printer={printer}
+            title="Pengaturan Printer"
+            subtitle="Simpan printer default untuk cetak struk penjualan"
+          />
 
 
         </Layout>

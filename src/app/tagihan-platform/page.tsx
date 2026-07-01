@@ -3,15 +3,20 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { tagihanPlatformApi } from '@/lib/api';
+import { tagihanPlatformApi, perusahaanApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   EyeIcon,
   PencilIcon,
   TrashIcon,
   CurrencyDollarIcon,
+  PrinterIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { showSuccess, showError } from '@/lib/toast';
+import { PrintData } from '@/lib/thermal-printer';
+import { useThermalPrinter } from '@/lib/useThermalPrinter';
+import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -172,6 +177,74 @@ export default function TagihanPlatformPage() {
   const [payingId, setPayingId] = useState<number | null>(null);
   const [payChoiceItem, setPayChoiceItem] = useState<TagihanPlatform | null>(null);
 
+  // Printer thermal (hook bersama — mirror transaksi)
+  const printer = useThermalPrinter('default_printer_config_tagihan');
+  const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+
+  // Header struk (nama/alamat/telepon perusahaan) untuk dicetak
+  const { user } = useAuth();
+  const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!user?.perusahaanId) return;
+        const res = await perusahaanApi.getById(user.perusahaanId);
+        const d = res.data as any;
+        if (!cancelled && res.status && d) {
+          setMerchantHeader({
+            nama: d.nama_perusahaan || d.namaPerusahaan || user.namaPerusahaan || 'PLATFORM',
+            alamat: d.alamat || undefined,
+            telepon: d.telepon || undefined,
+            logo: d.logo || undefined,
+          });
+        }
+      } catch { /* header opsional */ }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.perusahaanId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bangun struk/invoice tagihan platform dari record.
+  const buildPrintData = (item: TagihanPlatform): PrintData => ({
+    kode_transaksi: item.invoiceNumber || `TAG-${item.id}`,
+    tanggal_transaksi: item.createdAt || new Date().toISOString(),
+    merchant: merchantHeader,
+    judul_struk: 'INVOICE PLATFORM',
+    label_pihak: 'Perusahaan',
+    label_items: 'RINCIAN PER CABANG',
+    footer_lines: [
+      `Periode: ${formatPeriode(item.periodeBulan, item.periodeTahun)}`,
+      `Jatuh Tempo: ${formatDate(item.jatuhTempo)}`,
+      'Fee platform dari transaksi Lunas.',
+    ],
+    pelanggan: { nama: user?.namaPerusahaan || merchantHeader?.nama || '-' },
+    items: (item.details || []).map((d) => ({
+      nama_barang: `${d.namaCabang || 'Cabang'}${d.kodeCabang ? ` (${d.kodeCabang})` : ''}`,
+      jumlah: d.jumlahTransaksi ?? 0,
+      harga_satuan: toNumber(d.feePlatform),
+      subtotal: toNumber(d.feePlatform),
+    })),
+    total_harga: toNumber(item.totalFeePlatform),
+    status_transaksi: item.status || 'pending',
+    subtotal_barang: (item.details || []).reduce((s, d) => s + toNumber(d.feePlatform), 0),
+    metode_bayar: item.paymentMethod || '',
+  });
+
+  // Cetak ke printer default; bila belum ada → buka pengaturan printer.
+  const executePrint = async (item: TagihanPlatform) => {
+    // Ambil rincian per cabang dulu bila belum ada (list tak menyertakan details).
+    let target = item;
+    if (!item.details || item.details.length === 0) {
+      try {
+        const res = await tagihanPlatformApi.getById(item.id);
+        const data = (res as any)?.data;
+        if (data) target = data;
+      } catch { /* cetak tanpa rincian */ }
+    }
+    if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+    printer.printReceipt(buildPrintData(target), 'Invoice tagihan dicetak');
+  };
 
   const tahunSekarang = new Date().getFullYear();
   const tahunOptions = Array.from({ length: 6 }, (_, i) => tahunSekarang - i);
@@ -350,6 +423,14 @@ export default function TagihanPlatformPage() {
               <h1 className="text-2xl font-bold text-gray-900">Tagihan Platform</h1>
               <p className="text-gray-600">Kelola tagihan fee platform per periode bulan/tahun.</p>
             </div>
+            <button
+              onClick={() => { printer.loadAuthorizedPorts(); setShowPrinterSettings(true); }}
+              title="Pengaturan Printer"
+              className={`px-3 py-2 rounded-lg border text-sm transition-colors flex items-center gap-2 ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}
+            >
+              <PrinterIcon className="h-4 w-4" />
+              <span className="hidden sm:inline">Printer</span>
+            </button>
           </div>
 
           {/* Filter */}
@@ -462,6 +543,14 @@ export default function TagihanPlatformPage() {
                                     </button>
                                   )}
                                   <button
+                                    onClick={() => executePrint(item)}
+                                    disabled={printer.isPrinting}
+                                    className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors disabled:opacity-50"
+                                    title="Cetak Invoice"
+                                  >
+                                    <PrinterIcon className="h-4 w-4" />
+                                  </button>
+                                  <button
                                     onClick={() => openDetail(item)}
                                     className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
                                     title="Detail"
@@ -539,6 +628,14 @@ export default function TagihanPlatformPage() {
                                 <CurrencyDollarIcon className="h-4 w-4" />
                               </button>
                             )}
+                            <button
+                              onClick={() => executePrint(item)}
+                              disabled={printer.isPrinting}
+                              className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors disabled:opacity-50"
+                              title="Cetak Invoice"
+                            >
+                              <PrinterIcon className="h-4 w-4" />
+                            </button>
                             <button
                               onClick={() => openDetail(item)}
                               className="text-gray-600 hover:bg-gray-100 rounded-lg p-2 transition-colors"
@@ -990,6 +1087,15 @@ export default function TagihanPlatformPage() {
             </div>
           </div>
         )}
+
+        {/* ── Modal Pengaturan Printer ── */}
+        <PrinterSettingsModal
+          open={showPrinterSettings}
+          onClose={() => setShowPrinterSettings(false)}
+          printer={printer}
+          title="Pengaturan Printer"
+          subtitle="Simpan printer default untuk cetak invoice tagihan"
+        />
       </Layout>
     </ProtectedRoute>
   );
