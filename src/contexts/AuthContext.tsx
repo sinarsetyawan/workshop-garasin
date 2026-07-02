@@ -45,7 +45,7 @@ interface AuthContextType {
   needsTenantSelection: boolean;
   // True bila user wajib menyelesaikan onboarding (Owner baru); SuperAdmin dikecualikan.
   needsOnboarding: boolean;
-  // True bila SuperAdmin ber-2FA belum melewati gate kode pada sesi ini.
+  // True bila user ber-2FA belum melewati gate kode pada sesi ini.
   needsOtpVerification: boolean;
   // Ambil ulang profil dari /auth/me (mis. setelah verifikasi 2FA / enroll).
   refreshUser: () => Promise<void>;
@@ -101,9 +101,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // SuperAdmin global tidak punya perusahaan untuk di-onboarding.
   const needsOnboarding =
     isAuthenticated && user?.onboardingCompleted === false && !isSuperAdmin;
-  // Gate 2FA: SuperAdmin yang mengaktifkan TOTP tapi sesi belum terverifikasi.
+  // Gate 2FA: user (role apa pun) yang mengaktifkan TOTP tapi sesi belum terverifikasi.
   const needsOtpVerification =
-    isAuthenticated && isSuperAdmin && !!user?.totpEnabled && !user?.mfaVerified;
+    isAuthenticated && !!user?.totpEnabled && !user?.mfaVerified;
   // Halaman "home" sesuai peran (SuperAdmin: kelola perusahaan lintas-tenant).
   const homePath = isSuperAdmin ? '/perusahaan' : '/dashboard';
 

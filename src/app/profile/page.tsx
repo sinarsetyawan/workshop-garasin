@@ -176,7 +176,8 @@ export default function ProfilPage() {
     telepon: string;
     latitude: number | null;
     longitude: number | null;
-  }>({ namaCabang: '', alamat: '', telepon: '', latitude: null, longitude: null });
+    radiusMeter: number | null;
+  }>({ namaCabang: '', alamat: '', telepon: '', latitude: null, longitude: null, radiusMeter: 100 });
 
   // ── Init profil ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -258,6 +259,7 @@ export default function ProfilPage() {
           telepon: d.telepon || '',
           latitude: d.latitude != null ? Number(d.latitude) : null,
           longitude: d.longitude != null ? Number(d.longitude) : null,
+          radiusMeter: d.radius_meter != null ? Number(d.radius_meter) : 100,
         });
       }
     } catch {
@@ -396,6 +398,7 @@ export default function ProfilPage() {
         telepon: cabangForm.telepon,
         latitude: cabangForm.latitude,
         longitude: cabangForm.longitude,
+        radius_meter: cabangForm.radiusMeter,
       });
       showSuccess('Data cabang berhasil diperbarui');
       setIsEditingCabang(false);
@@ -687,8 +690,8 @@ export default function ProfilPage() {
                 )}
               </div>
 
-              {/* Google Authenticator (2FA) — SuperAdmin */}
-              {isSuperAdmin && (
+              {/* Google Authenticator (2FA) — semua role */}
+              {(
                 <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                   <div className="flex items-center justify-between px-6 py-4 border-b border-gray-50">
                     <div className="flex-1 min-w-0 pr-3">
@@ -1169,9 +1172,45 @@ export default function ProfilPage() {
                           <CabangMapPicker
                             lat={cabangForm.latitude}
                             lng={cabangForm.longitude}
+                            radius={cabangForm.radiusMeter ?? 0}
                             editable={isEditingCabang}
                             onChange={(la, ln) => setCabangForm(p => ({ ...p, latitude: la, longitude: ln }))}
                           />
+                        </div>
+
+                        {/* Radius Check-in */}
+                        <div className="md:col-span-2">
+                          <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">
+                            Radius Check-in (meter)
+                          </label>
+                          {isEditingCabang ? (
+                            <>
+                              <div className="relative">
+                                <MapPinIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={10}
+                                  value={cabangForm.radiusMeter ?? ''}
+                                  onChange={e => setCabangForm(p => ({
+                                    ...p,
+                                    radiusMeter: e.target.value === '' ? null : Math.max(0, Number(e.target.value)),
+                                  }))}
+                                  className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                                  placeholder="100"
+                                />
+                              </div>
+                              <p className="text-xs text-gray-400 mt-1">
+                                Pelanggan hanya bisa check-in dalam jarak ini dari titik lokasi. Kosong / 0 = tanpa batas lokasi.
+                              </p>
+                            </>
+                          ) : (
+                            <p className="text-sm text-gray-900 font-medium">
+                              {cabangDetail?.radius_meter != null && Number(cabangDetail.radius_meter) > 0
+                                ? `${cabangDetail.radius_meter} m`
+                                : 'Tanpa batas lokasi'}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1187,6 +1226,7 @@ export default function ProfilPage() {
                                 telepon: cabangDetail?.telepon || '',
                                 latitude: cabangDetail?.latitude != null ? Number(cabangDetail.latitude) : null,
                                 longitude: cabangDetail?.longitude != null ? Number(cabangDetail.longitude) : null,
+                                radiusMeter: cabangDetail?.radius_meter != null ? Number(cabangDetail.radius_meter) : 100,
                               });
                             }}
                             className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"

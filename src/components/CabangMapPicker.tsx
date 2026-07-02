@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Circle, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -30,6 +30,8 @@ interface Props {
   lng: number | null;
   editable: boolean;
   onChange: (lat: number, lng: number) => void;
+  /** Radius geofence check-in (meter). Digambar sebagai lingkaran bila > 0. */
+  radius?: number;
 }
 
 // Tangkap klik pada peta (hanya saat editable).
@@ -56,7 +58,7 @@ function Recenter({ lat, lng }: { lat: number | null; lng: number | null }) {
   return null;
 }
 
-export default function CabangMapPicker({ lat, lng, editable, onChange }: Props) {
+export default function CabangMapPicker({ lat, lng, editable, onChange, radius = 0 }: Props) {
   const hasPoint = lat != null && lng != null;
   const center: [number, number] = hasPoint ? [lat as number, lng as number] : DEFAULT_CENTER;
 
@@ -158,6 +160,13 @@ export default function CabangMapPicker({ lat, lng, editable, onChange }: Props)
           />
           <ClickHandler editable={editable} onChange={onChange} />
           <Recenter lat={lat} lng={lng} />
+          {hasPoint && radius > 0 && (
+            <Circle
+              center={[lat as number, lng as number]}
+              radius={radius}
+              pathOptions={{ color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.12 }}
+            />
+          )}
           {hasPoint && (
             <Marker
               position={[lat as number, lng as number]}
