@@ -457,6 +457,26 @@ export const promoApi = {
     apiClient.delete(`/promo/penjualan/${penjualanId}`),
 };
 
+// Feedback API (admin) — feedback pelanggan ter-agregat per transaksi
+export const feedbackApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; kategori?: string; cabangId?: number | null }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('status', params?.status ?? '');
+    queryParams.append('kategori', params?.kategori ?? '');
+    if (params?.cabangId != null) queryParams.append('cabangId', params.cabangId.toString());
+    return apiClient.get(`/feedback?${queryParams.toString()}`);
+  },
+  getByTransaksi: (transaksiId: number) => apiClient.get(`/feedback/${transaksiId}`),
+  updateStatus: (transaksiId: number, status: string) =>
+    apiClient.put(`/feedback/${transaksiId}/status`, { status }),
+  reply: (transaksiId: number, balasan: string) =>
+    apiClient.put(`/feedback/${transaksiId}/reply`, { balasan }),
+  delete: (transaksiId: number) => apiClient.delete(`/feedback/${transaksiId}`),
+};
+
 // Kategori Barang API
 export const kategoriBarangApi = {
   getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
