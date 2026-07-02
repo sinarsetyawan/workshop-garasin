@@ -34,6 +34,11 @@ interface UserItem {
   emailVerified: boolean | null;
   createdAt: string | null;
   updatedAt: string | null;
+  // Khusus role Mekanik
+  kodeMekanik?: string | null;
+  spesialisasi?: string | null;
+  pengalaman?: string | null;
+  cabangIds?: number[] | null;
 }
 
 interface CabangOption {
@@ -127,6 +132,10 @@ export default function UserPage() {
     cabangId: '',
     status: '1',
     newPassword: '',
+    // Khusus role Mekanik
+    spesialisasi: '',
+    pengalaman: '',
+    cabangIds: [] as number[],
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -254,6 +263,9 @@ export default function UserPage() {
     cabangId: lockedCabangId != null ? String(lockedCabangId) : '',
     status: '1',
     newPassword: '',
+    spesialisasi: '',
+    pengalaman: '',
+    cabangIds: lockedCabangId != null ? [lockedCabangId] : [],
   });
 
   const resetForm = () => {
@@ -284,8 +296,20 @@ export default function UserPage() {
       cabangId: item.cabangId != null ? String(item.cabangId) : '',
       status: item.status || '1',
       newPassword: '',
+      spesialisasi: item.spesialisasi || '',
+      pengalaman: item.pengalaman || '',
+      cabangIds: item.cabangIds ?? [],
     });
     setShowModal(true);
+  };
+
+  const toggleCabang = (id: number) => {
+    setFormData(prev => ({
+      ...prev,
+      cabangIds: prev.cabangIds.includes(id)
+        ? prev.cabangIds.filter(c => c !== id)
+        : [...prev.cabangIds, id],
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -307,6 +331,22 @@ export default function UserPage() {
     }
     if (!formData.nama.trim()) return showError('Nama wajib diisi');
 
+    // Role Mekanik: penempatan multi-cabang wajib ≥1 cabang.
+    const selectedRoleName = roleList.find(r => String(r.id) === formData.roleId)?.name?.toLowerCase();
+    const isMekanik = selectedRoleName === 'mekanik';
+    if (isMekanik && formData.cabangIds.length === 0) {
+      return showError('Pilih minimal satu cabang penempatan untuk mekanik');
+    }
+
+    // Field khusus mekanik dikirim hanya bila role Mekanik.
+    const mekanikFields = isMekanik
+      ? {
+          spesialisasi: formData.spesialisasi.trim() || undefined,
+          pengalaman: formData.pengalaman.trim() || undefined,
+          cabangIds: formData.cabangIds,
+        }
+      : {};
+
     setIsSubmitting(true);
 
     try {
@@ -319,6 +359,7 @@ export default function UserPage() {
           roleId: formData.roleId ? Number(formData.roleId) : undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : null,
           newPassword: formData.newPassword || undefined,
+          ...mekanikFields,
         });
         showSuccess('User berhasil diperbarui');
       } else {
@@ -333,6 +374,7 @@ export default function UserPage() {
           roleId: formData.roleId ? Number(formData.roleId) : undefined,
           cabangId: formData.cabangId ? Number(formData.cabangId) : undefined,
           status: formData.status,
+          ...mekanikFields,
         });
         showSuccess(isMembershipMode
           ? 'User ditambahkan sebagai anggota cabang'
@@ -381,6 +423,10 @@ export default function UserPage() {
 
   // Saat mengedit user ber-role Owner, role-nya dikunci agar tetap Owner.
   const isRoleLocked = !!editingUser && (editingUser.roleNama ?? '').toLowerCase() === 'owner';
+
+  // Role Mekanik: user juga otomatis terdaftar sebagai mekanik pada cabang terpilih.
+  const selectedRoleIsMekanik =
+    roleList.find(r => String(r.id) === formData.roleId)?.name?.toLowerCase() === 'mekanik';
 
   return (
     <ProtectedRoute>
@@ -798,26 +844,98 @@ export default function UserPage() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Cabang
-                      </label>
-                      <select
-                        className="input-field"
-                        value={formData.cabangId}
-                        onChange={e => setFormData(prev => ({ ...prev, cabangId: e.target.value }))}
-                        disabled={lockedCabangId != null}
-                      >
-                        <option value="">Tanpa Cabang</option>
-                        {cabangList.map(c => (
-                          <option key={c.id} value={c.id}>{c.nama_cabang}</option>
-                        ))}
-                      </select>
-                      {lockedCabangId != null && (
-                        <p className="text-xs text-gray-400 mt-1">Cabang dikunci ke cabang Anda.</p>
+                  {/* Field khusus role Mekanik */}
+                  {selectedRoleIsMekanik && (
+                    <>
+                      {editingUser?.kodeMekanik && (
+                        <p className="text-xs text-gray-500">
+                          Kode Mekanik: <span className="font-semibold text-gray-700">{editingUser.kodeMekanik}</span>
+                        </p>
                       )}
-                    </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-1">
+                            Spesialisasi
+                          </label>
+                          <input
+                            type="text"
+                            className="input-field"
+                            placeholder="Contoh: Kaki-kaki, motor bebek"
+                            value={formData.spesialisasi}
+                            onChange={e => setFormData(prev => ({ ...prev, spesialisasi: e.target.value }))}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-1">
+                            Pengalaman
+                          </label>
+                          <input
+                            type="text"
+                            className="input-field"
+                            placeholder="Contoh: 5 tahun di Astra Honda"
+                            value={formData.pengalaman}
+                            onChange={e => setFormData(prev => ({ ...prev, pengalaman: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-1">
+                          Cabang Penempatan <span className="text-red-500">*</span>
+                        </label>
+                        <p className="text-xs text-gray-500 mb-2">
+                          Mekanik dapat ditempatkan di beberapa cabang (mutasi / pinjam antar cabang).
+                        </p>
+                        {cabangList.length === 0 ? (
+                          <p className="text-sm text-gray-400">Belum ada data cabang.</p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto rounded-lg border border-gray-200 p-3">
+                            {cabangList.map(c => {
+                              const disabled = lockedCabangId != null && c.id !== lockedCabangId;
+                              return (
+                                <label key={c.id} className={`flex items-center gap-2 select-none ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                                  <input
+                                    type="checkbox"
+                                    className="h-4 w-4 rounded border-gray-300"
+                                    checked={formData.cabangIds.includes(c.id)}
+                                    disabled={disabled}
+                                    onChange={() => toggleCabang(c.id)}
+                                  />
+                                  <span className="text-sm text-gray-700">{c.nama_cabang}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {lockedCabangId != null && (
+                          <p className="text-xs text-gray-400 mt-1">Penempatan dikunci ke cabang Anda.</p>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {!selectedRoleIsMekanik && (
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-1">
+                          Cabang
+                        </label>
+                        <select
+                          className="input-field"
+                          value={formData.cabangId}
+                          onChange={e => setFormData(prev => ({ ...prev, cabangId: e.target.value }))}
+                          disabled={lockedCabangId != null}
+                        >
+                          <option value="">Tanpa Cabang</option>
+                          {cabangList.map(c => (
+                            <option key={c.id} value={c.id}>{c.nama_cabang}</option>
+                          ))}
+                        </select>
+                        {lockedCabangId != null && (
+                          <p className="text-xs text-gray-400 mt-1">Cabang dikunci ke cabang Anda.</p>
+                        )}
+                      </div>
+                    )}
 
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">

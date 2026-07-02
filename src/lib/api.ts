@@ -616,40 +616,10 @@ export const stokLogApi = {
 
 // Mekanik API
 export const mekanikApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
-    const queryParams = new URLSearchParams();
-    queryParams.append('page', (params?.page ?? 1).toString());
-    queryParams.append('perPage', (params?.perPage ?? 10).toString());
-    queryParams.append('search', params?.search ?? '');
-    queryParams.append('status', params?.status ?? '');
-    return apiClient.get<PaginationResponse<MekanikData>>(`/mekanik?${queryParams.toString()}`);
-  },
-  getAktif: () => apiClient.get('/mekanik/aktif'),
-  // Mekanik aktif pada cabang aktif sesi (atau cabang override SuperAdmin).
+  // Mekanik kini dikelola sebagai user ber-role Mekanik (lihat userApi.cabang).
+  // Endpoint ini hanya menyediakan daftar mekanik aktif pada cabang aktif sesi
+  // untuk dropdown transaksi service.
   getByCabang: () => apiClient.get<MekanikData[]>('/mekanik/by-cabang'),
-  getById: (id: number) => apiClient.get(`/mekanik/${id}`),
-  create: (data: {
-    nama: string;
-    noHp: string;
-    email: string;
-    spesialisasi: string;
-    pengalaman: string;
-    alamat: string;
-    status: string;
-    cabangIds?: number[];
-  }) => apiClient.post('/mekanik', data),
-  update: (data: {
-    id: number;
-    nama: string;
-    noHp: string;
-    email: string;
-    spesialisasi: string;
-    pengalaman: string;
-    alamat: string;
-    status: string;
-    cabangIds?: number[];
-  }) => apiClient.post('/mekanik/update-mekanik', data),
-  delete: (id: number) => apiClient.delete(`/mekanik/${id}`),
 };
 
 // Kuota Antrian API
@@ -703,6 +673,10 @@ type UserCreatePayload = {
   cabangId?: number;
   perusahaanId?: number;
   status?: string;
+  // Khusus role Mekanik
+  spesialisasi?: string;
+  pengalaman?: string;
+  cabangIds?: number[];
 };
 
 type UserUpdatePayload = {
@@ -714,6 +688,10 @@ type UserUpdatePayload = {
   roleName?: string;
   cabangId?: number | null;
   newPassword?: string;
+  // Khusus role Mekanik
+  spesialisasi?: string;
+  pengalaman?: string;
+  cabangIds?: number[];
 };
 
 const buildUserListQuery = (params?: {

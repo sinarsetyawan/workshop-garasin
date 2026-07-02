@@ -2249,7 +2249,7 @@ export default function TransaksiPage() {
             open
             onClose={() => setShowLayananModal(false)}
             ariaLabel="Tambah Layanan"
-            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl overflow-hidden shadow-2xl"
+            contentClassName="max-w-2xl max-h-[90vh] flex flex-col p-0 rounded-2xl overflow-hidden shadow-2xl"
           >
               <div className="sticky top-0 bg-white z-10 p-5 border-b border-gray-100">
                 <div className="flex items-center justify-between mb-3">
@@ -2276,7 +2276,7 @@ export default function TransaksiPage() {
                 )}
               </div>
 
-              <div className="p-4">
+              <div className="p-4 flex-1 overflow-y-auto">
                 {layananModalType === 'manual' ? (
                   /* ── Form Manual ── */
                   <div className="space-y-4">
