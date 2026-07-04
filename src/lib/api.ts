@@ -669,6 +669,7 @@ export const transaksiBarangApi = {
     perPage?: number;
     idBarang?: number;
     idTransaksi?: number;
+    search?: string;
     startDate?: string;
     endDate?: string;
   }) => {
@@ -677,6 +678,7 @@ export const transaksiBarangApi = {
     qp.append('perPage', (params?.perPage ?? 10).toString());
     if (params?.idBarang) qp.append('idBarang', String(params.idBarang));
     if (params?.idTransaksi) qp.append('idTransaksi', String(params.idTransaksi));
+    if (params?.search) qp.append('search', params.search);
     if (params?.startDate) qp.append('startDate', params.startDate);
     if (params?.endDate) qp.append('endDate', params.endDate);
     return apiClient.get(`/transaksi-barang?${qp.toString()}`);

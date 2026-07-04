@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { transaksiBarangApi, barangApi, transaksiApi } from '@/lib/api';
+import { useState, useEffect, useCallback } from 'react';
+import { transaksiBarangApi } from '@/lib/api';
 import Breadcrumb from '@/components/Breadcrumbs/Breadcrumb';
 import Layout from '@/components/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { showError } from '@/lib/toast';
+import { MagnifyingGlassIcon } from '@/components/Icons';
 
 interface TransaksiBarang {
   id: number;
@@ -23,17 +24,6 @@ interface TransaksiBarang {
   keterangan?: string;
 }
 
-interface Barang {
-  id: number;
-  nama_barang: string;
-  kode_barang: string;
-}
-
-interface Transaksi {
-  id: number;
-  kode_transaksi: string;
-}
-
 interface PaginationInfo {
   currentPage: number;
   perPage: number;
@@ -45,8 +35,6 @@ interface PaginationInfo {
 
 const TransaksiBarangPage = () => {
   const [items, setItems] = useState<TransaksiBarang[]>([]);
-  const [barangList, setBarangList] = useState<Barang[]>([]);
-  const [transaksiList, setTransaksiList] = useState<Transaksi[]>([]);
   const [loading, setLoading] = useState(true);
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
@@ -57,25 +45,21 @@ const TransaksiBarangPage = () => {
     hasPrevious: false,
   });
 
-  // Filter states
-  const [filters, setFilters] = useState({
-    id_barang: '',
-    tanggal_dari: '',
-    tanggal_sampai: '',
-    id_transaksi: ''
-  });
+  // Filter states — model disamakan dengan halaman Master Data Barang
+  const [inputSearch, setInputSearch] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [tanggalDari, setTanggalDari] = useState('');
+  const [tanggalSampai, setTanggalSampai] = useState('');
 
-  const fetchTransaksiBarang = async (page = 1, overrideFilters?: typeof filters) => {
-    const f = overrideFilters ?? filters;
+  const fetchTransaksiBarang = useCallback(async (page = 1) => {
     try {
       setLoading(true);
       const res = await transaksiBarangApi.getAll({
         page,
         perPage: pagination.perPage,
-        idBarang: f.id_barang ? Number(f.id_barang) : undefined,
-        idTransaksi: f.id_transaksi ? Number(f.id_transaksi) : undefined,
-        startDate: f.tanggal_dari || undefined,
-        endDate: f.tanggal_sampai || undefined,
+        search: searchTerm || undefined,
+        startDate: tanggalDari || undefined,
+        endDate: tanggalSampai || undefined,
       });
 
       if ((res as any)?.status) {
@@ -108,60 +92,23 @@ const TransaksiBarangPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, tanggalDari, tanggalSampai, pagination.perPage]);
 
-  const fetchBarang = async () => {
-    try {
-      const response = await barangApi.getAll();
-      if (response.status) {
-        // Backend mengirim camelCase; bentuk lokal halaman ini snake_case.
-        setBarangList((response.data?.data ?? []).map(b => ({
-          id: b.id,
-          nama_barang: b.namaBarang,
-          kode_barang: b.kodeBarang,
-        })));
-      }
-    } catch (error) {
-      console.error('Error fetching barang:', error);
-    }
-  };
+  // Debounce search (pola sama dengan halaman barang)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchTerm(inputSearch);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [inputSearch]);
 
-  const fetchTransaksi = async () => {
-    try {
-      const response = await transaksiApi.getAll({ perPage: 100 });
-      if (response.status) {
-        // Backend mengirim camelCase; bentuk lokal halaman ini snake_case.
-        setTransaksiList((response.data?.data ?? []).map(t => ({
-          id: t.id,
-          kode_transaksi: t.kodeTransaksi,
-        })));
-      }
-    } catch (error) {
-      console.error('Error fetching transaksi:', error);
-    }
-  };
-
+  // Auto-search: reload ke halaman 1 setiap filter berubah
   useEffect(() => {
     fetchTransaksiBarang(1);
-    fetchBarang();
-    fetchTransaksi();
-  }, []);
+  }, [fetchTransaksiBarang]);
 
-  const handleFilterChange = (key: string, value: string) => {
-    setFilters(prev => ({ ...prev, [key]: value }));
-  };
-
-  const handleSearch = () => {
-    fetchTransaksiBarang(1);
-  };
-
-  const handleClearFilters = () => {
-    const cleared = { id_barang: '', tanggal_dari: '', tanggal_sampai: '', id_transaksi: '' };
-    setFilters(cleared);
-    fetchTransaksiBarang(1, cleared);
-  };
-
-  // Tambahkan tombol muat ulang
+  // Tombol muat ulang
   const handleRefresh = () => {
     fetchTransaksiBarang(pagination.currentPage);
   };
@@ -197,23 +144,21 @@ const TransaksiBarangPage = () => {
 
         <div className="rounded-sm border border-stroke bg-white px-5 pb-2.5 pt-6 shadow-default dark:border-strokedark dark:bg-boxdark sm:px-7.5 xl:pb-1">
           {/* Filter Section */}
-          <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
               <label className="mb-2.5 block text-sm font-medium text-gray-700">
-                Barang
+                Cari Kode Barang
               </label>
-              <select
-                value={filters.id_barang}
-                onChange={(e) => handleFilterChange('id_barang', e.target.value)}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">Semua Barang</option>
-                {barangList.map((barang) => (
-                  <option key={barang.id} value={barang.id}>
-                    [{barang.kode_barang}] {barang.nama_barang}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Cari kode barang..."
+                  value={inputSearch}
+                  onChange={(e) => setInputSearch(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 bg-white py-2 pl-10 pr-3 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+              </div>
             </div>
 
             <div>
@@ -222,8 +167,8 @@ const TransaksiBarangPage = () => {
               </label>
               <input
                 type="date"
-                value={filters.tanggal_dari}
-                onChange={(e) => handleFilterChange('tanggal_dari', e.target.value)}
+                value={tanggalDari}
+                onChange={(e) => setTanggalDari(e.target.value)}
                 className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
@@ -234,51 +179,11 @@ const TransaksiBarangPage = () => {
               </label>
               <input
                 type="date"
-                value={filters.tanggal_sampai}
-                onChange={(e) => handleFilterChange('tanggal_sampai', e.target.value)}
+                value={tanggalSampai}
+                onChange={(e) => setTanggalSampai(e.target.value)}
                 className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
-
-            <div>
-              <label className="mb-2.5 block text-sm font-medium text-gray-700">
-                Transaksi
-              </label>
-              <select
-                value={filters.id_transaksi}
-                onChange={(e) => handleFilterChange('id_transaksi', e.target.value)}
-                className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="">Semua Transaksi</option>
-                {transaksiList.map((transaksi) => (
-                  <option key={transaksi.id} value={transaksi.id}>
-                    {transaksi.kode_transaksi}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Filter Buttons */}
-          <div className="mb-6 flex gap-3">
-            <button
-              onClick={handleSearch}
-              className="inline-flex items-center justify-center rounded-md bg-blue-600 px-6 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              <svg className="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-              Cari
-            </button>
-            <button
-              onClick={handleClearFilters}
-              className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-6 py-2.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-            >
-              <svg className="mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-              Reset
-            </button>
           </div>
 
           {/* Table Header */}
