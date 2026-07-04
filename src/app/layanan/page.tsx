@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { layananApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
@@ -56,6 +57,11 @@ const formatDurasi = (minutes?: number | null) => {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function LayananPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('LAYANAN_CREATE');
+  const canUpdate = hasPermission('LAYANAN_UPDATE');
+  const canDelete = hasPermission('LAYANAN_DELETE');
+
   const [layananList, setLayananList] = useState<Layanan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
@@ -233,13 +239,15 @@ export default function LayananPage() {
               <h1 className="text-2xl font-bold text-gray-900">Layanan</h1>
               <p className="text-gray-600">Kelola layanan servis bengkel Anda</p>
             </div>
-            <button
-              onClick={() => setShowModal(true)}
-              className="btn-primary flex items-center"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Layanan
-            </button>
+            {canCreate && (
+              <button
+                onClick={() => setShowModal(true)}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Layanan
+              </button>
+            )}
           </div>
 
           {/* Filter & Search */}
@@ -318,20 +326,24 @@ export default function LayananPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Hapus"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>

@@ -200,7 +200,10 @@ export default function TransaksiPage() {
   const [showPrintModal, setShowPrintModal] = useState(false);
 
   // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canCreate = hasPermission('TRANSAKSI_CREATE');
+  const canUpdate = hasPermission('TRANSAKSI_UPDATE');
+  const canDelete = hasPermission('TRANSAKSI_DELETE');
   const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
 
   useEffect(() => {
@@ -1182,10 +1185,12 @@ export default function TransaksiPage() {
                 >
                   <PrinterIcon className="h-5 w-5" />
                 </button>
+                {canCreate && (
                 <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
                   <PlusIcon className="h-5 w-5 mr-2" />
                   Transaksi Baru
                 </button>
+                )}
               </div>
             </div>
 
@@ -1276,12 +1281,16 @@ export default function TransaksiPage() {
                                 <button onClick={() => executePrint(item)} disabled={isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
+                                {canUpdate && (
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
+                                )}
+                                {canDelete && (
                                 <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                   <TrashIcon className="h-4 w-4" />
                                 </button>
+                                )}
                               </div>
                             </td>
                           </tr>

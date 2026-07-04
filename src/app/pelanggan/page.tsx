@@ -156,6 +156,9 @@ interface HistoriServiceDetail {
 
 export default function PelangganPage() {
   const { hasPermission, isSuperAdmin } = useAuth();
+  const canCreate = hasPermission('PELANGGAN_CREATE');
+  const canUpdate = hasPermission('PELANGGAN_UPDATE');
+  const canDelete = hasPermission('PELANGGAN_DELETE');
   const [pelanggan, setPelanggan] = useState<Pelanggan[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -765,7 +768,7 @@ export default function PelangganPage() {
               <h1 className="text-2xl font-bold text-gray-900">Pelanggan</h1>
               <p className="text-gray-600">Kelola data pelanggan bengkel Anda</p>
             </div>
-            {hasPermission('PELANGGAN_CREATE') && (
+            {canCreate && (
               <button
                 onClick={() => setShowModal(true)}
                 className="btn-primary flex items-center"
@@ -876,20 +879,24 @@ export default function PelangganPage() {
                         >
                           <DocumentTextIcon className="h-4 w-4" />
                         </button>
-                        <button
-                          onClick={() => handleEdit(item)}
-                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Edit"
-                        >
-                          <PencilIcon className="h-4 w-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item.id)}
-                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Hapus"
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
+                        {canUpdate && (
+                          <button
+                            onClick={() => handleEdit(item)}
+                            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Edit"
+                          >
+                            <PencilIcon className="h-4 w-4" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button
+                            onClick={() => handleDelete(item.id)}
+                            className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Hapus"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -1629,21 +1636,25 @@ export default function PelangganPage() {
                             </div>
                           </div>
                           <div className="flex gap-1 ml-3">
-                            <button
-                              onClick={() => handleEditKendaraan(kendaraan)}
-                              className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
-                              title="Edit Kendaraan"
-                            >
-                              <PencilIcon className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteKendaraan(kendaraan)}
-                              disabled={isLoadingKendaraan}
-                              className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
-                              title="Hapus Kendaraan"
-                            >
-                              <TrashIcon className="w-4 h-4" />
-                            </button>
+                            {canUpdate && (
+                              <button
+                                onClick={() => handleEditKendaraan(kendaraan)}
+                                className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+                                title="Edit Kendaraan"
+                              >
+                                <PencilIcon className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => handleDeleteKendaraan(kendaraan)}
+                                disabled={isLoadingKendaraan}
+                                className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+                                title="Hapus Kendaraan"
+                              >
+                                <TrashIcon className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1770,7 +1781,7 @@ export default function PelangganPage() {
                 )}
 
                 {/* Tombol Tambah Kendaraan */}
-                {!showKendaraanForm && (
+                {!showKendaraanForm && canUpdate && (
                   <button
                     onClick={() => { setShowKendaraanForm(true); setEditingKendaraan(null); resetKendaraanForm(); setShowKendaraanForm(true); }}
                     className="w-full flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50 rounded-xl text-sm font-medium transition-colors"

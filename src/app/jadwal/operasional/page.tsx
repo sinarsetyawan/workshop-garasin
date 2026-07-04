@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { operasionalApi } from '@/lib/api';
 import { PencilIcon, XMarkIcon } from '@/components/Icons';
 import { showSuccess, showError } from '@/lib/toast';
@@ -35,6 +36,10 @@ function formatTime(t: string | null) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function OperasionalPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('JADWAL_CREATE');
+  const canUpdate = hasPermission('JADWAL_UPDATE');
+
   const [list, setList] = useState<Operasional[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -176,20 +181,24 @@ export default function OperasionalPage() {
                             </td>
                             <td className="table-cell">
                               {item ? (
-                                <button
-                                  onClick={() => openEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
+                                canUpdate && (
+                                  <button
+                                    onClick={() => openEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )
                               ) : (
-                                <button
-                                  onClick={() => openCreate(hari)}
-                                  className="px-3 py-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors"
-                                >
-                                  Atur
-                                </button>
+                                canCreate && (
+                                  <button
+                                    onClick={() => openCreate(hari)}
+                                    className="px-3 py-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors"
+                                  >
+                                    Atur
+                                  </button>
+                                )
                               )}
                             </td>
                           </tr>
@@ -225,13 +234,17 @@ export default function OperasionalPage() {
                           )}
                         </div>
                         {item ? (
-                          <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
-                            <PencilIcon className="h-4 w-4" />
-                          </button>
+                          canUpdate && (
+                            <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                          )
                         ) : (
-                          <button onClick={() => openCreate(hari)} className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg">
-                            Atur
-                          </button>
+                          canCreate && (
+                            <button onClick={() => openCreate(hari)} className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-lg">
+                              Atur
+                            </button>
+                          )
                         )}
                       </div>
                     );

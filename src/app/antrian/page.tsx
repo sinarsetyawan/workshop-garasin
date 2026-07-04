@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { antrianApi, loketApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
@@ -146,6 +147,11 @@ function yesterdayISO() {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function AntrianPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('ANTRIAN_CREATE');
+  const canUpdate = hasPermission('ANTRIAN_UPDATE');
+  const canDelete = hasPermission('ANTRIAN_DELETE');
+
   // Today's kanban
   const [todayList, setTodayList] = useState<Antrian[]>([]);
   const [todayLoading, setTodayLoading] = useState(true);
@@ -665,20 +671,24 @@ export default function AntrianPage() {
         >
           <PrinterIcon className="h-3.5 w-3.5" />
         </button>
-        <button
-          onClick={() => handleEdit(item)}
-          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-          title="Edit Status"
-        >
-          <PencilIcon className="h-3.5 w-3.5" />
-        </button>
-        <button
-          onClick={() => setDeleteConfirmId(item.id)}
-          className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
-          title="Hapus"
-        >
-          <TrashIcon className="h-3.5 w-3.5" />
-        </button>
+        {canUpdate && (
+          <button
+            onClick={() => handleEdit(item)}
+            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+            title="Edit Status"
+          >
+            <PencilIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {canDelete && (
+          <button
+            onClick={() => setDeleteConfirmId(item.id)}
+            className="p-1.5 text-red-600 hover:bg-red-50 rounded-md transition-colors"
+            title="Hapus"
+          >
+            <TrashIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -966,20 +976,24 @@ export default function AntrianPage() {
                                     >
                                       <PrinterIcon className="h-4 w-4" />
                                     </button>
-                                    <button
-                                      onClick={() => handleEdit(item)}
-                                      className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                      title="Edit Status"
-                                    >
-                                      <PencilIcon className="h-4 w-4" />
-                                    </button>
-                                    <button
-                                      onClick={() => setDeleteConfirmId(item.id)}
-                                      className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                      title="Hapus"
-                                    >
-                                      <TrashIcon className="h-4 w-4" />
-                                    </button>
+                                    {canUpdate && (
+                                      <button
+                                        onClick={() => handleEdit(item)}
+                                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                        title="Edit Status"
+                                      >
+                                        <PencilIcon className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {canDelete && (
+                                      <button
+                                        onClick={() => setDeleteConfirmId(item.id)}
+                                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                        title="Hapus"
+                                      >
+                                        <TrashIcon className="h-4 w-4" />
+                                      </button>
+                                    )}
                                   </div>
                                 </td>
                               </tr>
@@ -1023,12 +1037,16 @@ export default function AntrianPage() {
                                 <button onClick={() => handlePrint(item)} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded">
                                   <PrinterIcon className="h-3.5 w-3.5" />
                                 </button>
-                                <button onClick={() => handleEdit(item)} className="p-1 text-blue-600 hover:bg-blue-50 rounded">
-                                  <PencilIcon className="h-3.5 w-3.5" />
-                                </button>
-                                <button onClick={() => setDeleteConfirmId(item.id)} className="p-1 text-red-600 hover:bg-red-50 rounded">
-                                  <TrashIcon className="h-3.5 w-3.5" />
-                                </button>
+                                {canUpdate && (
+                                  <button onClick={() => handleEdit(item)} className="p-1 text-blue-600 hover:bg-blue-50 rounded">
+                                    <PencilIcon className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button onClick={() => setDeleteConfirmId(item.id)} className="p-1 text-red-600 hover:bg-red-50 rounded">
+                                    <TrashIcon className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1379,21 +1397,23 @@ export default function AntrianPage() {
                 >
                   Tutup
                 </button>
-                <button
-                  type="button"
-                  onClick={processCarryover}
-                  disabled={carryoverProcessing}
-                  className="flex-1 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                >
-                  {carryoverProcessing ? (
-                    <>
-                      <div className="loading-spinner h-4 w-4 border-white"></div>
-                      Memproses...
-                    </>
-                  ) : (
-                    'Lanjutkan ke Hari Ini'
-                  )}
-                </button>
+                {canCreate && (
+                  <button
+                    type="button"
+                    onClick={processCarryover}
+                    disabled={carryoverProcessing}
+                    className="flex-1 py-3 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  >
+                    {carryoverProcessing ? (
+                      <>
+                        <div className="loading-spinner h-4 w-4 border-white"></div>
+                        Memproses...
+                      </>
+                    ) : (
+                      'Lanjutkan ke Hari Ini'
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>

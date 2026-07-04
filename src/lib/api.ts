@@ -469,6 +469,34 @@ export const feedbackApi = {
     if (params?.cabangId != null) queryParams.append('cabangId', params.cabangId.toString());
     return apiClient.get(`/feedback?${queryParams.toString()}`);
   },
+  // Laporan feedback per cabang (filter bintang & tanggal, sort terbaru/terlama)
+  report: (params?: {
+    page?: number;
+    perPage?: number;
+    cabangId?: number | null;
+    bintang?: number | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    sort?: 'terbaru' | 'terlama';
+  }) => {
+    const q = new URLSearchParams();
+    q.append('page', (params?.page ?? 1).toString());
+    q.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.cabangId != null) q.append('cabangId', params.cabangId.toString());
+    if (params?.bintang != null) q.append('bintang', params.bintang.toString());
+    if (params?.startDate) q.append('startDate', params.startDate);
+    if (params?.endDate) q.append('endDate', params.endDate);
+    if (params?.sort) q.append('sort', params.sort);
+    return apiClient.get(`/feedback/report?${q.toString()}`);
+  },
+  reportSummary: (params?: { cabangId?: number | null; startDate?: string | null; endDate?: string | null }) => {
+    const q = new URLSearchParams();
+    if (params?.cabangId != null) q.append('cabangId', params.cabangId.toString());
+    if (params?.startDate) q.append('startDate', params.startDate);
+    if (params?.endDate) q.append('endDate', params.endDate);
+    const qs = q.toString();
+    return apiClient.get(`/feedback/report/summary${qs ? `?${qs}` : ''}`);
+  },
   getByTransaksi: (transaksiId: number) => apiClient.get(`/feedback/${transaksiId}`),
   updateStatus: (transaksiId: number, status: string) =>
     apiClient.put(`/feedback/${transaksiId}/status`, { status }),
@@ -631,6 +659,27 @@ export const stokLogApi = {
     if (params?.startDate) queryParams.append('startDate', params.startDate);
     if (params?.endDate) queryParams.append('endDate', params.endDate);
     return apiClient.get(`/stok-log?${queryParams.toString()}`);
+  },
+};
+
+// Transaksi Barang API (detail barang per transaksi / barang keluar via transaksi)
+export const transaksiBarangApi = {
+  getAll: (params?: {
+    page?: number;
+    perPage?: number;
+    idBarang?: number;
+    idTransaksi?: number;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const qp = new URLSearchParams();
+    qp.append('page', (params?.page ?? 1).toString());
+    qp.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.idBarang) qp.append('idBarang', String(params.idBarang));
+    if (params?.idTransaksi) qp.append('idTransaksi', String(params.idTransaksi));
+    if (params?.startDate) qp.append('startDate', params.startDate);
+    if (params?.endDate) qp.append('endDate', params.endDate);
+    return apiClient.get(`/transaksi-barang?${qp.toString()}`);
   },
 };
 

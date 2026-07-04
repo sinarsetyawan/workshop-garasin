@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { bookingApi, pelangganApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
@@ -159,6 +160,11 @@ function statusBadgeClass(status: string) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function BookingPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('BOOKING_CREATE');
+  const canUpdate = hasPermission('BOOKING_UPDATE');
+  const canDelete = hasPermission('BOOKING_DELETE');
+
   const [bookingList, setBookingList] = useState<Booking[]>([]);
   const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -525,25 +531,27 @@ export default function BookingPage() {
                 Kelola jadwal booking pelanggan. Antrian dibuat saat customer check-in (atau otomatis untuk walk-in hari ini).
               </p>
             </div>
-            <button
-              onClick={() => {
-                setEditingBooking(null);
-                setFormData({
-                  pelangganId: '',
-                  tanggalBooking: '',
-                  waktuMulai: '',
-                  waktuSelesai: '',
-                  statusBooking: 'BOOKED',
-                  channelBooking: 'ONLINE',
-                });
-                setPelangganSearch('');
-                setShowModal(true);
-              }}
-              className="btn-primary flex items-center"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Booking
-            </button>
+            {canCreate && (
+              <button
+                onClick={() => {
+                  setEditingBooking(null);
+                  setFormData({
+                    pelangganId: '',
+                    tanggalBooking: '',
+                    waktuMulai: '',
+                    waktuSelesai: '',
+                    statusBooking: 'BOOKED',
+                    channelBooking: 'ONLINE',
+                  });
+                  setPelangganSearch('');
+                  setShowModal(true);
+                }}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Booking
+              </button>
+            )}
           </div>
 
           {/* Filter & Search */}
@@ -784,14 +792,16 @@ export default function BookingPage() {
                                 >
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                {item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {canDelete && item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
                                   <button
                                     onClick={() => setDeleteConfirmId(item.id)}
                                     className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -841,10 +851,12 @@ export default function BookingPage() {
                             <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
                               <PrinterIcon className="h-4 w-4" />
                             </button>
-                            <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            {item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
+                            {canUpdate && (
+                              <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
                               <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors" title="Batalkan">
                                 <TrashIcon className="h-4 w-4" />
                               </button>

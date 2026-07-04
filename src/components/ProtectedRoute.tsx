@@ -20,6 +20,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   // Barang (per-submenu)
   '/barang': 'MENU_BARANG_DATA',
   '/barang/stok-log': 'MENU_BARANG_STOK_LOG',
+  '/barang/stok-keluar': 'MENU_TRANSAKSI_BARANG',
   // Transaksi (per-submenu)
   '/transaksi': 'MENU_TRANSAKSI_SERVICE',
   '/transaksi/penjualan': 'MENU_TRANSAKSI_PENJUALAN',
@@ -31,10 +32,14 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/master/barang': 'MENU_MASTER_KATEGORI',
   '/master/kendaraan': 'MENU_MASTER_KENDARAAN',
   '/master/parameter': 'MENU_MASTER_PARAMETER',
+  '/master/loket': 'MENU_MASTER_LOKET',
+  '/master/pajak': 'MENU_MASTER_PAJAK',
   // Report (per-submenu)
   '/report/daily': 'MENU_REPORT_DAILY',
   '/report/monthly': 'MENU_REPORT_MONTHLY',
   '/report/yearly': 'MENU_REPORT_YEARLY',
+  '/report/grafik': 'MENU_REPORT_GRAFIK',
+  '/report/feedback': 'MENU_REPORT_FEEDBACK',
   // Performa per role
   '/performa': 'MENU_PERFORMA',
   // Jadwal (per-submenu)
@@ -42,16 +47,19 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/jadwal/operasional-khusus': 'MENU_JADWAL_LIBUR',
   '/supplier': 'MENU_SUPPLIER',
   '/promo': 'MENU_PROMO',
+  '/feedback': 'MENU_FEEDBACK',
   '/antrian': 'MENU_ANTRIAN',
   '/booking': 'MENU_BOOKING',
   '/tagihan-platform': 'MENU_TAGIHAN_PLATFORM',
   '/cabang': 'MENU_CABANG',
   '/perusahaan': 'MENU_PERUSAHAAN',
+  '/user-perusahaan': 'USER_LINTAS_PERUSAHAAN',
   // Management User (per-submenu)
   '/user/cabang': 'MENU_USER_CABANG',
   '/role': 'MENU_ROLE',
-  '/profile': 'MENU_PROFILE',
   '/kuota': 'MENU_KUOTA_BOOKING',
+  // Catatan: '/profile' sengaja tidak digate — menu selalu tampil & bersifat
+  // self-service, sementara role staf (mis. Mekanik) tidak memegang MENU_PROFILE.
 };
 
 function resolvePermissionFromPath(pathname: string): string | null {

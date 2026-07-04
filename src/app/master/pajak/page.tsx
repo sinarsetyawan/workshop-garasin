@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { masterDataApi } from '@/lib/api';
 import { CurrencyDollarIcon } from '@/components/Icons';
 import { showSuccess, showError } from '@/lib/toast';
@@ -66,6 +67,10 @@ const formatDateTime = (s: string | null) =>
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function MasterPajakPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('PAJAK_CREATE');
+  const canUpdate = hasPermission('PAJAK_UPDATE');
+
   const [taxItems, setTaxItems] = useState<Record<string, TaxItem>>({});
   const [taxSnapshot, setTaxSnapshot] = useState<Record<string, TaxItem>>({});
   const [taxLoading, setTaxLoading] = useState(true);
@@ -249,14 +254,16 @@ export default function MasterPajakPage() {
                             {item.isActive ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleSaveTax(setting)}
-                          disabled={!dirty || saving}
-                          className="btn-primary text-sm px-4 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          {saving ? 'Menyimpan...' : 'Simpan'}
-                        </button>
+                        {(item.id !== null ? canUpdate : canCreate) && (
+                          <button
+                            type="button"
+                            onClick={() => handleSaveTax(setting)}
+                            disabled={!dirty || saving}
+                            className="btn-primary text-sm px-4 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            {saving ? 'Menyimpan...' : 'Simpan'}
+                          </button>
+                        )}
                       </div>
 
                       <p className="text-[11px] text-gray-400 border-t border-gray-100 pt-2">

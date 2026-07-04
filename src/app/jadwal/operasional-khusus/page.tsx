@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { operasionalKhususApi, operasionalApi } from '@/lib/api';
 import { PlusIcon, PencilIcon, TrashIcon, XMarkIcon } from '@/components/Icons';
 import { showSuccess, showError } from '@/lib/toast';
@@ -33,6 +34,11 @@ function toDateStr(y: number, m: number, d: number) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function OperasionalKhususPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('JADWAL_CREATE');
+  const canUpdate = hasPermission('JADWAL_UPDATE');
+  const canDelete = hasPermission('JADWAL_DELETE');
+
   const [list, setList] = useState<OperasionalKhusus[]>([]);
   const [operasionalList, setOperasionalList] = useState<Operasional[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -176,9 +182,9 @@ export default function OperasionalKhususPage() {
           `}
           onClick={() => {
             if (isKhusus) {
-              openEdit(khususByDate[dateStr]);
+              if (canUpdate) openEdit(khususByDate[dateStr]);
             } else {
-              openCreate(dateStr);
+              if (canCreate) openCreate(dateStr);
             }
           }}
           onMouseEnter={() => setHoveredDate(dateStr)}
@@ -217,10 +223,12 @@ export default function OperasionalKhususPage() {
               <h1 className="text-2xl font-bold text-gray-900">Libur Khusus</h1>
               <p className="text-gray-600">Kelola tanggal libur khusus cabang di luar jadwal mingguan.</p>
             </div>
-            <button onClick={() => openCreate()} className="btn-primary flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Libur
-            </button>
+            {canCreate && (
+              <button onClick={() => openCreate()} className="btn-primary flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Libur
+              </button>
+            )}
           </div>
 
           {isLoading ? (
@@ -315,12 +323,16 @@ export default function OperasionalKhususPage() {
                               <td className="table-cell text-sm text-gray-600">{item.keterangan || '-'}</td>
                               <td className="table-cell">
                                 <div className="flex space-x-2">
-                                  <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                                    <PencilIcon className="h-4 w-4" />
-                                  </button>
-                                  <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                    <TrashIcon className="h-4 w-4" />
-                                  </button>
+                                  {canUpdate && (
+                                    <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                                      <PencilIcon className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                  {canDelete && (
+                                    <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                                      <TrashIcon className="h-4 w-4" />
+                                    </button>
+                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -346,12 +358,16 @@ export default function OperasionalKhususPage() {
                             {item.keterangan && <p className="text-xs text-gray-600 mt-0.5">{item.keterangan}</p>}
                           </div>
                           <div className="flex gap-1">
-                            <button onClick={() => openEdit(item)} className="p-1.5 text-blue-600 hover:bg-white rounded-lg">
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => setDeleteConfirmId(item.id)} className="p-1.5 text-red-600 hover:bg-white rounded-lg">
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
+                            {canUpdate && (
+                              <button onClick={() => openEdit(item)} className="p-1.5 text-blue-600 hover:bg-white rounded-lg">
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button onClick={() => setDeleteConfirmId(item.id)} className="p-1.5 text-red-600 hover:bg-white rounded-lg">
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

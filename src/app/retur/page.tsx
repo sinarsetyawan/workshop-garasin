@@ -101,7 +101,8 @@ const statusColor: Record<string, string> = {
 
 export default function ReturPage() {
   // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak — mirror Transaksi.
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canCreate = hasPermission('RETUR_CREATE');
   const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
 
   useEffect(() => {
@@ -556,12 +557,14 @@ export default function ReturPage() {
                 >
                   <PrinterIcon className="h-5 w-5" />
                 </button>
+                {canCreate && (
                 <button
                   onClick={() => { resetForm(); setView('form'); }}
                   className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all"
                 >
                   <PlusIcon className="h-5 w-5 mr-2" /> Buat Retur
                 </button>
+                )}
               </div>
             </div>
 
@@ -657,7 +660,7 @@ export default function ReturPage() {
                                 <button onClick={() => executePrint(r)} disabled={printer.isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
-                                {r.statusRetur !== 'lunas' && (
+                                {canCreate && r.statusRetur !== 'lunas' && (
                                   <>
                                     <button onClick={() => openEdit(r)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit Retur">
                                       <PencilIcon className="h-4 w-4" />

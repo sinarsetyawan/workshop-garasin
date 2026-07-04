@@ -23,6 +23,13 @@ export interface Feedback {
   ratings: FeedbackRating[];
 }
 
+// Ringkasan laporan feedback (mirror FeedbackReportSummary di backend).
+export interface FeedbackReportSummary {
+  totalFeedback: number;
+  avgRating: number;
+  distribusi: Record<string, number>; // { "1": n, ... "5": n }
+}
+
 export const FEEDBACK_KATEGORI_OPTIONS = [
   { value: 'PELAYANAN_KASIR', label: 'Pelayanan kasir' },
   { value: 'KECEPATAN_SERVIS', label: 'Kecepatan servis' },

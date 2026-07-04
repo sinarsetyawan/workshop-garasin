@@ -59,7 +59,9 @@ function UsageBar({ usage, quota, color }: { usage: number; quota: number; color
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function KuotaPage() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canCreate = hasPermission('KUOTA_BOOKING_CREATE');
+  const canUpdate = hasPermission('KUOTA_BOOKING_UPDATE');
   const [kuotaList, setKuotaList] = useState<Kuota[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -218,21 +220,25 @@ export default function KuotaPage() {
                     )}
                   </div>
                   {kuota ? (
-                    <button
-                      onClick={() => openEdit(kuota)}
-                      className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex-shrink-0"
-                      title="Edit Kuota"
-                    >
-                      <PencilIcon className="h-4 w-4" />
-                    </button>
+                    canUpdate && (
+                      <button
+                        onClick={() => openEdit(kuota)}
+                        className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex-shrink-0"
+                        title="Edit Kuota"
+                      >
+                        <PencilIcon className="h-4 w-4" />
+                      </button>
+                    )
                   ) : (
-                    <button
-                      onClick={openCreate}
-                      className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors flex-shrink-0"
-                      title="Set Kuota"
-                    >
-                      <PlusIcon className="h-4 w-4" />
-                    </button>
+                    canCreate && (
+                      <button
+                        onClick={openCreate}
+                        className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors flex-shrink-0"
+                        title="Set Kuota"
+                      >
+                        <PlusIcon className="h-4 w-4" />
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -279,13 +285,15 @@ export default function KuotaPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center py-4 gap-3 text-center">
                     <p className="text-sm text-gray-400">Belum ada kuota yang dikonfigurasi</p>
-                    <button
-                      onClick={openCreate}
-                      className="btn-primary inline-flex items-center gap-1.5 text-sm py-2 px-4"
-                    >
-                      <PlusIcon className="h-3.5 w-3.5" />
-                      Set Kuota
-                    </button>
+                    {canCreate && (
+                      <button
+                        onClick={openCreate}
+                        className="btn-primary inline-flex items-center gap-1.5 text-sm py-2 px-4"
+                      >
+                        <PlusIcon className="h-3.5 w-3.5" />
+                        Set Kuota
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

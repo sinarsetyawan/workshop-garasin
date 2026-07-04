@@ -212,7 +212,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       hasSubmenu: true,
       submenu: [
         { title: 'Data Barang', href: '/barang', permission: 'MENU_BARANG_DATA' },
-        { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG_STOK_LOG' }
+        { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG_STOK_LOG' },
+        { title: 'Transaksi Barang', href: '/barang/stok-keluar', permission: 'MENU_TRANSAKSI_BARANG' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -274,7 +275,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         { title: 'Laporan Harian', href: '/report/daily', permission: 'MENU_REPORT_DAILY' },
         { title: 'Laporan Bulanan', href: '/report/monthly', permission: 'MENU_REPORT_MONTHLY' },
         { title: 'Laporan Tahunan', href: '/report/yearly', permission: 'MENU_REPORT_YEARLY' },
-        { title: 'Grafik', href: '/report/grafik', permission: 'MENU_REPORT_GRAFIK' }
+        { title: 'Grafik', href: '/report/grafik', permission: 'MENU_REPORT_GRAFIK' },
+        { title: 'Feedback', href: '/report/feedback', permission: 'MENU_REPORT_FEEDBACK' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -299,7 +301,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     },
     {
       title: 'Jadwal',
-      href: '/Jadwal',
+      href: '/jadwal',
       hasSubmenu: true,
       submenu: [
         { title: 'Operasional', href: '/jadwal/operasional', permission: 'MENU_JADWAL_OPERASIONAL' },

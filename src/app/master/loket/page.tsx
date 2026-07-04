@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { loketApi, cabangApi } from '@/lib/api';
 import {
   PlusIcon,
@@ -54,6 +55,11 @@ const statusBadge = (status: string | null) =>
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function MasterLoketPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('MASTER_CREATE');
+  const canUpdate = hasPermission('MASTER_UPDATE');
+  const canDelete = hasPermission('MASTER_DELETE');
+
   const [list, setList] = useState<Loket[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -232,10 +238,12 @@ export default function MasterLoketPage() {
               <h1 className="text-2xl font-bold text-gray-900">Master Loket</h1>
               <p className="text-gray-600">Kelola jumlah loket (counter) untuk setiap cabang.</p>
             </div>
-            <button onClick={openCreate} className="btn-primary flex items-center">
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Loket
-            </button>
+            {canCreate && (
+              <button onClick={openCreate} className="btn-primary flex items-center">
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Loket
+              </button>
+            )}
           </div>
 
           {/* Filter Bar */}
@@ -325,20 +333,24 @@ export default function MasterLoketPage() {
                             <td className="table-cell text-sm text-gray-500">{formatDateTime(item.created_at)}</td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Hapus"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -372,18 +384,22 @@ export default function MasterLoketPage() {
                             </div>
                           </div>
                           <div className="flex space-x-1">
-                            <button
-                              onClick={() => handleEdit(item)}
-                              className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            >
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => setDeleteConfirmId(item.id)}
-                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
+                            {canUpdate && (
+                              <button
+                                onClick={() => handleEdit(item)}
+                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => setDeleteConfirmId(item.id)}
+                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="pt-2 border-t border-gray-50 flex items-center justify-between">

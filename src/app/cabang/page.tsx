@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
+import { useAuth } from '@/contexts/AuthContext';
 import { cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
@@ -69,6 +70,11 @@ const formatDateTime = (s: string | null) =>
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function CabangPage() {
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission('CABANG_CREATE');
+  const canUpdate = hasPermission('CABANG_UPDATE');
+  const canDelete = hasPermission('CABANG_DELETE');
+
   const [list, setList] = useState<Cabang[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
@@ -216,17 +222,19 @@ export default function CabangPage() {
               <h1 className="text-2xl font-bold text-gray-900">Cabang</h1>
               <p className="text-gray-600">Kelola data cabang bengkel.</p>
             </div>
-            <button
-              onClick={() => {
-                setEditingCabang(null);
-                setFormData({ nama_cabang: '', alamat: '', telepon: '' });
-                setShowModal(true);
-              }}
-              className="btn-primary flex items-center"
-            >
-              <PlusIcon className="h-5 w-5 mr-2" />
-              Tambah Cabang
-            </button>
+            {canCreate && (
+              <button
+                onClick={() => {
+                  setEditingCabang(null);
+                  setFormData({ nama_cabang: '', alamat: '', telepon: '' });
+                  setShowModal(true);
+                }}
+                className="btn-primary flex items-center"
+              >
+                <PlusIcon className="h-5 w-5 mr-2" />
+                Tambah Cabang
+              </button>
+            )}
           </div>
 
           {/* Search & Filter */}
@@ -313,20 +321,24 @@ export default function CabangPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                  title="Edit"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                  title="Hapus"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEdit(item)}
+                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                    title="Edit"
+                                  >
+                                    <PencilIcon className="h-4 w-4" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => setDeleteConfirmId(item.id)}
+                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                    title="Hapus"
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -353,18 +365,22 @@ export default function CabangPage() {
                             )}
                           </div>
                           <div className="flex space-x-1">
-                            <button
-                              onClick={() => handleEdit(item)}
-                              className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            >
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() => setDeleteConfirmId(item.id)}
-                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
+                            {canUpdate && (
+                              <button
+                                onClick={() => handleEdit(item)}
+                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                onClick={() => setDeleteConfirmId(item.id)}
+                                className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                         <div className="space-y-1 pt-2 border-t border-gray-50">
