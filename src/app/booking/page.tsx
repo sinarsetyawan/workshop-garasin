@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { bookingApi, pelangganApi } from '@/lib/api';
+import { bookingApi, pelangganApi, cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
@@ -411,7 +411,23 @@ export default function BookingPage() {
   const handleCheckin = async (item: Booking) => {
     if (!confirm(`Check-in booking ini? Antrian baru akan dibuat untuk tanggal ${formatTanggal(item.tanggalBooking)}.`)) return;
     try {
-      await bookingApi.checkin(item.id);
+      let lat: number | undefined;
+      let lng: number | undefined;
+      if (item.kodeCabang) {
+        try {
+          const res = await cabangApi.search(item.kodeCabang);
+          const items = (res as any)?.data?.data ?? (res as any)?.data ?? [];
+          const cabang = Array.isArray(items)
+            ? items.find((c: any) => c.kode_cabang === item.kodeCabang)
+            : null;
+          lat = cabang?.latitude ?? undefined;
+          lng = cabang?.longitude ?? undefined;
+        } catch {
+          // lookup gagal — lanjut checkin tanpa koordinat, backend akan menolak
+          // hanya jika cabang memang mewajibkan geofence
+        }
+      }
+      await bookingApi.checkin(item.id, lat, lng);
       showSuccess('Booking berhasil di-checkin. Antrian dibuat.');
       await loadBooking(pagination.currentPage);
     } catch (err: any) {

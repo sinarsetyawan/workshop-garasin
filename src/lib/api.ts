@@ -974,7 +974,8 @@ export const bookingApi = {
     waktuMulai?: string;
     waktuSelesai?: string;
   }) => apiClient.post('/booking-service/update-booking', data),
-  checkin: (id: number) => apiClient.post(`/booking-service/${id}/checkin`, {}),
+  checkin: (id: number, latitude?: number, longitude?: number) =>
+    apiClient.post(`/booking-service/${id}/checkin`, { latitude, longitude }),
   getDailySummary: (month: string) => apiClient.get<DailySummary[]>(`/booking-service/daily-summary?month=${month}`),
   delete: (id: number) => apiClient.delete(`/booking-service/${id}`),
 };
