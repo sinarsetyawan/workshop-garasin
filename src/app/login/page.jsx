@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api';
 import { showSuccess } from '@/lib/toast';
+import { validatePassword, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon, BuildingOffice2Icon, ChartBarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
 export default function AuthPage() {
@@ -94,6 +95,13 @@ export default function AuthPage() {
 
     if (registerData.password !== registerData.confirmPassword) {
       setError('Password dan konfirmasi password tidak cocok');
+      setIsLoading(false);
+      return;
+    }
+
+    const pwError = validatePassword(registerData.password);
+    if (pwError) {
+      setError(pwError);
       setIsLoading(false);
       return;
     }
@@ -592,7 +600,7 @@ export default function AuthPage() {
                         value={registerData.password}
                         onChange={handleRegisterChange}
                         className="block w-full pl-10 pr-10 py-3 bg-white text-gray-900 border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 hover:border-blue-300 transition-all duration-200"
-                        placeholder="Minimal 6 karakter"
+                        placeholder="10–15 karakter"
                       />
                       <button
                         type="button"
@@ -606,6 +614,7 @@ export default function AuthPage() {
                         )}
                       </button>
                     </div>
+                    <p className="mt-1 text-xs text-gray-500">{PASSWORD_HINT}</p>
                   </div>
 
                   <div className="sm:col-span-2">

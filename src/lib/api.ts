@@ -243,6 +243,14 @@ export const authApi = {
     // Konfirmasi reset via token dari email → 2FA dinonaktifkan.
     resetConfirm: (token: string) => apiClient.post('/auth/totp/reset/confirm', { token }),
   },
+
+  // Verifikasi email via kode OTP (dikirim ke email user setelah login).
+  emailOtp: {
+    // Kirim / kirim ulang kode 6 digit ke email user.
+    send: () => apiClient.post('/auth/email-otp/send', {}),
+    // Verifikasi kode → backend set emailVerified=true, balikan UserResponse terbaru.
+    verify: (code: string) => apiClient.post<any>('/auth/email-otp/verify', { code }),
+  },
 };
 
 // Onboarding API
@@ -788,7 +796,7 @@ const buildUserListQuery = (params?: {
 export const userApi = {
   getById: (id: number) => apiClient.get(`/users/${id}`),
 
-  updateSelf: (data: { nama?: string; noTelepon?: string; alamat?: string; newPassword?: string }) =>
+  updateSelf: (data: { nama?: string; noTelepon?: string; alamat?: string; currentPassword?: string; newPassword?: string }) =>
     apiClient.post('/users/me', data),
 
   admin: {

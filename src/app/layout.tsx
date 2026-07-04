@@ -4,6 +4,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { SuperAdminProvider } from '@/contexts/SuperAdminContext';
 import { AppToaster } from '@/components/Toast';
 import SessionProvider from '@/components/SessionProvider';
+import AuthGate from '@/components/AuthGate';
 
 export const metadata: Metadata = {
   title: "GARASIN - Garasi Indonesia",
@@ -22,6 +23,8 @@ export default function RootLayout({
           <AuthProvider>
             <SuperAdminProvider>
               {children}
+              {/* Gate verifikasi email global — memblokir semua route bila email belum terverifikasi. */}
+              <AuthGate />
             </SuperAdminProvider>
           </AuthProvider>
         </SessionProvider>

@@ -47,6 +47,8 @@ interface AuthContextType {
   needsOnboarding: boolean;
   // True bila user ber-2FA belum melewati gate kode pada sesi ini.
   needsOtpVerification: boolean;
+  // True bila email user belum terverifikasi → wajib isi OTP (kecuali SuperAdmin & login Google).
+  needsEmailVerification: boolean;
   // Ambil ulang profil dari /auth/me (mis. setelah verifikasi 2FA / enroll).
   refreshUser: () => Promise<void>;
   // Halaman "home" sesuai peran (SuperAdmin: /perusahaan, lainnya: /dashboard).
@@ -104,6 +106,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Gate 2FA: user (role apa pun) yang mengaktifkan TOTP tapi sesi belum terverifikasi.
   const needsOtpVerification =
     isAuthenticated && !!user?.totpEnabled && !user?.mfaVerified;
+  // Gate verifikasi email: email belum terverifikasi wajib OTP.
+  // SuperAdmin dikecualikan; login Google (googleId ada) sudah tepercaya emailnya.
+  const needsEmailVerification =
+    isAuthenticated && user?.emailVerified !== true && !isSuperAdmin && !user?.googleId;
   // Halaman "home" sesuai peran (SuperAdmin: kelola perusahaan lintas-tenant).
   const homePath = isSuperAdmin ? '/perusahaan' : '/dashboard';
 
@@ -283,6 +289,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     needsTenantSelection,
     needsOnboarding,
     needsOtpVerification,
+    needsEmailVerification,
     refreshUser,
     homePath,
     googleAuthError,

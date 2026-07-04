@@ -7,6 +7,7 @@ import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { userApi, perusahaanApi, authApi, cabangApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
+import { validatePassword, PASSWORD_HINT } from '@/lib/passwordPolicy';
 import {
   UserCircleIcon,
   BuildingStorefrontIcon,
@@ -48,6 +49,7 @@ export default function ProfilPage() {
   // ── Akun state ──────────────────────────────────────────────────────
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -148,6 +150,7 @@ export default function ProfilPage() {
   });
 
   const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
     newPassword: '',
     confirmPassword: '',
   });
@@ -294,20 +297,28 @@ export default function ProfilPage() {
 
   const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!passwordForm.currentPassword) {
+      showError('Password lama wajib diisi');
+      return;
+    }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
       showError('Konfirmasi password tidak cocok');
       return;
     }
-    if (passwordForm.newPassword.length < 6) {
-      showError('Password baru minimal 6 karakter');
+    const pwError = validatePassword(passwordForm.newPassword);
+    if (pwError) {
+      showError(pwError);
       return;
     }
     setPasswordLoading(true);
     try {
-      await userApi.updateSelf({ newPassword: passwordForm.newPassword });
+      await userApi.updateSelf({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
       showSuccess('Password berhasil diubah');
       setIsChangingPassword(false);
-      setPasswordForm({ newPassword: '', confirmPassword: '' });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (err: any) {
       showError(err.message || 'Gagal mengubah password');
     } finally {
@@ -647,9 +658,10 @@ export default function ProfilPage() {
                 {isChangingPassword ? (
                   <form onSubmit={handleSavePassword} className="p-6 space-y-4">
                     {[
-                      { label: 'Password Baru', key: 'newPassword', show: showNewPw, setShow: setShowNewPw },
-                      { label: 'Konfirmasi Password Baru', key: 'confirmPassword', show: showConfirmPw, setShow: setShowConfirmPw },
-                    ].map(({ label, key, show, setShow }) => (
+                      { label: 'Password Lama', key: 'currentPassword', show: showCurrentPw, setShow: setShowCurrentPw, hint: false },
+                      { label: 'Password Baru', key: 'newPassword', show: showNewPw, setShow: setShowNewPw, hint: true },
+                      { label: 'Konfirmasi Password Baru', key: 'confirmPassword', show: showConfirmPw, setShow: setShowConfirmPw, hint: false },
+                    ].map(({ label, key, show, setShow, hint }) => (
                       <div key={key}>
                         <label className="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wide">{label}</label>
                         <div className="relative">
@@ -657,7 +669,6 @@ export default function ProfilPage() {
                           <input
                             type={show ? 'text' : 'password'}
                             required
-                            minLength={6}
                             value={passwordForm[key as keyof typeof passwordForm]}
                             onChange={e => setPasswordForm(p => ({ ...p, [key]: e.target.value }))}
                             className="w-full pl-9 pr-10 py-2.5 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -667,11 +678,12 @@ export default function ProfilPage() {
                             {show ? <EyeSlashIcon className="w-4 h-4" /> : <EyeIcon className="w-4 h-4" />}
                           </button>
                         </div>
+                        {hint && <p className="text-xs text-gray-400 mt-1">{PASSWORD_HINT}</p>}
                       </div>
                     ))}
                     <div className="flex justify-end gap-3 pt-2">
                       <button type="button"
-                        onClick={() => { setIsChangingPassword(false); setPasswordForm({ newPassword: '', confirmPassword: '' }); }}
+                        onClick={() => { setIsChangingPassword(false); setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' }); }}
                         className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
                         disabled={passwordLoading}>
                         Batal

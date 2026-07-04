@@ -5,6 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { showError } from '@/lib/toast';
 import OtpGateModal from '@/components/OtpGateModal';
+import EmailOtpGateModal from '@/components/EmailOtpGateModal';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -76,7 +77,7 @@ function resolvePermissionFromPath(pathname: string): string | null {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission }) => {
-  const { isAuthenticated, isLoading, hasPermission, user, needsTenantSelection, needsOnboarding, needsOtpVerification } = useAuth();
+  const { isAuthenticated, isLoading, hasPermission, user, needsTenantSelection, needsOnboarding, needsOtpVerification, needsEmailVerification } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -116,6 +117,11 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
 
   if (!isAuthenticated || needsTenantSelection || needsOnboarding) {
     return null;
+  }
+
+  // Gate verifikasi email: blokir seluruh aplikasi sampai OTP email diverifikasi.
+  if (needsEmailVerification) {
+    return <EmailOtpGateModal />;
   }
 
   // Gate 2FA: blokir seluruh aplikasi (termasuk menu/Layout) sampai kode diverifikasi.
