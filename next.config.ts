@@ -39,6 +39,9 @@ const nextConfig: NextConfig = {
       '/api/auth/totp/verify',
       '/api/auth/totp/reset/request',
       '/api/auth/totp/reset/confirm',
+      // Verifikasi email via OTP — endpoint Spring, bukan NextAuth.
+      '/api/auth/email-otp/send',
+      '/api/auth/email-otp/verify',
     ];
 
     return {

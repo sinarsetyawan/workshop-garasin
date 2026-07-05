@@ -37,13 +37,29 @@ interface Pembelian {
     pembulatan: number;
     finalTotal: number;
     totalPembelian: number;
-    statusPembelian: string; // 'draft', 'lunas'
+    statusPembelian: string; // 'draft', 'lunas', 'cicil'
+    totalDibayar?: number;
+    sisaHutang?: number;
+    jatuhTempo?: string;
     keterangan: string;
     persentasePajak: number;
     nilaiPajak: number;
     createdAt: string;
     updatedAt: string;
     details: PembelianDetailItem[];
+    cicilan?: CicilanItem[];
+}
+
+interface CicilanItem {
+    id?: number;
+    tanggalCicil: string;
+    nominal: number;
+    metodePembayaran: string; // 'TUNAI' | 'TRANSFER' | 'QRIS'
+    cicilanKe?: number;
+    keterangan: string;
+    status?: string;
+    cancelledAt?: string;
+    cancelReason?: string;
 }
 
 interface PembelianDetailItem {
@@ -152,6 +168,7 @@ export default function BeliPage() {
     // Review modal after create
     const [reviewPembelian, setReviewPembelian] = useState<Pembelian | null>(null);
     const [reviewStatus, setReviewStatus] = useState('draft');
+    const [formCicilan, setFormCicilan] = useState<CicilanItem[]>([]);
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
     // Modal state
@@ -171,7 +188,13 @@ export default function BeliPage() {
     const canCreate = hasPermission('TRANSAKSI_CREATE');
     const canUpdate = hasPermission('TRANSAKSI_UPDATE');
     const canDelete = hasPermission('TRANSAKSI_DELETE');
+    const canCancelCicilan = hasPermission('SUPPLIER_HUTANG_CANCEL');
     const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
+
+    // Batal cicilan modal
+    const [cancelCicilanTarget, setCancelCicilanTarget] = useState<CicilanItem | null>(null);
+    const [cancelCicilanReason, setCancelCicilanReason] = useState('');
+    const [isCancellingCicilan, setIsCancellingCicilan] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -319,6 +342,7 @@ export default function BeliPage() {
         setDiskonPersen(0);
         setStatusPembelian('draft');
         setKeterangan('');
+        setFormCicilan([]);
         setEditingPembelian(null);
     };
 
@@ -335,6 +359,14 @@ export default function BeliPage() {
         setDiskon(item.diskon);
         setStatusPembelian(item.statusPembelian);
         setKeterangan(item.keterangan || '');
+        setFormCicilan((item.cicilan || []).map(c => ({
+            id: c.id,
+            tanggalCicil: c.tanggalCicil ? c.tanggalCicil.slice(0, 10) : '',
+            nominal: c.nominal,
+            metodePembayaran: c.metodePembayaran || 'TUNAI',
+            cicilanKe: c.cicilanKe,
+            keterangan: c.keterangan || '',
+        })));
         // Restore barang
         setFormBarang(item.details.map(d => ({
             barangId: d.barangId,
@@ -424,8 +456,31 @@ export default function BeliPage() {
 
     // ─── Confirm status from review modal — titik simpan satu-satunya ───────────
 
+    const totalCicilan = formCicilan.reduce((s, c) => s + (c.nominal || 0), 0);
+
     const handleConfirmStatus = async () => {
         if (!reviewPembelian) return;
+
+        // Validasi angsuran awal bila status = cicil. Angsuran awal OPSIONAL
+        // (boleh kosong / hutang penuh); nominal fleksibel — tidak divalidasi
+        // harus sama dengan total pembelian.
+        const isCicil = reviewStatus === 'cicil';
+        if (isCicil && formCicilan.length > 0) {
+            if (formCicilan.some(c => !c.tanggalCicil)) {
+                showError('Tanggal setiap angsuran wajib diisi'); return;
+            }
+            if (formCicilan.some(c => !c.nominal || c.nominal <= 0)) {
+                showError('Nominal setiap angsuran harus lebih dari 0'); return;
+            }
+            if (formCicilan.some(c => !c.metodePembayaran)) {
+                showError('Metode pembayaran setiap angsuran wajib dipilih'); return;
+            }
+            if (totalCicilan > calc.finalTotal) {
+                showError(`Total angsuran (${formatCurrency(totalCicilan)}) tidak boleh melebihi total pembelian (${formatCurrency(calc.finalTotal)})`);
+                return;
+            }
+        }
+
         setIsUpdatingStatus(true);
         try {
             const payload = {
@@ -434,6 +489,15 @@ export default function BeliPage() {
                 statusPembelian: reviewStatus,
                 keterangan,
                 details: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
+                cicilan: isCicil && formCicilan.length > 0
+                    ? formCicilan.map(c => ({
+                        // Kirim sebagai datetime ISO (backend memakai LocalDateTime)
+                        tanggalCicil: `${c.tanggalCicil}T00:00:00`,
+                        nominal: c.nominal,
+                        metodePembayaran: c.metodePembayaran,
+                        keterangan: c.keterangan || undefined,
+                    }))
+                    : undefined,
             };
 
             if (editingPembelian) {
@@ -468,6 +532,29 @@ export default function BeliPage() {
             showError(err.message || 'Gagal menghapus pembelian');
             setDeleteConfirmId(null);
         } finally { setIsDeleting(false); }
+    };
+
+    // ─── Batal cicilan ────────────────────────────────────────────────────────
+
+    const handleCancelCicilan = async () => {
+        if (!detailPembelian || !cancelCicilanTarget?.id) return;
+        if (!cancelCicilanReason.trim()) { showError('Alasan pembatalan wajib diisi'); return; }
+        setIsCancellingCicilan(true);
+        try {
+            const res: any = await pembelianApi.batalCicilan(
+                detailPembelian.id,
+                cancelCicilanTarget.id,
+                { alasan: cancelCicilanReason.trim() },
+            );
+            showSuccess('Angsuran berhasil dibatalkan');
+            const updated: Pembelian | undefined = res?.data;
+            if (updated) setDetailPembelian(updated);
+            setCancelCicilanTarget(null);
+            setCancelCicilanReason('');
+            await loadPembelian(pagination.currentPage);
+        } catch (err: any) {
+            showError(err.message || 'Gagal membatalkan angsuran');
+        } finally { setIsCancellingCicilan(false); }
     };
 
     // ─── Printer helpers ─────────────────────────────────────────────────────
@@ -510,6 +597,7 @@ export default function BeliPage() {
 
     const statusPembelianColor: Record<string, string> = {
         lunas: 'bg-green-100 text-green-700',
+        cicil: 'bg-amber-100 text-amber-700',
         draft: 'bg-gray-100 text-gray-600'
     };
 
@@ -624,8 +712,75 @@ export default function BeliPage() {
                                     value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
                                     <option value="draft">⏳ Draft</option>
                                     <option value="lunas">✅ Lunas</option>
+                                    <option value="cicil">🗓️ Cicil (Hutang Supplier)</option>
                                 </select>
                             </div>
+
+                            {reviewStatus === 'cicil' && (
+                                <div className="bg-amber-50/60 border border-amber-100 rounded-2xl p-4 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Angsuran Awal (Opsional)</p>
+                                        <button type="button"
+                                            onClick={() => setFormCicilan(prev => [...prev, { tanggalCicil: '', nominal: 0, metodePembayaran: 'TUNAI', keterangan: '' }])}
+                                            className="flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg uppercase tracking-widest transition-all active:scale-95">
+                                            <PlusIcon className="h-3.5 w-3.5" /> Tambah
+                                        </button>
+                                    </div>
+
+                                    {formCicilan.length === 0 && (
+                                        <p className="text-xs text-amber-600/80 italic py-2">Belum ada angsuran. Boleh dikosongkan (hutang penuh) — angsuran dapat ditambahkan nanti di menu Hutang Supplier.</p>
+                                    )}
+
+                                    {formCicilan.map((c, idx) => (
+                                        <div key={idx} className="bg-white border border-amber-100 rounded-xl p-3 space-y-2">
+                                            <div className="flex items-center gap-2">
+                                                <input type="date"
+                                                    value={c.tanggalCicil}
+                                                    onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, tanggalCicil: e.target.value } : x))}
+                                                    className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-semibold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all" />
+                                                <input type="number" min="0" placeholder="Nominal"
+                                                    value={c.nominal || ''}
+                                                    onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, nominal: parseInt(e.target.value) || 0 } : x))}
+                                                    className="w-32 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 text-right focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all" />
+                                                <button type="button"
+                                                    onClick={() => setFormCicilan(prev => prev.filter((_, i) => i !== idx))}
+                                                    className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-all">
+                                                    <TrashIcon className="h-4 w-4" />
+                                                </button>
+                                            </div>
+                                            <select
+                                                value={c.metodePembayaran}
+                                                onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: e.target.value } : x))}
+                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer">
+                                                <option value="TUNAI">💵 Tunai</option>
+                                                <option value="TRANSFER">🏦 Transfer</option>
+                                                <option value="QRIS">📱 QRIS</option>
+                                            </select>
+                                            <AutoGrowTextarea
+                                                value={c.keterangan}
+                                                onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, keterangan: e.target.value } : x))}
+                                                placeholder="Keterangan (opsional)"
+                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-700 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all resize-none" />
+                                        </div>
+                                    ))}
+
+                                    <div className="pt-2 border-t border-amber-100 space-y-1 text-xs">
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-bold text-amber-700">Total Dibayar (Awal)</span>
+                                            <span className="font-black text-gray-700">{formatCurrency(totalCicilan)}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-bold text-amber-700">Sisa Hutang</span>
+                                            <span className="font-black text-red-500">{formatCurrency(Math.max(reviewPembelian.finalTotal - totalCicilan, 0))}</span>
+                                        </div>
+                                    </div>
+                                    {totalCicilan > reviewPembelian.finalTotal && (
+                                        <p className="text-[11px] text-red-500 font-semibold">
+                                            Total angsuran tidak boleh melebihi total pembelian ({formatCurrency(reviewPembelian.finalTotal)}).
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -690,6 +845,7 @@ export default function BeliPage() {
                                 <select className="input-field md:w-1/3 bg-gray-50/50 border-gray-200 focus:bg-white" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
                                     <option value="">Semua Status</option>
                                     <option value="draft">Draft</option>
+                                    <option value="cicil">Cicil</option>
                                     <option value="lunas">Lunas</option>
                                 </select>
                                 <DateRangePicker
@@ -902,8 +1058,69 @@ export default function BeliPage() {
                                                 <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Status</span>
                                                 <span className={`font-black uppercase ${detailPembelian.statusPembelian === 'lunas' ? 'text-green-600' : 'text-gray-500'}`}>{detailPembelian.statusPembelian}</span>
                                             </div>
+                                            {detailPembelian.statusPembelian === 'cicil' && (
+                                                <>
+                                                    <div className="flex justify-between items-center text-xs mt-2 pt-2 border-t border-slate-200">
+                                                        <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Total Dibayar</span>
+                                                        <span className="font-black text-slate-700 uppercase">{formatCurrency(detailPembelian.totalDibayar ?? 0)}</span>
+                                                    </div>
+                                                    <div className="flex justify-between items-center text-xs mt-2 pt-2 border-t border-slate-200">
+                                                        <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Sisa Hutang</span>
+                                                        <span className="font-black text-red-500 uppercase">{formatCurrency(detailPembelian.sisaHutang ?? 0)}</span>
+                                                    </div>
+                                                    {detailPembelian.jatuhTempo && (
+                                                        <div className="flex justify-between items-center text-xs mt-2 pt-2 border-t border-slate-200">
+                                                            <span className="font-bold text-slate-400 uppercase tracking-widest leading-none">Jatuh Tempo</span>
+                                                            <span className="font-black text-amber-600 uppercase">{formatDate(detailPembelian.jatuhTempo)}</span>
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
                                         </div>
                                     </div>
+
+                                    {(detailPembelian.cicilan?.length ?? 0) > 0 && (
+                                        <div className="p-4 bg-amber-50/50 border border-amber-100 rounded-xl">
+                                            <p className="text-[10px] font-bold text-amber-700 uppercase tracking-widest mb-3">Riwayat Angsuran</p>
+                                            <div className="space-y-2">
+                                                {detailPembelian.cicilan!.map((c, idx) => {
+                                                    const isCancelled = c.status === 'CANCELLED';
+                                                    return (
+                                                        <div
+                                                            key={c.id ?? idx}
+                                                            className={`flex justify-between items-start text-xs border rounded-lg px-3 py-2 ${isCancelled ? 'bg-red-50 border-red-100' : 'bg-white border-amber-100'}`}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <div className={isCancelled ? 'line-through text-slate-400' : ''}>
+                                                                    <span className={`font-black mr-2 ${isCancelled ? 'text-slate-400' : 'text-amber-700'}`}>#{c.cicilanKe ?? idx + 1}</span>
+                                                                    <span className="font-bold text-slate-700">{formatDate(c.tanggalCicil)}</span>
+                                                                    {c.metodePembayaran && <span className="text-indigo-500 ml-2 font-bold uppercase text-[10px]">{c.metodePembayaran}</span>}
+                                                                    {c.keterangan && <span className="text-slate-400 ml-2 italic">{c.keterangan}</span>}
+                                                                </div>
+                                                                {isCancelled && (
+                                                                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                                                                        <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200 text-[9px] font-bold uppercase">Dibatalkan</span>
+                                                                        {c.cancelReason && <span className="text-red-500 italic">{c.cancelReason}</span>}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex flex-col items-end gap-1 shrink-0 ml-2">
+                                                                <span className={`font-black ${isCancelled ? 'text-slate-400 line-through' : 'text-green-600'}`}>{formatCurrency(c.nominal)}</span>
+                                                                {!isCancelled && canCancelCicilan && c.id && (
+                                                                    <button
+                                                                        onClick={() => { setCancelCicilanTarget(c); setCancelCicilanReason(''); }}
+                                                                        className="text-[10px] font-semibold text-red-600 hover:text-red-700 hover:underline"
+                                                                    >
+                                                                        Batalkan
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
 
                                     {detailPembelian.keterangan && (
                                         <div className="p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
@@ -923,6 +1140,54 @@ export default function BeliPage() {
                                         {printer.isPrinting ? 'Mencetak...' : printer.defaultPrinter ? `Cetak (${printer.defaultPrinter.type === 'bluetooth' ? printer.defaultPrinter.name : printer.defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                                     </button>
                                     <button onClick={() => setDetailPembelian(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Modal Batalkan Angsuran ── */}
+                    {cancelCicilanTarget && (
+                        <div className="modal-overlay" onClick={() => !isCancellingCicilan && setCancelCicilanTarget(null)}>
+                            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+                                <div className="flex justify-between items-center mb-4">
+                                    <div>
+                                        <h2 className="text-lg font-bold text-gray-900">Batalkan Angsuran</h2>
+                                        <p className="text-xs text-gray-500">
+                                            #{cancelCicilanTarget.cicilanKe ?? '-'} · {formatDate(cancelCicilanTarget.tanggalCicil)} · {formatCurrency(cancelCicilanTarget.nominal)}
+                                        </p>
+                                    </div>
+                                    <button onClick={() => setCancelCicilanTarget(null)} className="p-2 text-gray-400 hover:text-gray-600" disabled={isCancellingCicilan}>
+                                        <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <div className="bg-red-50 border border-red-100 rounded-lg p-3 mb-4 text-xs text-red-700">
+                                    Angsuran akan ditandai <span className="font-bold">DIBATALKAN</span> dan tidak lagi dihitung ke total dibayar.
+                                    Riwayatnya tetap tersimpan. Bila hutang menjadi belum lunas, status pembelian kembali ke <span className="font-bold">cicil</span>.
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Alasan Pembatalan <span className="text-red-500">*</span></label>
+                                    <textarea
+                                        rows={3}
+                                        className="input-field resize-none"
+                                        placeholder="Mis. transfer batal / salah input nominal"
+                                        value={cancelCicilanReason}
+                                        onChange={e => setCancelCicilanReason(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-3 mt-6">
+                                    <button onClick={() => setCancelCicilanTarget(null)} className="btn-secondary" disabled={isCancellingCicilan}>Batal</button>
+                                    <button
+                                        onClick={handleCancelCicilan}
+                                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm font-semibold"
+                                        disabled={isCancellingCicilan}
+                                    >
+                                        {isCancellingCicilan ? 'Memproses...' : 'Batalkan Angsuran'}
+                                    </button>
                                 </div>
                             </div>
                         </div>

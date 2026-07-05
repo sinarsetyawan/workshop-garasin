@@ -106,10 +106,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Gate 2FA: user (role apa pun) yang mengaktifkan TOTP tapi sesi belum terverifikasi.
   const needsOtpVerification =
     isAuthenticated && !!user?.totpEnabled && !user?.mfaVerified;
-  // Gate verifikasi email: email belum terverifikasi wajib OTP.
-  // SuperAdmin dikecualikan; login Google (googleId ada) sudah tepercaya emailnya.
+  // Gate verifikasi email: SEMUA user wajib verifikasi email lewat OTP bila
+  // emailVerified belum true — termasuk SuperAdmin dan login Google.
   const needsEmailVerification =
-    isAuthenticated && user?.emailVerified !== true && !isSuperAdmin && !user?.googleId;
+    isAuthenticated && user?.emailVerified !== true;
   // Halaman "home" sesuai peran (SuperAdmin: kelola perusahaan lintas-tenant).
   const homePath = isSuperAdmin ? '/perusahaan' : '/dashboard';
 
