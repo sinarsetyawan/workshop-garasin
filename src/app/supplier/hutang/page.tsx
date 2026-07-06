@@ -34,6 +34,8 @@ interface PembelianHutang {
   statusPembelian: string;
   jatuhTempo?: string;
   keterangan?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
   cicilan?: CicilanItem[];
 }
 
@@ -84,6 +86,7 @@ export default function HutangSupplierPage() {
   const { hasPermission } = useAuth();
   const canBayar = hasPermission('TRANSAKSI_UPDATE');
   const canCancel = hasPermission('SUPPLIER_HUTANG_CANCEL');
+  const canVoid = hasPermission('TRANSAKSI_DELETE');
 
   const [list, setList] = useState<PembelianHutang[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -112,6 +115,11 @@ export default function HutangSupplierPage() {
   const [cancelTarget, setCancelTarget] = useState<{ pembelian: PembelianHutang; cicilan: CicilanItem } | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+
+  // Batal pembelian (void) modal
+  const [voidTarget, setVoidTarget] = useState<PembelianHutang | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [isVoiding, setIsVoiding] = useState(false);
 
   // ─── Load ──────────────────────────────────────────────────────────────────
 
@@ -217,6 +225,32 @@ export default function HutangSupplierPage() {
       showError(err.message || 'Gagal membatalkan angsuran');
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  // ─── Batal pembelian (void) ────────────────────────────────────────────────
+
+  const openVoid = (pembelian: PembelianHutang) => {
+    setVoidTarget(pembelian);
+    setVoidReason('');
+  };
+
+  const handleVoid = async () => {
+    if (!voidTarget) return;
+    if (!voidReason.trim()) { showError('Alasan pembatalan wajib diisi'); return; }
+
+    setIsVoiding(true);
+    try {
+      await pembelianApi.batalPembelian(voidTarget.id, { alasan: voidReason.trim() });
+      showSuccess('Pembelian berhasil dibatalkan');
+      // Pembelian batal keluar dari daftar hutang (list difilter status cicil).
+      if (detail && detail.id === voidTarget.id) setDetail(null);
+      setVoidTarget(null);
+      await loadHutang(pagination.currentPage);
+    } catch (err: any) {
+      showError(err.message || 'Gagal membatalkan pembelian');
+    } finally {
+      setIsVoiding(false);
     }
   };
 
@@ -486,6 +520,14 @@ export default function HutangSupplierPage() {
               )}
 
               <div className="flex justify-end gap-3 mt-6">
+                {canVoid && (
+                  <button
+                    onClick={() => { const t = detail; setDetail(null); openVoid(t); }}
+                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-semibold mr-auto"
+                  >
+                    Batal Pembelian
+                  </button>
+                )}
                 {canBayar && (
                   <button
                     onClick={() => { const t = detail; setDetail(null); openBayar(t); }}
@@ -623,6 +665,52 @@ export default function HutangSupplierPage() {
                   disabled={isCancelling}
                 >
                   {isCancelling ? 'Memproses...' : 'Batalkan Angsuran'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Modal Batal Pembelian (void) ── */}
+        {voidTarget && (
+          <div className="modal-overlay" onClick={() => !isVoiding && setVoidTarget(null)}>
+            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+              <div className="flex justify-between items-center mb-4">
+                <div>
+                  <h2 className="text-lg font-bold text-gray-900">Batal Pembelian</h2>
+                  <p className="text-xs text-gray-500 font-mono">{voidTarget.kodePembelian} · {voidTarget.supplierNama}</p>
+                </div>
+                <button onClick={() => setVoidTarget(null)} className="p-2 text-gray-400 hover:text-gray-600" disabled={isVoiding}>
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              <div className="bg-red-50 border border-red-100 rounded-lg p-3 mb-4 text-xs text-red-700 space-y-1">
+                <p>Pembelian akan ditandai <span className="font-bold">BATAL</span>: stok yang sempat masuk <span className="font-bold">dibalik</span>, seluruh angsuran dibatalkan, dan hutang dinolkan.</p>
+                <p className="italic">Bila barang sudah terjual/diretur sehingga stok tak cukup dibalik, pembatalan akan ditolak — gunakan menu Retur.</p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Alasan Pembatalan <span className="text-red-500">*</span></label>
+                <textarea
+                  rows={3}
+                  className="input-field resize-none"
+                  placeholder="Mis. salah input supplier / batal beli"
+                  value={voidReason}
+                  onChange={e => setVoidReason(e.target.value)}
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 mt-6">
+                <button onClick={() => setVoidTarget(null)} className="btn-secondary" disabled={isVoiding}>Kembali</button>
+                <button
+                  onClick={handleVoid}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm font-semibold"
+                  disabled={isVoiding}
+                >
+                  {isVoiding ? 'Memproses...' : 'Batalkan Pembelian'}
                 </button>
               </div>
             </div>

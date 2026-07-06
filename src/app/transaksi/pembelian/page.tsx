@@ -41,6 +41,8 @@ interface Pembelian {
     totalDibayar?: number;
     sisaHutang?: number;
     jatuhTempo?: string;
+    cancelledAt?: string;
+    cancelReason?: string;
     keterangan: string;
     persentasePajak: number;
     nilaiPajak: number;
@@ -169,6 +171,8 @@ export default function BeliPage() {
     const [reviewPembelian, setReviewPembelian] = useState<Pembelian | null>(null);
     const [reviewStatus, setReviewStatus] = useState('draft');
     const [formCicilan, setFormCicilan] = useState<CicilanItem[]>([]);
+    // Tanggal jatuh tempo (deadline pelunasan) — terpisah dari tanggal angsuran.
+    const [jatuhTempoInput, setJatuhTempoInput] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
     // Modal state
@@ -195,6 +199,11 @@ export default function BeliPage() {
     const [cancelCicilanTarget, setCancelCicilanTarget] = useState<CicilanItem | null>(null);
     const [cancelCicilanReason, setCancelCicilanReason] = useState('');
     const [isCancellingCicilan, setIsCancellingCicilan] = useState(false);
+
+    // Batal pembelian (void) modal
+    const [voidTarget, setVoidTarget] = useState<Pembelian | null>(null);
+    const [voidReason, setVoidReason] = useState('');
+    const [isVoiding, setIsVoiding] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -343,6 +352,7 @@ export default function BeliPage() {
         setStatusPembelian('draft');
         setKeterangan('');
         setFormCicilan([]);
+        setJatuhTempoInput('');
         setEditingPembelian(null);
     };
 
@@ -359,6 +369,7 @@ export default function BeliPage() {
         setDiskon(item.diskon);
         setStatusPembelian(item.statusPembelian);
         setKeterangan(item.keterangan || '');
+        setJatuhTempoInput(item.jatuhTempo ? item.jatuhTempo.slice(0, 10) : '');
         setFormCicilan((item.cicilan || []).map(c => ({
             id: c.id,
             tanggalCicil: c.tanggalCicil ? c.tanggalCicil.slice(0, 10) : '',
@@ -465,6 +476,9 @@ export default function BeliPage() {
         // (boleh kosong / hutang penuh); nominal fleksibel — tidak divalidasi
         // harus sama dengan total pembelian.
         const isCicil = reviewStatus === 'cicil';
+        if (isCicil && !jatuhTempoInput) {
+            showError('Tanggal jatuh tempo wajib diisi untuk pembelian tempo'); return;
+        }
         if (isCicil && formCicilan.length > 0) {
             if (formCicilan.some(c => !c.tanggalCicil)) {
                 showError('Tanggal setiap angsuran wajib diisi'); return;
@@ -488,6 +502,7 @@ export default function BeliPage() {
                 diskon: calc.diskonAmount,
                 statusPembelian: reviewStatus,
                 keterangan,
+                jatuhTempo: isCicil && jatuhTempoInput ? `${jatuhTempoInput}T00:00:00` : undefined,
                 details: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
                 cicilan: isCicil && formCicilan.length > 0
                     ? formCicilan.map(c => ({
@@ -557,6 +572,25 @@ export default function BeliPage() {
         } finally { setIsCancellingCicilan(false); }
     };
 
+    // ─── Batal pembelian (void) ─────────────────────────────────────────────────
+
+    const handleVoidPembelian = async () => {
+        if (!voidTarget) return;
+        if (!voidReason.trim()) { showError('Alasan pembatalan wajib diisi'); return; }
+        setIsVoiding(true);
+        try {
+            const res: any = await pembelianApi.batalPembelian(voidTarget.id, { alasan: voidReason.trim() });
+            showSuccess('Pembelian berhasil dibatalkan');
+            const updated: Pembelian | undefined = res?.data;
+            if (updated && detailPembelian && detailPembelian.id === updated.id) setDetailPembelian(updated);
+            setVoidTarget(null);
+            setVoidReason('');
+            await loadPembelian(pagination.currentPage);
+        } catch (err: any) {
+            showError(err.message || 'Gagal membatalkan pembelian');
+        } finally { setIsVoiding(false); }
+    };
+
     // ─── Printer helpers ─────────────────────────────────────────────────────
 
     const buildPrintData = (target: Pembelian): PrintData => ({
@@ -598,7 +632,8 @@ export default function BeliPage() {
     const statusPembelianColor: Record<string, string> = {
         lunas: 'bg-green-100 text-green-700',
         cicil: 'bg-amber-100 text-amber-700',
-        draft: 'bg-gray-100 text-gray-600'
+        draft: 'bg-gray-100 text-gray-600',
+        batal: 'bg-red-100 text-red-700'
     };
 
     // ─── Review Modal (didefinisikan sebagai const, dirender di list & form view) ───
@@ -712,14 +747,25 @@ export default function BeliPage() {
                                     value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
                                     <option value="draft">⏳ Draft</option>
                                     <option value="lunas">✅ Lunas</option>
-                                    <option value="cicil">🗓️ Cicil (Hutang Supplier)</option>
+                                    <option value="cicil">🗓️ Tempo (Hutang Supplier)</option>
                                 </select>
                             </div>
 
                             {reviewStatus === 'cicil' && (
+                                <div className="bg-indigo-50/40 border border-indigo-100 rounded-2xl p-4">
+                                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Tanggal Jatuh Tempo <span className="text-red-500">*</span></label>
+                                    <input type="date"
+                                        value={jatuhTempoInput}
+                                        onChange={e => setJatuhTempoInput(e.target.value)}
+                                        className="w-full px-4 py-3 bg-white border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:ring-4 focus:ring-indigo-100 transition-all" />
+                                    <p className="text-[11px] text-indigo-400/80 italic mt-2">Batas akhir pelunasan hutang ke supplier — terpisah dari tanggal pembayaran tempo di bawah.</p>
+                                </div>
+                            )}
+
+                            {reviewStatus === 'cicil' && (
                                 <div className="bg-amber-50/60 border border-amber-100 rounded-2xl p-4 space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Angsuran Awal (Opsional)</p>
+                                        <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Pembayaran Tempo (Opsional)</p>
                                         <button type="button"
                                             onClick={() => setFormCicilan(prev => [...prev, { tanggalCicil: '', nominal: 0, metodePembayaran: 'TUNAI', keterangan: '' }])}
                                             className="flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg uppercase tracking-widest transition-all active:scale-95">
@@ -733,6 +779,7 @@ export default function BeliPage() {
 
                                     {formCicilan.map((c, idx) => (
                                         <div key={idx} className="bg-white border border-amber-100 rounded-xl p-3 space-y-2">
+                                            <label className="block text-[9px] font-black text-amber-500 uppercase tracking-widest">Tanggal Melakukan Tempo</label>
                                             <div className="flex items-center gap-2">
                                                 <input type="date"
                                                     value={c.tanggalCicil}
@@ -913,12 +960,17 @@ export default function BeliPage() {
                                                                 <button onClick={() => executePrint(item)} disabled={printer.isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                                                     <PrinterIcon className="h-4 w-4" />
                                                                 </button>
-                                                                {canUpdate && (
+                                                                {canUpdate && item.statusPembelian === 'draft' && (
                                                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                                                     <PencilIcon className="h-4 w-4" />
                                                                 </button>
                                                                 )}
-                                                                {canDelete && (
+                                                                {canDelete && item.statusPembelian === 'cicil' && (
+                                                                <button onClick={() => { setVoidTarget(item); setVoidReason(''); }} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Batal Pembelian">
+                                                                    <XMarkIcon className="h-4 w-4" />
+                                                                </button>
+                                                                )}
+                                                                {canDelete && item.statusPembelian === 'draft' && (
                                                                 <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" title="Hapus">
                                                                     <TrashIcon className="h-4 w-4" />
                                                                 </button>
@@ -1122,6 +1174,16 @@ export default function BeliPage() {
                                         </div>
                                     )}
 
+                                    {detailPembelian.statusPembelian === 'batal' && (
+                                        <div className="p-4 bg-red-50/60 border border-red-100 rounded-xl">
+                                            <p className="text-[10px] font-bold text-red-600 uppercase tracking-widest mb-1">Pembelian Dibatalkan</p>
+                                            <p className="text-sm text-red-800 italic font-medium">{detailPembelian.cancelReason || 'Tanpa alasan'}</p>
+                                            {detailPembelian.cancelledAt && (
+                                                <p className="text-[10px] text-red-400 mt-1 font-semibold">{formatDate(detailPembelian.cancelledAt)}</p>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {detailPembelian.keterangan && (
                                         <div className="p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
                                             <p className="text-[10px] font-bold text-yellow-700 uppercase tracking-widest mb-1">Catatan</p>
@@ -1131,6 +1193,14 @@ export default function BeliPage() {
                                 </div>
 
                                 <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3">
+                                    {canDelete && detailPembelian.statusPembelian === 'cicil' && (
+                                        <button
+                                            onClick={() => { setVoidTarget(detailPembelian); setVoidReason(''); }}
+                                            className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-bold shadow-md flex items-center gap-2 transform active:scale-95 transition-all"
+                                        >
+                                            <XMarkIcon className="h-4 w-4" /> Batal Pembelian
+                                        </button>
+                                    )}
                                     <button
                                         onClick={() => executePrint(detailPembelian)}
                                         disabled={printer.isPrinting}
@@ -1187,6 +1257,50 @@ export default function BeliPage() {
                                         disabled={isCancellingCicilan}
                                     >
                                         {isCancellingCicilan ? 'Memproses...' : 'Batalkan Angsuran'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ── Modal Batal Pembelian (void) ── */}
+                    {voidTarget && (
+                        <div className="modal-overlay" onClick={() => !isVoiding && setVoidTarget(null)}>
+                            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+                                <div className="flex justify-between items-center mb-4">
+                                    <div>
+                                        <h2 className="text-lg font-bold text-gray-900">Batal Pembelian</h2>
+                                        <p className="text-xs text-gray-500 font-mono">{voidTarget.kodePembelian} · {voidTarget.supplierNama}</p>
+                                    </div>
+                                    <button onClick={() => setVoidTarget(null)} className="p-2 text-gray-400 hover:text-gray-600" disabled={isVoiding}>
+                                        <XMarkIcon className="h-5 w-5" />
+                                    </button>
+                                </div>
+
+                                <div className="bg-red-50 border border-red-100 rounded-lg p-3 mb-4 text-xs text-red-700 space-y-1">
+                                    <p>Pembelian akan ditandai <span className="font-bold">BATAL</span>: stok yang sempat masuk <span className="font-bold">dibalik</span>, seluruh angsuran dibatalkan, dan hutang dinolkan.</p>
+                                    <p className="italic">Bila barang sudah terjual/diretur sehingga stok tak cukup dibalik, pembatalan akan ditolak — gunakan menu Retur.</p>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-1">Alasan Pembatalan <span className="text-red-500">*</span></label>
+                                    <textarea
+                                        rows={3}
+                                        className="input-field resize-none"
+                                        placeholder="Mis. salah input supplier / batal beli"
+                                        value={voidReason}
+                                        onChange={e => setVoidReason(e.target.value)}
+                                    />
+                                </div>
+
+                                <div className="flex justify-end gap-3 mt-6">
+                                    <button onClick={() => setVoidTarget(null)} className="btn-secondary" disabled={isVoiding}>Kembali</button>
+                                    <button
+                                        onClick={handleVoidPembelian}
+                                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm font-semibold"
+                                        disabled={isVoiding}
+                                    >
+                                        {isVoiding ? 'Memproses...' : 'Batalkan Pembelian'}
                                     </button>
                                 </div>
                             </div>

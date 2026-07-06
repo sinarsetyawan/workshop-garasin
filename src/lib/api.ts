@@ -1093,6 +1093,7 @@ export const pembelianApi = {
     diskon?: number;
     statusPembelian: string;
     keterangan?: string;
+    jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
     cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; keterangan?: string }>;
   }) => apiClient.post('/pembelian', data),
@@ -1102,6 +1103,7 @@ export const pembelianApi = {
     diskon?: number;
     statusPembelian: string;
     keterangan?: string;
+    jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
     cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; keterangan?: string }>;
   }) => apiClient.post('/pembelian/update-pembelian', data),
@@ -1116,6 +1118,10 @@ export const pembelianApi = {
     cicilanId: number | string,
     data: { alasan: string },
   ) => apiClient.post(`/pembelian/${id}/cicilan/${cicilanId}/batal`, data),
+  batalPembelian: (
+    id: number | string,
+    data: { alasan: string },
+  ) => apiClient.post(`/pembelian/${id}/batal`, data),
 };
 
 // Penjualan API
