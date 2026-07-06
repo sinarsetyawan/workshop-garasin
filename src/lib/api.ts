@@ -1193,21 +1193,6 @@ export const dashboardApi = {
   getStats: () => apiClient.get('/dashboard'),
 };
 
-// Laporan API
-// Tetap pakai fetch langsung karena response-nya bukan JSON standard (kemungkinan blob/binary).
-// Cookie HttpOnly otomatis ter-attach via credentials: 'include'.
-export const laporanApi = {
-  buktiPembayaran: (id: number) =>
-    fetch(`${API_BASE_URL}/laporan/bukti-pembayaran/${id}`, {
-      credentials: 'include',
-    }),
-
-  laporanTransaksi: (params?: { start_date?: string; end_date?: string }) =>
-    fetch(`${API_BASE_URL}/laporan/transaksi?${new URLSearchParams(params)}`, {
-      credentials: 'include',
-    }),
-};
-
 // API untuk retur
 export const returApi = {
   getAll: (params?: {
