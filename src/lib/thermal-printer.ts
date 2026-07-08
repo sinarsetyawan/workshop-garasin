@@ -60,6 +60,17 @@ export interface PrintData {
   metode_bayar?: string;
   nominal_diterima?: number;
   kembalian?: number;
+  // Info cicilan/tempo — dirender hanya bila status_transaksi === 'cicil'.
+  total_dibayar?: number;
+  sisa_hutang?: number;
+  jatuh_tempo?: string;
+  cicilan_items?: {
+    cicilan_ke?: number;
+    tanggal: string;
+    nominal: number;
+    metode?: string;
+    cancelled?: boolean;
+  }[];
 }
 
 // ─── ESC/POS byte helpers ─────────────────────────────────────────────────────
@@ -388,6 +399,32 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
   }
   text(padLine('Status:', data.status_transaksi.replace('_', ' ').toUpperCase()));
   dline();
+
+  // ── Pembayaran tempo / cicilan ──────────────────────────────────────────────
+  if (data.status_transaksi === 'cicil') {
+    add(CMD.BOLD_ON());
+    text('PEMBAYARAN TEMPO');
+    add(CMD.BOLD_OFF());
+    line();
+    text(padLine('Total Dibayar:', formatCurrency(data.total_dibayar ?? 0)));
+    add(CMD.BOLD_ON());
+    text(padLine('Sisa Hutang:', formatCurrency(data.sisa_hutang ?? 0)));
+    add(CMD.BOLD_OFF());
+    if (data.jatuh_tempo) text(padLine('Jatuh Tempo:', formatDate(data.jatuh_tempo).substring(0, 36)));
+
+    if (data.cicilan_items && data.cicilan_items.length > 0) {
+      line();
+      add(CMD.BOLD_ON());
+      text('Riwayat Angsuran');
+      add(CMD.BOLD_OFF());
+      data.cicilan_items.forEach((c, idx) => {
+        const label = `#${c.cicilan_ke ?? idx + 1} ${formatDate(c.tanggal)}${c.metode ? ' ' + c.metode : ''}${c.cancelled ? ' (BATAL)' : ''}`;
+        for (const l of wrapText(label)) text(l);
+        text(padLine('', formatCurrency(c.nominal)));
+      });
+    }
+    dline();
+  }
 
   // ── Footer ──────────────────────────────────────────────────────────────────
   add(CMD.ALIGN_CENTER());
@@ -720,6 +757,27 @@ export function printReceiptHTML(data: PrintData): void {
     row('Status', data.status_transaksi.replace('_', ' ').toUpperCase()),
   ].join('');
 
+  const cicilanListHTML = (data.cicilan_items || []).map((c, idx) => `
+    <tr>
+      <td style="${c.cancelled ? 'text-decoration:line-through;color:#999' : ''}">
+        #${c.cicilan_ke ?? idx + 1} ${fmtDate(c.tanggal)}${c.metode ? ' · ' + c.metode : ''}${c.cancelled ? ' (Batal)' : ''}
+      </td>
+      <td style="text-align:right;${c.cancelled ? 'text-decoration:line-through;color:#999' : ''}">${fmt(c.nominal)}</td>
+    </tr>
+  `).join('');
+
+  const cicilanHTML = data.status_transaksi === 'cicil'
+    ? `<hr class="divider">
+    <div class="section-title">PEMBAYARAN TEMPO</div>
+    <hr class="divider">
+    <table>
+      ${row('Total Dibayar', fmt(data.total_dibayar ?? 0))}
+      ${row('Sisa Hutang', fmt(data.sisa_hutang ?? 0), true)}
+      ${data.jatuh_tempo ? row('Jatuh Tempo', fmtDate(data.jatuh_tempo)) : ''}
+    </table>
+    ${cicilanListHTML ? `<p style="font-weight:700;font-size:11px;margin-top:6px">Riwayat Angsuran</p><table>${cicilanListHTML}</table>` : ''}`
+    : '';
+
   const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -796,6 +854,7 @@ export function printReceiptHTML(data: PrintData): void {
     </table>
     <hr class="divider-solid">
     <table>${paymentHTML}</table>
+    ${cicilanHTML}
     <hr class="divider">
     <div class="footer">
       ${footerLines.map(fl => `<p>${fl}</p>`).join('')}

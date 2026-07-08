@@ -616,6 +616,16 @@ export default function BeliPage() {
         total_sebelum_bulat: target.totalPembelian,
         selisih_pembulatan: target.pembulatan,
         metode_bayar: 'PEMBELIAN',
+        total_dibayar: target.totalDibayar,
+        sisa_hutang: target.sisaHutang,
+        jatuh_tempo: target.jatuhTempo,
+        cicilan_items: (target.cicilan || []).map(c => ({
+            cicilan_ke: c.cicilanKe,
+            tanggal: c.tanggalCicil,
+            nominal: c.nominal,
+            metode: c.metodePembayaran,
+            cancelled: c.status === 'CANCELLED',
+        })),
     });
 
     // Cetak ke printer default; bila belum ada → buka pengaturan printer.
