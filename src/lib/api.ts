@@ -36,8 +36,28 @@ function getCookie(name: string): string | null {
 const NON_GET_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 // ─── SuperAdmin tenant override (module scope) ─────────────────────────────
-let _superAdminPerusahaanId: number | null = null;
-let _superAdminCabangId: number | null = null;
+// Dipersist ke localStorage agar bertahan melewati window.location.reload()
+// yang dipicu tenant switcher SuperAdmin/Owner di Sidebar.
+const SA_OVERRIDE_KEY = 'superadmin_tenant_override';
+
+function readSuperAdminOverride(): { perusahaanId: number | null; cabangId: number | null } {
+  if (typeof window === 'undefined') return { perusahaanId: null, cabangId: null };
+  try {
+    const raw = window.localStorage.getItem(SA_OVERRIDE_KEY);
+    if (!raw) return { perusahaanId: null, cabangId: null };
+    const parsed = JSON.parse(raw);
+    return {
+      perusahaanId: typeof parsed?.perusahaanId === 'number' ? parsed.perusahaanId : null,
+      cabangId: typeof parsed?.cabangId === 'number' ? parsed.cabangId : null,
+    };
+  } catch {
+    return { perusahaanId: null, cabangId: null };
+  }
+}
+
+const _initialOverride = readSuperAdminOverride();
+let _superAdminPerusahaanId: number | null = _initialOverride.perusahaanId;
+let _superAdminCabangId: number | null = _initialOverride.cabangId;
 
 class ApiClient {
   private isRefreshing = false;
@@ -174,6 +194,15 @@ export function setSuperAdminTenantOverride(
 ) {
   _superAdminPerusahaanId = perusahaanId;
   _superAdminCabangId = cabangId;
+  if (typeof window !== 'undefined') {
+    try {
+      if (perusahaanId != null) {
+        window.localStorage.setItem(SA_OVERRIDE_KEY, JSON.stringify({ perusahaanId, cabangId }));
+      } else {
+        window.localStorage.removeItem(SA_OVERRIDE_KEY);
+      }
+    } catch { /* localStorage unavailable — abaikan */ }
+  }
 }
 
 /** Tambahkan ?perusahaanId=X[&cabangId=Y] ke URL bila SuperAdmin override aktif. */
@@ -907,7 +936,7 @@ export const cabangApi = {
   getById: (id: number) => apiClient.get(`/cabang/${id}`),
   create: (data: { nama_cabang: string; alamat?: string; telepon?: string; latitude?: number | null; longitude?: number | null; radius_meter?: number | null }) =>
     apiClient.post('/cabang', data),
-  update: (id: number, data: { nama_cabang: string; alamat?: string; telepon?: string; latitude?: number | null; longitude?: number | null; radius_meter?: number | null }) =>
+  update: (id: number, data: { nama_cabang: string; alamat?: string; telepon?: string; latitude?: number | null; longitude?: number | null; radius_meter?: number | null; status?: string }) =>
     apiClient.put(`/cabang/${id}`, data),
   delete: (id: number) => apiClient.delete(`/cabang/${id}`),
   search: (keyword: string) => apiClient.get(`/cabang/search?keyword=${encodeURIComponent(keyword)}`),

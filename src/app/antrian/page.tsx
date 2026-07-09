@@ -19,7 +19,6 @@ import {
 import DateRangePicker from '@/components/DateRangePicker';
 import { buildAntrianTicketBytes, type AntrianTicketData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
-import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -205,9 +204,8 @@ export default function AntrianPage() {
   const [carryoverChecking, setCarryoverChecking] = useState(false);
   const [carryoverProcessing, setCarryoverProcessing] = useState(false);
 
-  // Printer thermal (hook bersama — mirror transaksi)
-  const printer = useThermalPrinter('default_printer_config_antrian');
-  const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+  // Printer thermal (hook bersama — konfigurasi global dari menu Pengaturan Printer)
+  const printer = useThermalPrinter();
 
 
   // ─── Load Today (auto) ──────────────────────────────────────────────────────
@@ -484,7 +482,7 @@ export default function AntrianPage() {
 
   // Cetak tiket ke printer default (thermal) dengan fallback HTML (PDF/browser).
   const handlePrint = (item: Antrian) => {
-    if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+    if (!printer.defaultPrinter) { showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.'); return; }
     printer.executePrint(
       async () => buildAntrianTicketBytes(buildTicketData(item)),
       () => printAntrianHTML(item),
@@ -707,14 +705,6 @@ export default function AntrianPage() {
               <p className="text-gray-600 text-sm">{todayLabel}</p>
             </div>
             <div className="flex gap-2 self-start md:self-auto">
-              <button
-                onClick={() => { printer.loadAuthorizedPorts(); setShowPrinterSettings(true); }}
-                title="Pengaturan Printer"
-                className={`px-3 py-2 rounded-lg border text-sm transition-colors flex items-center gap-2 ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'border-gray-200 text-gray-700 hover:bg-gray-50'}`}
-              >
-                <PrinterIcon className="h-4 w-4" />
-                <span className="hidden sm:inline">Printer</span>
-              </button>
               <button
                 onClick={loadToday}
                 disabled={todayLoading}
@@ -1443,14 +1433,6 @@ export default function AntrianPage() {
           </div>
         )}
 
-        {/* ── Modal Pengaturan Printer ── */}
-        <PrinterSettingsModal
-          open={showPrinterSettings}
-          onClose={() => setShowPrinterSettings(false)}
-          printer={printer}
-          title="Pengaturan Printer"
-          subtitle="Simpan printer default untuk cetak tiket antrian"
-        />
       </Layout>
     </ProtectedRoute>
   );

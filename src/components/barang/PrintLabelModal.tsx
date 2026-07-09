@@ -13,7 +13,6 @@ import {
   type LabelItem,
 } from '@/lib/label-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
-import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 import { PrinterIcon } from '@/components/Icons';
 import type { Barang } from '@/types/barang';
 
@@ -32,9 +31,8 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   const [showKode, setShowKode] = useState(true);
   const [showNama, setShowNama] = useState(true);
   const [showHarga, setShowHarga] = useState(true);
-  const [showSettings, setShowSettings] = useState(false);
 
-  const printer = useThermalPrinter('default_printer_config_label');
+  const printer = useThermalPrinter();
 
   const totalLabels = items.length * copies;
   const canPrint = items.length > 0 && copies >= 1 && !printer.isPrinting;
@@ -58,9 +56,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
     const opts = buildOptions();
     const labelItems = toLabelItems();
     try {
-      // Belum ada printer default → arahkan ke pengaturan.
+      // Belum ada printer default → arahkan ke menu Pengaturan Printer (global).
       if (!printer.defaultPrinter) {
-        setShowSettings(true);
+        showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.');
         return;
       }
       const done = await printer.executePrint(
@@ -94,13 +92,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowSettings(true)}
-              className="text-xs font-bold text-blue-600 hover:text-blue-800 px-2 py-1 rounded-lg hover:bg-blue-50 shrink-0"
-            >
-              Atur
-            </button>
+            <span className="text-[10px] text-gray-400 shrink-0 text-right leading-tight">
+              Atur di menu<br />Pengaturan Printer
+            </span>
           </div>
 
           <FormField label="Jenis Label" htmlFor="labelType">
@@ -220,14 +214,6 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
           </div>
         </div>
       </Modal>
-
-      <PrinterSettingsModal
-        open={showSettings}
-        onClose={() => setShowSettings(false)}
-        printer={printer}
-        title="Pengaturan Printer Label"
-        subtitle="Simpan printer default untuk cetak label"
-      />
     </>
   );
 }

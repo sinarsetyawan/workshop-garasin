@@ -1,18 +1,19 @@
 // Hook printer thermal bersama (struk & label). Mengelola printer default
-// (Bluetooth / USB / PDF) di localStorage, pemilihan port/device, baud rate,
-// test cetak, dan eksekusi cetak byte ESC/POS mentah.
+// (Bluetooth / USB / PDF) di localStorage, pemilihan perangkat, test cetak, dan
+// eksekusi cetak byte ESC/POS mentah.
 //
-// Dipakai oleh PrintLabelModal (label barang). Logika dipindahkan dari helper
-// printer di transaksi/page.tsx agar reusable.
+// USB memakai WebUSB (navigator.usb) — sama seperti jalur cetak stabil di
+// transaksi/page.tsx — bukan Web Serial. Dengan begitu satu konfigurasi USB
+// global bisa dipakai semua halaman termasuk transaksi.
 
 import { useState, useEffect, useCallback } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   printRawBluetooth,
-  printRawSerial,
-  requestSerialPort,
   getAuthorizedBluetoothDevices,
-  getAuthorizedSerialPorts,
+  requestUsbPrinter,
+  getAuthorizedUsbDevices,
+  printRawUsb,
   buildReceiptBytesWithLogo,
   printReceiptHTML,
   type PrintData,
@@ -20,17 +21,20 @@ import {
 
 export type PrinterConfig =
   | { type: 'bluetooth'; name: string }
-  | { type: 'usb'; name: string; vid: number; pid: number; baud?: number }
+  | { type: 'usb'; name: string; vid: number; pid: number }
   | { type: 'pdf' };
 
-export function useThermalPrinter(storageKey: string) {
+// Key localStorage global — satu konfigurasi printer dipakai semua halaman cetak
+// (diatur dari menu "Pengaturan Printer" di Sidebar). Memakai key bare yang sudah
+// dipakai penjualan agar setelan lama tetap terbaca.
+export const GLOBAL_PRINTER_STORAGE_KEY = 'default_printer_config';
+
+export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KEY) {
   const [defaultPrinter, setDefaultPrinterState] = useState<PrinterConfig | null>(null);
   const [isSavingPrinter, setIsSavingPrinter] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
-  const [authorizedPorts, setAuthorizedPorts] = useState<SerialPort[]>([]);
-  const [isTestingPort, setIsTestingPort] = useState<number | null>(null);
-  // 9600 default paling aman untuk thermal; baud salah = teks "sampah".
-  const [usbBaud, setUsbBaud] = useState<number>(9600);
+  const [authorizedUsbDevices, setAuthorizedUsbDevices] = useState<any[]>([]);
+  const [isTestingUsb, setIsTestingUsb] = useState<number | null>(null);
   const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
 
   const saveDefaultPrinter = useCallback((config: PrinterConfig) => {
@@ -43,34 +47,31 @@ export function useThermalPrinter(storageKey: string) {
     localStorage.removeItem(storageKey);
   }, [storageKey]);
 
-  const loadAuthorizedPorts = useCallback(async () => {
-    try { setAuthorizedPorts(await getAuthorizedSerialPorts()); } catch { /* ignore */ }
+  const loadAuthorizedUsbDevices = useCallback(async () => {
+    try { setAuthorizedUsbDevices(await getAuthorizedUsbDevices()); } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem(storageKey);
     if (saved) {
       try {
-        const cfg = JSON.parse(saved);
-        setDefaultPrinterState(cfg);
-        if (cfg?.type === 'usb' && cfg.baud) setUsbBaud(cfg.baud);
+        setDefaultPrinterState(JSON.parse(saved));
       } catch { /* ignore */ }
     }
-    loadAuthorizedPorts();
-  }, [storageKey, loadAuthorizedPorts]);
+    loadAuthorizedUsbDevices();
+  }, [storageKey, loadAuthorizedUsbDevices]);
 
-  const testPrintPort = useCallback(async (port: SerialPort, index: number, baud = usbBaud) => {
-    setIsTestingPort(index);
+  const testUsbDevice = useCallback(async (device: any, index: number) => {
+    setIsTestingUsb(index);
     try {
-      // Kirim byte teks sederhana (ESC @ init + teks + line feed) sebagai tes koneksi.
       const enc = new TextEncoder();
-      const bytes = new Uint8Array([0x1b, 0x40, ...enc.encode(`TES PORT ${index + 1} @ ${baud}\n\n\n`)]);
-      await printRawSerial(port, bytes, baud);
-      showSuccess(`Terkirim ke Port ${index + 1} @ ${baud} baud. Cek hasil cetak — bila teks acak, ganti baud lalu tes lagi.`);
-    } catch {
-      showError(`Gagal cetak tes port @ ${baud} baud. Coba baud lain.`);
-    } finally { setIsTestingPort(null); }
-  }, [usbBaud]);
+      const bytes = new Uint8Array([0x1b, 0x40, ...enc.encode(`TES PRINTER USB ${index + 1}\n\n\n`)]);
+      await printRawUsb(device, bytes);
+      showSuccess(`Terkirim ke Perangkat ${index + 1}. Cek hasil cetak.`);
+    } catch (err: any) {
+      showError(err?.message || 'Gagal cetak tes USB.');
+    } finally { setIsTestingUsb(null); }
+  }, []);
 
   const testBluetoothPrint = useCallback(async () => {
     setIsTestingBluetooth(true);
@@ -116,32 +117,30 @@ export function useThermalPrinter(storageKey: string) {
 
   const pickAndSaveUSB = useCallback(async () => {
     setIsSavingPrinter(true);
-    let port: SerialPort;
-    try { port = await requestSerialPort(); }
+    let device: any;
+    try { device = await requestUsbPrinter(); }
     catch (err: any) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        showError(err.message || 'Gagal memilih port');
+        showError(err.message || 'Gagal memilih printer USB');
       setIsSavingPrinter(false); return;
     }
     try {
-      const info = port.getInfo();
-      const name = `USB (VID:${info.usbVendorId?.toString(16)?.toUpperCase() || '?'})`;
-      saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: usbBaud });
-      showSuccess('Port USB disimpan');
+      const name = device.productName || `USB (VID:${device.vendorId?.toString(16)?.toUpperCase() || '?'})`;
+      saveDefaultPrinter({ type: 'usb', name, vid: device.vendorId ?? 0, pid: device.productId ?? 0 });
+      showSuccess('Printer USB disimpan');
     } catch (err: any) { showError(err.message || 'Gagal'); }
-    finally { setIsSavingPrinter(false); loadAuthorizedPorts(); }
-  }, [saveDefaultPrinter, usbBaud, loadAuthorizedPorts]);
+    finally { setIsSavingPrinter(false); loadAuthorizedUsbDevices(); }
+  }, [saveDefaultPrinter, loadAuthorizedUsbDevices]);
 
-  const savePortByIndex = useCallback((port: SerialPort, index: number) => {
-    const info = port.getInfo();
-    const name = info.usbVendorId ? `USB (VID:${info.usbVendorId.toString(16).toUpperCase()})` : `Serial Port ${index + 1}`;
-    saveDefaultPrinter({ type: 'usb', name, vid: info.usbVendorId ?? 0, pid: info.usbProductId ?? 0, baud: usbBaud });
-    showSuccess(`Port ${index + 1} dipilih @ ${usbBaud} baud`);
-  }, [saveDefaultPrinter, usbBaud]);
+  const saveUsbDevice = useCallback((device: any) => {
+    const name = device.productName || `USB (VID:${device.vendorId?.toString(16)?.toUpperCase() || '?'})`;
+    saveDefaultPrinter({ type: 'usb', name, vid: device.vendorId ?? 0, pid: device.productId ?? 0 });
+    showSuccess(`${name} dipilih`);
+  }, [saveDefaultPrinter]);
 
   /**
    * Cetak byte ESC/POS mentah ke printer default. `buildBytes` menghasilkan byte
-   * (mis. raster label); `htmlFallback` dipakai untuk jalur PDF/browser.
+   * (mis. raster label / struk); `htmlFallback` dipakai untuk jalur PDF/browser.
    * Mengembalikan false bila belum ada printer default (pemanggil buka pengaturan).
    */
   const executePrint = useCallback(async (
@@ -161,28 +160,14 @@ export function useThermalPrinter(storageKey: string) {
       if (defaultPrinter.type === 'bluetooth') {
         const authorized = await getAuthorizedBluetoothDevices();
         const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
-        try {
-          await printRawBluetooth(bytes, bleDevice);
-          showSuccess(`✅ ${okMsg} via Bluetooth`);
-        } catch (e) {
-          // Fallback BLE→serial (mirror transaksi): coba port serial terdaftar.
-          const ports = await getAuthorizedSerialPorts();
-          if (ports.length > 0) {
-            await printRawSerial(ports[0], bytes, (defaultPrinter as any).baud || usbBaud);
-            showSuccess(`✅ ${okMsg}`);
-          } else {
-            throw e;
-          }
-        }
+        await printRawBluetooth(bytes, bleDevice);
+        showSuccess(`✅ ${okMsg} via Bluetooth`);
       } else {
-        const ports = await getAuthorizedSerialPorts();
-        if (!ports.length) { showError('Port USB tidak tersedia. Buka pengaturan printer.'); return true; }
         const cfg = defaultPrinter;
-        const port = ports.find(p => {
-          const i = p.getInfo();
-          return cfg.vid && i.usbVendorId === cfg.vid && i.usbProductId === cfg.pid;
-        }) || ports[0];
-        await printRawSerial(port, bytes, cfg.baud || usbBaud);
+        const devices = await getAuthorizedUsbDevices();
+        if (!devices.length) { showError('Printer USB tidak tersedia. Buka pengaturan printer & pilih ulang.'); return true; }
+        const device = devices.find((d: any) => cfg.vid && d.vendorId === cfg.vid && d.productId === cfg.pid) || devices[0];
+        await printRawUsb(device, bytes);
         showSuccess(`✅ ${okMsg} via USB`);
       }
       return true;
@@ -190,7 +175,7 @@ export function useThermalPrinter(storageKey: string) {
       showError(err.message || 'Gagal mencetak');
       return true;
     } finally { setIsPrinting(false); }
-  }, [defaultPrinter, usbBaud]);
+  }, [defaultPrinter]);
 
   /** Cetak struk dari PrintData ke printer default. False bila belum ada printer. */
   const printReceipt = useCallback((data: PrintData, successMessage = 'Struk dicetak') =>
@@ -203,11 +188,10 @@ export function useThermalPrinter(storageKey: string) {
   return {
     defaultPrinter, saveDefaultPrinter, clearDefaultPrinter,
     isSavingPrinter, isPrinting,
-    authorizedPorts, loadAuthorizedPorts,
-    usbBaud, setUsbBaud,
-    isTestingPort, testPrintPort,
+    authorizedUsbDevices, loadAuthorizedUsbDevices,
+    isTestingUsb, testUsbDevice,
     isTestingBluetooth, testBluetoothPrint,
-    pickAndSaveBluetooth, pickAndSaveUSB, savePortByIndex,
+    pickAndSaveBluetooth, pickAndSaveUSB, saveUsbDevice,
     executePrint, printReceipt,
   };
 }

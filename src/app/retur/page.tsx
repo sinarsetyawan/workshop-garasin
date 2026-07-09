@@ -19,7 +19,6 @@ import {
 import DateRangePicker from '@/components/DateRangePicker';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
-import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -188,8 +187,7 @@ export default function ReturPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 
   // Printer thermal (hook bersama — mirror transaksi)
-  const printer = useThermalPrinter('default_printer_config_retur');
-  const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+  const printer = useThermalPrinter();
 
   const buildPrintData = (target: any): PrintData => ({
     kode_transaksi: target.noFaktur || `RT-${target.id}`,
@@ -215,7 +213,7 @@ export default function ReturPage() {
 
   // Cetak ke printer default; bila belum ada → buka pengaturan printer.
   const executePrint = (target: any) => {
-    if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+    if (!printer.defaultPrinter) { showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.'); return; }
     printer.printReceipt(buildPrintData(target));
   };
 
@@ -550,13 +548,6 @@ export default function ReturPage() {
                 <p className="text-gray-600">Manajemen pengembalian barang penjualan dan pembelian</p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  onClick={() => { printer.loadAuthorizedPorts(); setShowPrinterSettings(true); }}
-                  title="Pengaturan Printer"
-                  className={`p-2.5 rounded-xl border transition-all ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
-                >
-                  <PrinterIcon className="h-5 w-5" />
-                </button>
                 {canCreate && (
                 <button
                   onClick={() => { resetForm(); setView('form'); }}
@@ -802,14 +793,6 @@ export default function ReturPage() {
               </div>
             )}
 
-            {/* Printer Settings Modal */}
-            <PrinterSettingsModal
-              open={showPrinterSettings}
-              onClose={() => setShowPrinterSettings(false)}
-              printer={printer}
-              title="Pengaturan Printer"
-              subtitle="Simpan printer default untuk cetak struk retur"
-            />
           </div>
         </Layout>
       </ProtectedRoute>

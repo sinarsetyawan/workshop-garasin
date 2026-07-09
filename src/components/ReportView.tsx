@@ -41,6 +41,9 @@ export interface ReportData {
   rataRataNilaiTransaksi: number | string;
   jumlahPelangganBaru: number;
   jumlahTransaksiPembelian: number;
+  totalSisaHutang?: number | string;
+  totalHutangJatuhTempo?: number | string;
+  jumlahPembelianHutang?: number;
   updatedAt?: string | null;
 }
 
@@ -98,7 +101,7 @@ interface KpiCardProps {
 
 function KpiCard({ label, value, sub, icon, gradient }: KpiCardProps) {
   return (
-    <div className={`relative overflow-hidden rounded-2xl p-5 text-white shadow-lg ${gradient}`}>
+    <div className={`relative overflow-hidden rounded-2xl p-5 text-white shadow-lg print:break-inside-avoid ${gradient}`}>
       <div className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
       <div className="absolute -bottom-6 -right-6 h-20 w-20 rounded-full bg-white/5" />
       <div className="relative">
@@ -152,7 +155,7 @@ interface SectionProps {
 
 function Section({ title, subtitle, icon, children, accent = 'bg-indigo-50 text-indigo-600' }: SectionProps) {
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm print:break-inside-avoid">
       <div className="mb-5 flex items-start gap-3">
         <div className={`rounded-lg p-2 ${accent}`}>{icon}</div>
         <div>
@@ -331,6 +334,14 @@ export default function ReportView({
   const jumlahPelangganUnik = data?.jumlahPelangganUnik ?? 0;
   const jumlahPelangganBaru = data?.jumlahPelangganBaru ?? 0;
   const jumlahTransaksiPembelian = data?.jumlahTransaksiPembelian ?? 0;
+
+  // Hutang supplier (snapshot saldo berjalan)
+  const totalSisaHutang = data ? n(data.totalSisaHutang) : 0;
+  const totalHutangJatuhTempo = data ? n(data.totalHutangJatuhTempo) : 0;
+  const hutangBelumJatuhTempo = Math.max(totalSisaHutang - totalHutangJatuhTempo, 0);
+  const jumlahPembelianHutang = data?.jumlahPembelianHutang ?? 0;
+  const shareHutangJatuhTempo = totalSisaHutang > 0 ? (totalHutangJatuhTempo / totalSisaHutang) * 100 : 0;
+  const shareHutangBelumJatuhTempo = totalSisaHutang > 0 ? (hutangBelumJatuhTempo / totalSisaHutang) * 100 : 0;
 
   const shareServis = pendapatanTotal > 0 ? (pendapatanServis / pendapatanTotal) * 100 : 0;
   const sharePenjualan = pendapatanTotal > 0 ? (pendapatanPenjualan / pendapatanTotal) * 100 : 0;
@@ -595,6 +606,71 @@ export default function ReportView({
                 tone={marginLabaKotor >= 0 ? 'success' : 'danger'}
               />
             </div>
+          </Section>
+
+          {/* ── Hutang Supplier ── */}
+          <Section
+            title="Hutang Supplier"
+            subtitle="Posisi utang ke supplier yang belum lunas (saldo terkini)"
+            icon={<CurrencyDollarIcon className="h-5 w-5" />}
+            accent="bg-rose-50 text-rose-600"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <MiniMetric
+                label="Total Sisa Hutang"
+                value={formatCurrency(totalSisaHutang)}
+                helper="Belum dibayar ke supplier"
+                tone={totalSisaHutang > 0 ? 'danger' : 'default'}
+              />
+              <MiniMetric
+                label="Jatuh Tempo / Terlambat"
+                value={formatCurrency(totalHutangJatuhTempo)}
+                helper="Sudah melewati tanggal tempo"
+                tone={totalHutangJatuhTempo > 0 ? 'warning' : 'default'}
+              />
+              <MiniMetric
+                label="Pembelian Belum Lunas"
+                value={formatNumber(jumlahPembelianHutang)}
+                helper="Jumlah nota cicilan aktif"
+              />
+            </div>
+
+            {totalSisaHutang > 0 && (
+              <div className="mt-5">
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full bg-gradient-to-r from-rose-500 to-red-500 transition-all"
+                    style={{ width: `${shareHutangJatuhTempo}%` }}
+                  />
+                  <div
+                    className="h-full bg-gradient-to-r from-slate-300 to-slate-400 transition-all"
+                    style={{ width: `${shareHutangBelumJatuhTempo}%` }}
+                  />
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="h-3 w-3 rounded-full bg-gradient-to-r from-rose-500 to-red-500" />
+                      <div>
+                        <p className="text-xs text-slate-500">Terlambat / Jatuh Tempo</p>
+                        <p className="text-sm font-semibold text-slate-900">{formatCurrency(totalHutangJatuhTempo)}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-rose-600">{formatPercent(shareHutangJatuhTempo)}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="h-3 w-3 rounded-full bg-gradient-to-r from-slate-300 to-slate-400" />
+                      <div>
+                        <p className="text-xs text-slate-500">Belum Jatuh Tempo</p>
+                        <p className="text-sm font-semibold text-slate-900">{formatCurrency(hutangBelumJatuhTempo)}</p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-slate-500">{formatPercent(shareHutangBelumJatuhTempo)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </Section>
 
           {/* ── Top Barang & Top Layanan ── */}

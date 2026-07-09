@@ -276,8 +276,8 @@ export default function BarangPage() {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
     try {
-      await barangApi.delete(deleteConfirmId);
-      showSuccess('Barang berhasil dihapus');
+      const res = await barangApi.delete(deleteConfirmId);
+      showSuccess(res?.message || 'Barang berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage = barangList.length === 1 && pagination.currentPage > 1
         ? pagination.currentPage - 1
@@ -873,7 +873,8 @@ export default function BarangPage() {
         >
           <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
           <p className="text-gray-600 mb-6">
-            Apakah Anda yakin ingin menghapus barang ini? Tindakan ini tidak dapat dibatalkan.
+            Barang tanpa riwayat transaksi akan dihapus permanen. Jika barang sudah pernah
+            dipakai transaksi, barang hanya akan dinonaktifkan (Non-aktif). Lanjutkan?
           </p>
           <div className="flex justify-end space-x-3">
             <button

@@ -91,7 +91,7 @@ export default function CabangPage() {
 
   const [showModal, setShowModal] = useState(false);
   const [editingCabang, setEditingCabang] = useState<Cabang | null>(null);
-  const [formData, setFormData] = useState({ nama_cabang: '', alamat: '', telepon: '' });
+  const [formData, setFormData] = useState({ nama_cabang: '', alamat: '', telepon: '', status: '1' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
@@ -140,7 +140,7 @@ export default function CabangPage() {
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ nama_cabang: '', alamat: '', telepon: '' });
+    setFormData({ nama_cabang: '', alamat: '', telepon: '', status: '1' });
     setEditingCabang(null);
     setShowModal(false);
   };
@@ -151,6 +151,7 @@ export default function CabangPage() {
       nama_cabang: item.nama_cabang,
       alamat: item.alamat || '',
       telepon: item.telepon || '',
+      status: item.status === '0' ? '0' : '1',
     });
     setShowModal(true);
   };
@@ -168,6 +169,7 @@ export default function CabangPage() {
       nama_cabang: formData.nama_cabang.trim(),
       alamat: formData.alamat.trim() || undefined,
       telepon: formData.telepon.trim() || undefined,
+      ...(editingCabang ? { status: formData.status } : {}),
     };
 
     try {
@@ -226,7 +228,7 @@ export default function CabangPage() {
               <button
                 onClick={() => {
                   setEditingCabang(null);
-                  setFormData({ nama_cabang: '', alamat: '', telepon: '' });
+                  setFormData({ nama_cabang: '', alamat: '', telepon: '', status: '1' });
                   setShowModal(true);
                 }}
                 className="btn-primary flex items-center"
@@ -515,6 +517,36 @@ export default function CabangPage() {
                       onChange={e => setFormData(prev => ({ ...prev, telepon: e.target.value }))}
                     />
                   </div>
+
+                  {editingCabang && (
+                    <div>
+                      <label className="block text-sm font-semibold text-gray-700 mb-1">
+                        Status
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={formData.status === '1'}
+                          onClick={() =>
+                            setFormData(prev => ({ ...prev, status: prev.status === '1' ? '0' : '1' }))
+                          }
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                            formData.status === '1' ? 'bg-green-600' : 'bg-gray-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                              formData.status === '1' ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                        <span className={`text-sm font-medium ${formData.status === '1' ? 'text-green-700' : 'text-gray-500'}`}>
+                          {formData.status === '1' ? 'Aktif' : 'Non-aktif'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </form>
               </div>
 

@@ -144,3 +144,27 @@
     animation: blob-float 12s ease-in-out infinite;
   }
 }
+
+/* ── Cetak / Save as PDF ──────────────────────────────────────────────────
+   Netralkan clipping shell aplikasi (h-screen + overflow) supaya konten
+   laporan tercetak penuh & tidak terpotong, dan pastikan warna/gradient
+   (kartu KPI, bar komposisi) ikut tercetak. Elemen non-cetak disembunyikan
+   lewat utilitas `print:hidden` di komponen. */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

@@ -990,3 +990,95 @@ export async function connectAndPrintSerial(data: PrintData): Promise<void> {
   const port = await requestSerialPort();
   await printToSerialPort(port, data);
 }
+
+// ─── WebUSB Print (USB printer-class devices, e.g. EPSON POS-80) ────────────────
+//
+// Printer USB "printer-class" (classCode 7) TIDAK terlihat oleh Web Serial API —
+// hanya bisa dijangkau via WebUSB (navigator.usb). Aturan gesture sama: panggil
+// requestUsbPrinter() sebagai await PERTAMA di onClick, lalu printToUsbPrinter().
+
+const USB_PRINTER_CLASS = 7; // USB device class untuk printer
+
+/** Step 1 – call this as the FIRST await in the onClick handler */
+export async function requestUsbPrinter(): Promise<any> {
+  if (!('usb' in navigator)) {
+    throw new Error('WebUSB tidak didukung. Gunakan Chrome/Edge terbaru pada HTTPS atau localhost.');
+  }
+  return (navigator as any).usb.requestDevice({ filters: [{ classCode: USB_PRINTER_CLASS }] });
+}
+
+/** Perangkat USB yang sudah pernah diizinkan user (izin persisten). */
+export async function getAuthorizedUsbDevices(): Promise<any[]> {
+  if (!('usb' in navigator) || !((navigator as any).usb.getDevices)) return [];
+  try {
+    return await (navigator as any).usb.getDevices();
+  } catch (e) {
+    console.warn('Gagal mengambil daftar perangkat USB:', e);
+    return [];
+  }
+}
+
+/** Step 2 – open & write receipt to a USB printer-class device. */
+export async function printToUsbPrinter(device: any, data: PrintData): Promise<void> {
+  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
+  await printRawUsb(device, receiptBytes);
+}
+
+/**
+ * Kirim byte ESC/POS mentah ke printer USB printer-class via WebUSB.
+ * Buka device, pilih konfigurasi, cari interface printer (class 7) + bulk OUT
+ * endpoint, claim interface, kirim byte per-chunk, lalu release & close.
+ */
+export async function printRawUsb(device: any, receiptBytes: Uint8Array): Promise<void> {
+  if (!('usb' in navigator)) {
+    throw new Error('WebUSB tidak didukung. Gunakan Chrome/Edge terbaru pada HTTPS atau localhost.');
+  }
+
+  if (!device.opened) await device.open();
+  if (device.configuration == null) await device.selectConfiguration(1);
+
+  // Cari interface printer (class 7) dengan bulk OUT endpoint.
+  let ifaceNum = -1;
+  let epOut = -1;
+  for (const cfg of device.configurations || []) {
+    for (const iface of cfg.interfaces || []) {
+      for (const alt of iface.alternates || []) {
+        if (alt.interfaceClass === USB_PRINTER_CLASS) {
+          const ep = (alt.endpoints || []).find(
+            (e: any) => e.direction === 'out' && e.type === 'bulk',
+          );
+          if (ep) { ifaceNum = iface.interfaceNumber; epOut = ep.endpointNumber; break; }
+        }
+      }
+      if (ifaceNum >= 0) break;
+    }
+    if (ifaceNum >= 0) break;
+  }
+
+  if (ifaceNum < 0 || epOut < 0) {
+    throw new Error('Endpoint printer USB tidak ditemukan. Pastikan perangkat adalah printer USB (ESC/POS).');
+  }
+
+  try {
+    await device.claimInterface(ifaceNum);
+  } catch (err: any) {
+    throw new Error(
+      `Gagal mengambil akses printer USB (${err?.message || err}). ` +
+      'macOS: hapus printer dari System Settings > Printers & Scanners, cabut-colok ulang, coba lagi. ' +
+      'Windows: ganti driver printer ke WinUSB via Zadig. ' +
+      'Bila tetap gagal, gunakan opsi PDF/Browser.',
+    );
+  }
+
+  try {
+    const CHUNK = 8000; // WebUSB bulk transfer — tak butuh baud/delay seperti serial
+    for (let i = 0; i < receiptBytes.length; i += CHUNK) {
+      await device.transferOut(epOut, receiptBytes.slice(i, i + CHUNK));
+    }
+  } catch (err: any) {
+    throw new Error(`Gagal mengirim data ke printer USB: ${err?.message || err}`);
+  } finally {
+    try { await device.releaseInterface(ifaceNum); } catch (_) { /* ignore */ }
+    try { await device.close(); } catch (_) { /* ignore */ }
+  }
+}

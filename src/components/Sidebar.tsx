@@ -135,6 +135,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/jadwal')) {
       setOpenSubmenus(prev => prev.includes('Jadwal') ? prev : [...prev, 'Jadwal']);
     }
+    if (pathname.startsWith('/supplier')) {
+      setOpenSubmenus(prev => prev.includes('Supplier') ? prev : [...prev, 'Supplier']);
+    }
      if (pathname.startsWith('/profile')) {
       setOpenSubmenus(prev => prev.includes('Profile & Pengaturan') ? prev : [...prev, 'Profile & Pengaturan']);
     }
@@ -441,6 +444,15 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       )
     },
     {
+      title: 'Pengaturan Printer',
+      href: '/pengaturan-printer',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+        </svg>
+      )
+    },
+    {
       title: 'Profile & Pengaturan',
       href: '/profile',
       icon: (
@@ -530,9 +542,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                 value={selectedCabang?.id ?? ''}
                 onChange={(e) => {
                   const id = Number(e.target.value);
-                  if (!id) { selectCabang(null); return; }
+                  if (!id) { selectCabang(null); window.location.reload(); return; }
                   const c = cabangList.find(x => x.id === id) ?? null;
                   selectCabang(c ? { id: c.id, namaCabang: c.namaCabang, kodeCabang: c.kodeCabang } : null);
+                  window.location.reload();
                 }}
                 disabled={loadingCabang}
                 className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
@@ -545,7 +558,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
 
               {selectedCabang && (
                 <button
-                  onClick={() => selectCabang(null)}
+                  onClick={() => { selectCabang(null); window.location.reload(); }}
                   className="w-full text-[10px] text-blue-200 hover:text-white transition-colors text-right pr-0.5"
                 >
                   Reset Cabang ×
@@ -571,9 +584,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                 value={selectedPerusahaan?.id ?? ''}
                 onChange={(e) => {
                   const id = Number(e.target.value);
-                  if (!id) { clearSelection(); return; }
+                  if (!id) { clearSelection(); window.location.reload(); return; }
                   const p = perusahaanList.find(x => x.id === id) ?? null;
                   selectPerusahaan(p ? { id: p.id, namaPerusahaan: p.namaPerusahaan } : null);
+                  window.location.reload();
                 }}
                 disabled={loadingPerusahaan}
                 className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white placeholder-blue-200 focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
@@ -589,9 +603,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
                   value={selectedCabang?.id ?? ''}
                   onChange={(e) => {
                     const id = Number(e.target.value);
-                    if (!id) { selectCabang(null); return; }
+                    if (!id) { selectCabang(null); window.location.reload(); return; }
                     const c = cabangList.find(x => x.id === id) ?? null;
                     selectCabang(c ? { id: c.id, namaCabang: c.namaCabang, kodeCabang: c.kodeCabang } : null);
+                    window.location.reload();
                   }}
                   disabled={loadingCabang}
                   className="w-full text-xs rounded-lg border border-blue-400/40 bg-white/10 px-2.5 py-1.5 text-white focus:border-white/60 focus:outline-none focus:ring-1 focus:ring-white/40 disabled:opacity-50 [&>option]:text-slate-800 [&>option]:bg-white"
@@ -605,7 +620,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
 
               {selectedPerusahaan && (
                 <button
-                  onClick={clearSelection}
+                  onClick={() => { clearSelection(); window.location.reload(); }}
                   className="w-full text-[10px] text-blue-200 hover:text-white transition-colors text-right pr-0.5"
                 >
                   Reset ke Semua ×

@@ -9,7 +9,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
-import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 import {
   PlusIcon,
   TrashIcon,
@@ -218,9 +217,8 @@ export default function JualPage() {
   const [pelangganLoading, setPelangganLoading] = useState(false);
   const [barangLoading, setBarangLoading] = useState(false);
 
-  // Printer thermal (hook bersama — mirror transaksi)
-  const printer = useThermalPrinter('default_printer_config');
-  const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+  // Printer thermal (hook bersama — konfigurasi global dari menu Pengaturan Printer)
+  const printer = useThermalPrinter();
 
   const subtotalBarang = formBarang.reduce((acc, b) => acc + (b.hargaJual * b.jumlah), 0);
 
@@ -605,9 +603,9 @@ export default function JualPage() {
     kembalian: target.kembalian,
   });
 
-  // Cetak ke printer default; bila belum ada → buka pengaturan printer.
+  // Cetak ke printer default global; bila belum ada → arahkan ke menu Pengaturan Printer.
   const executePrint = (target: Penjualan) => {
-    if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+    if (!printer.defaultPrinter) { showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.'); return; }
     printer.printReceipt(buildPrintData(target));
   };
 
@@ -781,17 +779,6 @@ export default function JualPage() {
                 <p className="text-gray-600">Kelola dan pantau transaksi penjualan barang</p>
               </div>
               <div className="flex items-center gap-2">
-                {/* Printer Settings Trigger */}
-                <button
-                  onClick={() => {
-                    printer.loadAuthorizedPorts();
-                    setShowPrinterSettings(true);
-                  }}
-                  title="Pengaturan Printer"
-                  className={`p-2.5 rounded-xl border transition-all ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
-                >
-                  <PrinterIcon className="h-5 w-5" />
-                </button>
                 {canCreate && (
                 <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
                   <PlusIcon className="h-5 w-5 mr-2" />
@@ -1071,14 +1058,6 @@ export default function JualPage() {
             )}
           </div>
 
-          {/* ─── Printer Settings Modal ───────────────────────────────────────── */}
-          <PrinterSettingsModal
-            open={showPrinterSettings}
-            onClose={() => setShowPrinterSettings(false)}
-            printer={printer}
-            title="Pengaturan Printer"
-            subtitle="Simpan printer default untuk cetak struk penjualan"
-          />
 
 
         </Layout>

@@ -21,7 +21,6 @@ import DateRangePicker from '@/components/DateRangePicker';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
-import PrinterSettingsModal from '@/components/printer/PrinterSettingsModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -184,8 +183,7 @@ export default function BeliPage() {
     const [barangLoading, setBarangLoading] = useState(false);
 
     // Printer thermal (hook bersama — mirror transaksi)
-    const printer = useThermalPrinter('default_printer_config_pembelian');
-    const [showPrinterSettings, setShowPrinterSettings] = useState(false);
+    const printer = useThermalPrinter();
 
     // Header struk (nama/alamat/telepon perusahaan & cabang) untuk dicetak
     const { user, hasPermission } = useAuth();
@@ -630,7 +628,7 @@ export default function BeliPage() {
 
     // Cetak ke printer default; bila belum ada → buka pengaturan printer.
     const executePrint = (target: Pembelian) => {
-        if (!printer.defaultPrinter) { setShowPrinterSettings(true); return; }
+        if (!printer.defaultPrinter) { showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.'); return; }
         printer.printReceipt(buildPrintData(target));
     };
 
@@ -875,13 +873,6 @@ export default function BeliPage() {
                                 <p className="text-gray-600">Kelola pembelian barang dari supplier</p>
                             </div>
                             <div className="flex items-center gap-2">
-                                <button
-                                    onClick={() => { printer.loadAuthorizedPorts(); setShowPrinterSettings(true); }}
-                                    title="Pengaturan Printer"
-                                    className={`p-2.5 rounded-xl border transition-all ${printer.defaultPrinter ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100'}`}
-                                >
-                                    <PrinterIcon className="h-5 w-5" />
-                                </button>
                                 {canCreate && (
                                 <button onClick={openCreate} className="btn-primary flex items-center shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
                                     <PlusIcon className="h-5 w-5 mr-2" />
@@ -1317,13 +1308,6 @@ export default function BeliPage() {
                         </div>
                     )}
 
-                    <PrinterSettingsModal
-                        open={showPrinterSettings}
-                        onClose={() => setShowPrinterSettings(false)}
-                        printer={printer}
-                        title="Pengaturan Printer"
-                        subtitle="Simpan printer default untuk cetak struk pembelian"
-                    />
 
                 </Layout>
             </ProtectedRoute>

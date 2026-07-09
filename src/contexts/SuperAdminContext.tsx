@@ -25,6 +25,41 @@ interface SuperAdminContextType {
 
 const SuperAdminContext = createContext<SuperAdminContextType | undefined>(undefined);
 
+// Snapshot pilihan tenant (id + nama) dipersist agar dropdown tetap terpilih
+// setelah window.location.reload() yang dipicu switcher di Sidebar.
+const SA_SELECTION_KEY = 'superadmin_tenant_selection';
+
+interface PersistedSelection {
+  perusahaan: PerusahaanOption | null;
+  cabang: CabangOption | null;
+}
+
+function readPersistedSelection(): PersistedSelection {
+  if (typeof window === 'undefined') return { perusahaan: null, cabang: null };
+  try {
+    const raw = window.localStorage.getItem(SA_SELECTION_KEY);
+    if (!raw) return { perusahaan: null, cabang: null };
+    const parsed = JSON.parse(raw);
+    return {
+      perusahaan: parsed?.perusahaan ?? null,
+      cabang: parsed?.cabang ?? null,
+    };
+  } catch {
+    return { perusahaan: null, cabang: null };
+  }
+}
+
+function writePersistedSelection(sel: PersistedSelection) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (sel.perusahaan) {
+      window.localStorage.setItem(SA_SELECTION_KEY, JSON.stringify(sel));
+    } else {
+      window.localStorage.removeItem(SA_SELECTION_KEY);
+    }
+  } catch { /* localStorage unavailable — abaikan */ }
+}
+
 export const useSuperAdmin = () => {
   const ctx = useContext(SuperAdminContext);
   if (!ctx) throw new Error('useSuperAdmin must be used within SuperAdminProvider');
@@ -32,24 +67,31 @@ export const useSuperAdmin = () => {
 };
 
 export const SuperAdminProvider = ({ children }: { children: ReactNode }) => {
-  const [selectedPerusahaan, setSelectedPerusahaan] = useState<PerusahaanOption | null>(null);
-  const [selectedCabang, setSelectedCabang] = useState<CabangOption | null>(null);
+  const [selectedPerusahaan, setSelectedPerusahaan] = useState<PerusahaanOption | null>(
+    () => readPersistedSelection().perusahaan,
+  );
+  const [selectedCabang, setSelectedCabang] = useState<CabangOption | null>(
+    () => readPersistedSelection().cabang,
+  );
 
   const selectPerusahaan = useCallback((p: PerusahaanOption | null) => {
     setSelectedPerusahaan(p);
     setSelectedCabang(null);
     setSuperAdminTenantOverride(p?.id ?? null, null);
+    writePersistedSelection({ perusahaan: p, cabang: null });
   }, []);
 
   const selectCabang = useCallback((c: CabangOption | null) => {
     setSelectedCabang(c);
     setSuperAdminTenantOverride(selectedPerusahaan?.id ?? null, c?.id ?? null);
+    writePersistedSelection({ perusahaan: selectedPerusahaan, cabang: c });
   }, [selectedPerusahaan]);
 
   const clearSelection = useCallback(() => {
     setSelectedPerusahaan(null);
     setSelectedCabang(null);
     setSuperAdminTenantOverride(null, null);
+    writePersistedSelection({ perusahaan: null, cabang: null });
   }, []);
 
   return (
