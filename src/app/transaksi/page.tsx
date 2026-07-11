@@ -21,9 +21,12 @@ import {
   PhoneIcon,
   EnvelopeIcon,
   MapPinIcon,
+  WhatsAppIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { formatCurrency, formatDate, formatDurasi } from '@/lib/format';
+import { buildTagihanMessage } from '@/lib/whatsapp';
+import WhatsAppModal from '@/components/WhatsAppModal';
 import {
   TRANSAKSI_STATUS_SERVIS_CONFIG,
   TRANSAKSI_STATUS_PEMBAYARAN_CONFIG,
@@ -771,6 +774,10 @@ export default function TransaksiPage() {
     } finally { setIsPrinting(false); }
   };
 
+  // Kirim detail tagihan servis via WhatsApp.
+  const [waTarget, setWaTarget] = useState<Transaksi | null>(null);
+  const handleWhatsApp = (target: Transaksi) => setWaTarget(target);
+
   // ───────────────────────────────────────────────────────────────────────────
 
   const statusServisColor: Record<string, string> = Object.fromEntries(
@@ -1137,6 +1144,9 @@ export default function TransaksiPage() {
                                 <button onClick={() => executePrint(item)} disabled={isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
+                                <button onClick={() => handleWhatsApp(item)} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all" title="Kirim WhatsApp">
+                                  <WhatsAppIcon className="h-4 w-4" />
+                                </button>
                                 {canUpdate && (
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
@@ -1375,11 +1385,23 @@ export default function TransaksiPage() {
                     <PrinterIcon className={`h-4 w-4 ${isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
                     {isPrinting ? 'Mencetak...' : defaultPrinter ? `Cetak (${defaultPrinter.type === 'bluetooth' ? defaultPrinter.name : defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                   </button>
+                  <button
+                    onClick={() => handleWhatsApp(detailTransaksi)}
+                    className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-bold shadow-md transform active:scale-95 transition-all flex items-center gap-2"
+                  >
+                    <WhatsAppIcon className="h-4 w-4" /> WhatsApp
+                  </button>
                   <button onClick={() => setDetailTransaksi(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
                 </div>
             </Modal>
           )}
 
+          <WhatsAppModal
+            open={!!waTarget}
+            onClose={() => setWaTarget(null)}
+            message={waTarget ? buildTagihanMessage(buildPrintData(waTarget)) : ''}
+            title={waTarget ? `Servis ${waTarget.kodeTransaksi}` : 'Detail Tagihan'}
+          />
 
         </Layout>
       </ProtectedRoute>

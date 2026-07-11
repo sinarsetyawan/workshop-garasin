@@ -15,10 +15,13 @@ import {
   XMarkIcon,
   ClockIcon,
   ExclamationCircleIcon,
+  WhatsAppIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { buildAntrianTicketBytes, type AntrianTicketData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
+import { buildAntrianMessage } from '@/lib/whatsapp';
+import WhatsAppModal from '@/components/WhatsAppModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -490,6 +493,10 @@ export default function AntrianPage() {
     );
   };
 
+  // Kirim info antrian via WhatsApp.
+  const [waTarget, setWaTarget] = useState<Antrian | null>(null);
+  const handleWhatsApp = (item: Antrian) => setWaTarget(item);
+
   const printAntrianHTML = (item: Antrian) => {
     const w = window.open('', '_blank', 'width=400,height=600');
     if (!w) {
@@ -668,6 +675,13 @@ export default function AntrianPage() {
           title="Cetak"
         >
           <PrinterIcon className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={() => handleWhatsApp(item)}
+          className="p-1.5 text-green-600 hover:bg-green-50 rounded-md transition-colors"
+          title="Kirim WhatsApp"
+        >
+          <WhatsAppIcon className="h-3.5 w-3.5" />
         </button>
         {canUpdate && (
           <button
@@ -966,6 +980,13 @@ export default function AntrianPage() {
                                     >
                                       <PrinterIcon className="h-4 w-4" />
                                     </button>
+                                    <button
+                                      onClick={() => handleWhatsApp(item)}
+                                      className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                      title="Kirim WhatsApp"
+                                    >
+                                      <WhatsAppIcon className="h-4 w-4" />
+                                    </button>
                                     {canUpdate && (
                                       <button
                                         onClick={() => handleEdit(item)}
@@ -1026,6 +1047,9 @@ export default function AntrianPage() {
                                 </button>
                                 <button onClick={() => handlePrint(item)} className="p-1 text-emerald-600 hover:bg-emerald-50 rounded">
                                   <PrinterIcon className="h-3.5 w-3.5" />
+                                </button>
+                                <button onClick={() => handleWhatsApp(item)} className="p-1 text-green-600 hover:bg-green-50 rounded" title="Kirim WhatsApp">
+                                  <WhatsAppIcon className="h-3.5 w-3.5" />
                                 </button>
                                 {canUpdate && (
                                   <button onClick={() => handleEdit(item)} className="p-1 text-blue-600 hover:bg-blue-50 rounded">
@@ -1432,6 +1456,14 @@ export default function AntrianPage() {
             </div>
           </div>
         )}
+
+        <WhatsAppModal
+          open={!!waTarget}
+          onClose={() => setWaTarget(null)}
+          defaultPhone={waTarget?.noHpPelanggan}
+          message={waTarget ? buildAntrianMessage(buildTicketData(waTarget)) : ''}
+          title={waTarget ? `Antrian ${waTarget.nomorAntrian}` : 'Info Antrian'}
+        />
 
       </Layout>
     </ProtectedRoute>

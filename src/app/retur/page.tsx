@@ -14,11 +14,14 @@ import {
   CheckCircleIcon,
   XMarkIcon,
   MagnifyingGlassIcon,
-  PrinterIcon
+  PrinterIcon,
+  WhatsAppIcon
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
+import { buildTagihanMessage } from '@/lib/whatsapp';
+import WhatsAppModal from '@/components/WhatsAppModal';
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -216,6 +219,10 @@ export default function ReturPage() {
     if (!printer.defaultPrinter) { showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.'); return; }
     printer.printReceipt(buildPrintData(target));
   };
+
+  // Kirim detail retur via WhatsApp.
+  const [waTarget, setWaTarget] = useState<any | null>(null);
+  const handleWhatsApp = (target: any) => setWaTarget(target);
 
   // ─── Load list ─────────────────────────────────────────────────────────────
 
@@ -651,6 +658,9 @@ export default function ReturPage() {
                                 <button onClick={() => executePrint(r)} disabled={printer.isPrinting} className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" title="Cetak">
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
+                                <button onClick={() => handleWhatsApp(r)} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all" title="Kirim WhatsApp">
+                                  <WhatsAppIcon className="h-4 w-4" />
+                                </button>
                                 {canCreate && r.statusRetur !== 'lunas' && (
                                   <>
                                     <button onClick={() => openEdit(r)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit Retur">
@@ -787,11 +797,25 @@ export default function ReturPage() {
                       <PrinterIcon className={`h-4 w-4 ${printer.isPrinting ? 'animate-spin' : 'group-hover:animate-bounce'}`} />
                       {printer.isPrinting ? 'Mencetak...' : printer.defaultPrinter ? `Cetak (${printer.defaultPrinter.type === 'bluetooth' ? printer.defaultPrinter.name : printer.defaultPrinter.type.toUpperCase()})` : 'Cetak'}
                     </button>
+                    <button
+                      onClick={() => handleWhatsApp(detailRetur)}
+                      className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-bold shadow-md transform active:scale-95 transition-all flex items-center gap-2"
+                    >
+                      <WhatsAppIcon className="h-4 w-4" /> WhatsApp
+                    </button>
                     <button onClick={() => setDetailRetur(null)} className="btn-secondary px-8 shadow-sm">Tutup</button>
                   </div>
                 </div>
               </div>
             )}
+
+            <WhatsAppModal
+              open={!!waTarget}
+              onClose={() => setWaTarget(null)}
+              defaultPhone={waTarget?.pelangganHp}
+              message={waTarget ? buildTagihanMessage(buildPrintData(waTarget)) : ''}
+              title={waTarget ? `Retur ${waTarget.noFaktur || waTarget.id}` : 'Detail Retur'}
+            />
 
           </div>
         </Layout>
