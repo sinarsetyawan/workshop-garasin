@@ -295,7 +295,7 @@ export const onboardingApi = {
   addUser: (data: { email: string; password: string; nama: string; noTelepon?: string; roleId: number }) =>
     apiClient.post('/onboarding/user', data),
 
-  addMekanik: (data: { nama: string; noHp?: string; email?: string; spesialisasi?: string }) =>
+  addMekanik: (data: { nama: string; email: string; password: string; noHp?: string; spesialisasi?: string }) =>
     apiClient.post('/onboarding/mekanik', data),
 
   addLayanan: (data: { namaLayanan: string; hargaLayanan: number; durasi: number }) =>

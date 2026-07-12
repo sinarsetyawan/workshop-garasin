@@ -3,15 +3,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { onboardingApi } from '@/lib/api';
+import { onboardingApi, userApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
 type ProfilForm = { namaPerusahaan: string; telepon: string; alamat: string };
 type CabangForm = { namaCabang: string; alamat: string; telepon: string };
-type MekanikItem = { nama: string; noHp: string; email: string; spesialisasi: string };
-type UserItem = { nama: string; email: string; password: string; noTelepon: string; roleId: number };
+type MemberItem = { nama: string; email: string; roleLabel: string; spesialisasi?: string };
 type LayananItem = { namaLayanan: string; hargaLayanan: number; durasi: number };
 
 // ─── Icons ───────────────────────────────────────────────────────────────────
@@ -146,23 +145,23 @@ function Step1Email({
         </svg>
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-gray-800">Verifikasi Email</h2>
+        <h2 className="text-2xl font-bold text-gray-800">Aktivasi Email</h2>
         <p className="text-gray-500 mt-2">
-          Link verifikasi telah dikirim ke <strong>{userEmail}</strong>
+          Aktifkan email <strong>{userEmail}</strong> Anda.
         </p>
         <p className="text-sm text-gray-400 mt-1">
-          Cek inbox atau folder spam Anda. Verifikasi email diperlukan untuk mengaktifkan transaksi.
+          Klik tombol di bawah untuk mengirim link aktivasi. Verifikasi email diperlukan untuk mengaktifkan transaksi.
         </p>
       </div>
       <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-700">
-        Belum menerima email? Kirim ulang link verifikasi. Anda juga bisa lanjutkan setup bengkel sekarang.
+        Tekan tombol di bawah untuk mengirim link aktivasi ke email Anda. Anda juga bisa lanjutkan setup bengkel sekarang.
       </div>
       <button
         onClick={handleResend}
         disabled={resending}
         className="w-full py-3 border border-blue-300 text-blue-700 rounded-lg font-medium hover:bg-blue-50 disabled:opacity-50 transition-colors"
       >
-        {resending ? 'Mengirim...' : 'Kirim Ulang Link Verifikasi'}
+        {resending ? 'Mengirim...' : 'Kirim Link Aktivasi'}
       </button>
       <button
         onClick={onNext}
@@ -335,64 +334,125 @@ function Step3Cabang({
 
 // ─── Step 4 — Tambah User & Mekanik ──────────────────────────────────────────
 
-const ROLE_OPTIONS = [
-  { id: 2, label: 'Admin' },
-  { id: 3, label: 'Kasir' },
-  { id: 4, label: 'Gudang' },
+const ROLE_OPTIONS: { value: string; label: string; roleId: number | null }[] = [
+  { value: 'mekanik', label: 'Mekanik', roleId: null },
+  { value: 'admin', label: 'Admin', roleId: 2 },
+  { value: 'kasir', label: 'Kasir', roleId: 3 },
+  { value: 'gudang', label: 'Gudang', roleId: 4 },
 ];
 
+type MemberForm = { nama: string; email: string; password: string; noTelepon: string; role: string; spesialisasi: string };
+
 function Step4Team({
-  mekanikList, setMekanikList, userList, setUserList, onNext, onBack, onSkip,
+  teamList, setTeamList, onNext, onBack, onSkip,
 }: {
-  mekanikList: MekanikItem[];
-  setMekanikList: React.Dispatch<React.SetStateAction<MekanikItem[]>>;
-  userList: UserItem[];
-  setUserList: React.Dispatch<React.SetStateAction<UserItem[]>>;
+  teamList: MemberItem[];
+  setTeamList: React.Dispatch<React.SetStateAction<MemberItem[]>>;
   onNext: () => void;
   onBack: () => void;
   onSkip: () => void;
 }) {
-  const [tab, setTab] = useState<'user' | 'mekanik'>('mekanik');
+  const emptyForm: MemberForm = { nama: '', email: '', password: '', noTelepon: '', role: 'mekanik', spesialisasi: '' };
+  const [form, setForm] = useState<MemberForm>(emptyForm);
+  const [loading, setLoading] = useState(false);
 
-  // Mekanik form
-  const emptyMekanik: MekanikItem = { nama: '', noHp: '', email: '', spesialisasi: '' };
-  const [mekanikForm, setMekanikForm] = useState<MekanikItem>(emptyMekanik);
-  const [mekanikLoading, setMekanikLoading] = useState(false);
+  // Pengecekan email terdaftar (mode tambah keanggotaan)
+  const [emailCheck, setEmailCheck] = useState<{
+    exists: boolean;
+    nama: string | null;
+    alreadyMember: boolean;
+  } | null>(null);
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+  const isMembershipMode = !!emailCheck?.exists;
 
-  const addMekanik = async (e: React.FormEvent) => {
+  const isMekanik = form.role === 'mekanik';
+
+  // Cek email terdaftar saat menambah anggota (debounced) — bila sudah ada,
+  // user ditautkan sebagai keanggotaan (UserPerusahaan) tanpa perlu password.
+  useEffect(() => {
+    const email = form.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setEmailCheck(null);
+      setIsCheckingEmail(false);
+      return;
+    }
+    setIsCheckingEmail(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await userApi.cabang.lookup(email);
+        const data = (res as any)?.data;
+        setEmailCheck({
+          exists: !!data?.exists,
+          nama: data?.nama ?? null,
+          alreadyMember: !!data?.alreadyMember,
+        });
+        if (data?.exists && data?.nama) {
+          setForm(prev => (prev.nama ? prev : { ...prev, nama: data.nama }));
+        }
+      } catch {
+        setEmailCheck(null);
+      } finally {
+        setIsCheckingEmail(false);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [form.email]);
+
+  const addMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mekanikForm.nama) return;
-    setMekanikLoading(true);
+    if (!form.nama || !form.email) return;
+    if (!isMembershipMode && !form.password) return;
+    if (emailCheck?.alreadyMember) {
+      showError('Email ini sudah menjadi anggota bengkel ini');
+      return;
+    }
+    const option = ROLE_OPTIONS.find(r => r.value === form.role);
+    if (!option) return;
+    // Mode keanggotaan: identitas sudah ada, password di-ignore backend.
+    // Kirim placeholder acak ≥6 char agar lolos validasi DTO.
+    const password = isMembershipMode ? crypto.randomUUID().slice(0, 12) : form.password;
+    setLoading(true);
     try {
-      await onboardingApi.addMekanik(mekanikForm);
-      setMekanikList(l => [...l, mekanikForm]);
-      setMekanikForm(emptyMekanik);
-      showSuccess(`Mekanik "${mekanikForm.nama}" berhasil ditambahkan`);
+      if (isMekanik) {
+        await onboardingApi.addMekanik({
+          nama: form.nama,
+          email: form.email,
+          password,
+          noHp: form.noTelepon,
+          spesialisasi: form.spesialisasi,
+        });
+      } else {
+        await onboardingApi.addUser({
+          nama: form.nama,
+          email: form.email,
+          password,
+          noTelepon: form.noTelepon,
+          roleId: option.roleId as number,
+        });
+      }
+      setTeamList(l => [...l, {
+        nama: form.nama,
+        email: form.email,
+        roleLabel: option.label,
+        spesialisasi: isMekanik ? form.spesialisasi : undefined,
+      }]);
+      const wasMembership = isMembershipMode;
+      setForm(emptyForm);
+      setEmailCheck(null);
+      showSuccess(wasMembership
+        ? `${option.label} "${form.nama}" ditambahkan sebagai anggota`
+        : `${option.label} "${form.nama}" berhasil ditambahkan`);
     } catch (err: any) {
-      showError(err.message || 'Gagal menambahkan mekanik');
+      showError(err.message || 'Gagal menambahkan anggota');
     } finally {
-      setMekanikLoading(false);
+      setLoading(false);
     }
   };
 
-  // User/Staff form
-  const emptyUser: UserItem = { nama: '', email: '', password: '', noTelepon: '', roleId: 2 };
-  const [userForm, setUserForm] = useState<UserItem>(emptyUser);
-  const [userLoading, setUserLoading] = useState(false);
-
-  const addUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUserLoading(true);
-    try {
-      await onboardingApi.addUser(userForm);
-      setUserList(l => [...l, userForm]);
-      setUserForm(emptyUser);
-      showSuccess(`User "${userForm.nama}" berhasil ditambahkan`);
-    } catch (err: any) {
-      showError(err.message || 'Gagal menambahkan user');
-    } finally {
-      setUserLoading(false);
-    }
+  const removeMember = (index: number) => {
+    const removed = teamList[index];
+    setTeamList(l => l.filter((_, i) => i !== index));
+    if (removed) showSuccess(`${removed.roleLabel} "${removed.nama}" dihapus`);
   };
 
   return (
@@ -402,169 +462,128 @@ function Step4Team({
         <p className="text-gray-500 mt-1">Opsional — bisa dilakukan nanti dari menu User & Mekanik</p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200">
-        {(['mekanik', 'user'] as const).map(t => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === t ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t === 'mekanik' ? 'Mekanik' : 'Staff / User'}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'mekanik' && (
-        <div className="space-y-4">
-          <form onSubmit={addMekanik} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Nama *</label>
-                <input
-                  type="text"
-                  required
-                  value={mekanikForm.nama}
-                  onChange={e => setMekanikForm(f => ({ ...f, nama: e.target.value }))}
-                  placeholder="Nama mekanik"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">No HP</label>
-                <input
-                  type="tel"
-                  value={mekanikForm.noHp}
-                  onChange={e => setMekanikForm(f => ({ ...f, noHp: e.target.value }))}
-                  placeholder="08xxxxxxxxxx"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Email</label>
-                <input
-                  type="email"
-                  value={mekanikForm.email}
-                  onChange={e => setMekanikForm(f => ({ ...f, email: e.target.value }))}
-                  placeholder="email@bengkel.com"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Spesialisasi</label>
-                <input
-                  type="text"
-                  value={mekanikForm.spesialisasi}
-                  onChange={e => setMekanikForm(f => ({ ...f, spesialisasi: e.target.value }))}
-                  placeholder="Mesin, AC, dll."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={mekanikLoading}
-              className="w-full py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 disabled:opacity-50 transition-colors"
+      <form onSubmit={addMember} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Nama *</label>
+            <input
+              type="text"
+              required
+              readOnly={isMembershipMode}
+              value={form.nama}
+              onChange={e => setForm(f => ({ ...f, nama: e.target.value }))}
+              placeholder="Nama lengkap"
+              className={`w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${isMembershipMode ? 'bg-gray-50 text-gray-500' : ''}`}
+            />
+            {isMembershipMode && (
+              <p className="text-[11px] text-gray-400 mt-1">Nama mengikuti data user terdaftar.</p>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Role *</label>
+            <select
+              value={form.role}
+              onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {mekanikLoading ? 'Menambahkan...' : '+ Tambah Mekanik'}
-            </button>
-          </form>
-          {mekanikList.length > 0 && (
-            <div className="space-y-2">
-              {mekanikList.map((m, i) => (
-                <div key={i} className="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-lg text-sm">
-                  <CheckIcon className="w-4 h-4 text-green-600 flex-shrink-0" />
-                  <span className="font-medium">{m.nama}</span>
-                  {m.spesialisasi && <span className="text-gray-500">— {m.spesialisasi}</span>}
-                </div>
+              {ROLE_OPTIONS.map(r => (
+                <option key={r.value} value={r.value}>{r.label}</option>
               ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">Email *</label>
+            <input
+              type="email"
+              required
+              value={form.email}
+              onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+              placeholder="email@bengkel.com"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {isCheckingEmail && (
+              <p className="text-[11px] text-gray-400 mt-1">Mengecek email…</p>
+            )}
+            {!isCheckingEmail && emailCheck?.exists && emailCheck.alreadyMember && (
+              <p className="text-[11px] text-yellow-700 bg-yellow-50 border border-yellow-200 rounded px-2 py-1 mt-1">
+                Email ini sudah menjadi anggota bengkel ini.
+              </p>
+            )}
+            {!isCheckingEmail && emailCheck?.exists && !emailCheck.alreadyMember && (
+              <p className="text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded px-2 py-1 mt-1">
+                Email terdaftar atas nama <strong>{emailCheck.nama}</strong>. Akan ditambahkan sebagai anggota — password tidak diperlukan.
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-600 mb-1">No HP</label>
+            <input
+              type="tel"
+              value={form.noTelepon}
+              onChange={e => setForm(f => ({ ...f, noTelepon: e.target.value }))}
+              placeholder="08xxxxxxxxxx"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          {isMekanik && (
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-gray-600 mb-1">Spesialisasi</label>
+              <input
+                type="text"
+                value={form.spesialisasi}
+                onChange={e => setForm(f => ({ ...f, spesialisasi: e.target.value }))}
+                placeholder="Mesin, AC, dll."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          )}
+          {!isMembershipMode && (
+            <div className="col-span-2">
+              <label className="block text-xs font-medium text-gray-600 mb-1">Password *</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={form.password}
+                onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                placeholder="Min. 6 karakter"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
             </div>
           )}
         </div>
-      )}
+        <button
+          type="submit"
+          disabled={loading || emailCheck?.alreadyMember}
+          className="w-full py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 disabled:opacity-50 transition-colors"
+        >
+          {loading
+            ? 'Menambahkan...'
+            : isMembershipMode
+            ? '+ Tambah sebagai Anggota'
+            : '+ Tambah Anggota'}
+        </button>
+      </form>
 
-      {tab === 'user' && (
-        <div className="space-y-4">
-          <form onSubmit={addUser} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Nama *</label>
-                <input
-                  type="text"
-                  required
-                  value={userForm.nama}
-                  onChange={e => setUserForm(f => ({ ...f, nama: e.target.value }))}
-                  placeholder="Nama lengkap"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Role *</label>
-                <select
-                  value={userForm.roleId}
-                  onChange={e => setUserForm(f => ({ ...f, roleId: Number(e.target.value) }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {ROLE_OPTIONS.map(r => (
-                    <option key={r.id} value={r.id}>{r.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={userForm.email}
-                  onChange={e => setUserForm(f => ({ ...f, email: e.target.value }))}
-                  placeholder="email@bengkel.com"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">No HP</label>
-                <input
-                  type="tel"
-                  value={userForm.noTelepon}
-                  onChange={e => setUserForm(f => ({ ...f, noTelepon: e.target.value }))}
-                  placeholder="08xxxxxxxxxx"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <div className="col-span-2">
-                <label className="block text-xs font-medium text-gray-600 mb-1">Password *</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={userForm.password}
-                  onChange={e => setUserForm(f => ({ ...f, password: e.target.value }))}
-                  placeholder="Min. 6 karakter"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+      {teamList.length > 0 && (
+        <div className="space-y-2">
+          {teamList.map((m, i) => (
+            <div key={i} className="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-lg text-sm">
+              <CheckIcon className="w-4 h-4 text-green-600 flex-shrink-0" />
+              <span className="font-medium">{m.nama}</span>
+              <span className="text-gray-500">— {m.roleLabel}{m.spesialisasi ? ` · ${m.spesialisasi}` : ''}</span>
+              <button
+                type="button"
+                onClick={() => removeMember(i)}
+                aria-label={`Hapus ${m.roleLabel} ${m.nama}`}
+                className="ml-auto p-1 text-gray-400 hover:text-red-600 rounded transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={userLoading}
-              className="w-full py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-sm font-medium hover:bg-blue-100 disabled:opacity-50 transition-colors"
-            >
-              {userLoading ? 'Menambahkan...' : '+ Tambah User'}
-            </button>
-          </form>
-          {userList.length > 0 && (
-            <div className="space-y-2">
-              {userList.map((u, i) => (
-                <div key={i} className="flex items-center gap-2 p-2 bg-green-50 border border-green-200 rounded-lg text-sm">
-                  <CheckIcon className="w-4 h-4 text-green-600 flex-shrink-0" />
-                  <span className="font-medium">{u.nama}</span>
-                  <span className="text-gray-500">— {ROLE_OPTIONS.find(r => r.id === u.roleId)?.label}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -630,6 +649,12 @@ function Step5Layanan({
     if (!layananList.find(l => l.namaLayanan === t.namaLayanan)) {
       addLayanan(t);
     }
+  };
+
+  const removeLayanan = (index: number) => {
+    const removed = layananList[index];
+    setLayananList(l => l.filter((_, i) => i !== index));
+    if (removed) showSuccess(`Layanan "${removed.namaLayanan}" dihapus`);
   };
 
   return (
@@ -718,6 +743,16 @@ function Step5Layanan({
               <CheckIcon className="w-4 h-4 text-green-600 flex-shrink-0" />
               <span className="font-medium">{l.namaLayanan}</span>
               <span className="text-gray-500">— Rp {l.hargaLayanan.toLocaleString('id')}</span>
+              <button
+                type="button"
+                onClick={() => removeLayanan(i)}
+                aria-label={`Hapus layanan ${l.namaLayanan}`}
+                className="ml-auto p-1 text-gray-400 hover:text-red-600 rounded transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
           ))}
         </div>
@@ -817,8 +852,7 @@ export default function OnboardingPage() {
   // Form state diangkat ke parent agar tetap tersimpan saat navigasi antar langkah
   const [profil, setProfil] = useState<ProfilForm>({ namaPerusahaan: '', telepon: '', alamat: '' });
   const [cabang, setCabang] = useState<CabangForm>({ namaCabang: 'Cabang Utama', alamat: '', telepon: '' });
-  const [mekanikList, setMekanikList] = useState<MekanikItem[]>([]);
-  const [userList, setUserList] = useState<UserItem[]>([]);
+  const [teamList, setTeamList] = useState<MemberItem[]>([]);
   const [layananList, setLayananList] = useState<LayananItem[]>([]);
   const [emailVerified, setEmailVerified] = useState(false);
 
@@ -901,9 +935,9 @@ export default function OnboardingPage() {
   const handleResendVerification = async () => {
     try {
       await onboardingApi.resendVerification();
-      showSuccess('Link verifikasi telah dikirim ulang. Cek inbox/spam Anda.');
+      showSuccess('Link aktivasi telah dikirim ke email Anda. Cek inbox/spam Anda.');
     } catch (err: any) {
-      showError(err.message || 'Gagal mengirim ulang link verifikasi');
+      showError(err.message || 'Gagal mengirim link aktivasi');
     }
   };
 
@@ -952,10 +986,8 @@ export default function OnboardingPage() {
           {step === 3 && <Step3Cabang value={cabang} onChange={setCabang} onNext={next} onBack={back} />}
           {step === 4 && (
             <Step4Team
-              mekanikList={mekanikList}
-              setMekanikList={setMekanikList}
-              userList={userList}
-              setUserList={setUserList}
+              teamList={teamList}
+              setTeamList={setTeamList}
               onNext={next}
               onBack={back}
               onSkip={skip}
