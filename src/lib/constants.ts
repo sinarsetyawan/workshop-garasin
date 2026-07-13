@@ -57,3 +57,39 @@ export const CHANNEL_BADGE_CONFIG: StatusBadgeConfig = {
   WALK_IN: { className: 'bg-amber-100 text-amber-700' },
   FRONTDESK: { className: 'bg-purple-100 text-purple-700' },
 };
+
+// ─── Kas & Bank / Payment Engine ─────────────────────────────────────────────
+// Satu sumber kebenaran metode pembayaran (uppercase, selaras backend
+// constant/MetodePembayaran.java). Mengganti nilai lowercase cash/transfer/qris.
+export const PAYMENT_METHOD_OPTIONS = [
+  { value: 'TUNAI', label: '💵 Tunai' },
+  { value: 'TRANSFER', label: '🏦 Transfer' },
+  { value: 'QRIS', label: '📱 QRIS' },
+] as const;
+export type PaymentMethod = (typeof PAYMENT_METHOD_OPTIONS)[number]['value'];
+
+export const TIPE_AKUN_KAS_OPTIONS = [
+  { value: 'KAS', label: 'Kas (Tunai)' },
+  { value: 'BANK', label: 'Bank' },
+] as const;
+
+export const ARAH_KAS_OPTIONS = [
+  { value: 'MASUK', label: 'Masuk' },
+  { value: 'KELUAR', label: 'Keluar' },
+] as const;
+
+export const ARAH_KAS_BADGE_CONFIG: StatusBadgeConfig = {
+  MASUK: { label: 'Masuk', className: 'bg-green-100 text-green-700' },
+  KELUAR: { label: 'Keluar', className: 'bg-red-100 text-red-700' },
+};
+
+export const MUTASI_STATUS_BADGE_CONFIG: StatusBadgeConfig = {
+  ACTIVE: { label: 'Aktif', className: 'bg-green-100 text-green-700' },
+  REVERSED: { label: 'Dibatalkan', className: 'bg-gray-100 text-gray-600' },
+};
+
+export const PEMBAYARAN_STATUS_BADGE_CONFIG: StatusBadgeConfig = {
+  DRAFT: { label: 'Draft', className: 'bg-gray-100 text-gray-600' },
+  POSTED: { label: 'Posted', className: 'bg-green-100 text-green-700' },
+  VOID: { label: 'Void', className: 'bg-red-100 text-red-700' },
+};

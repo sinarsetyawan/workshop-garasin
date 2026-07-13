@@ -48,6 +48,12 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/jadwal/operasional-khusus': 'MENU_JADWAL_LIBUR',
   '/supplier': 'MENU_SUPPLIER',
   '/supplier/hutang': 'MENU_SUPPLIER_HUTANG',
+  // Kas & Bank (per-submenu)
+  '/kas-bank/mutasi': 'MENU_KAS_BANK',
+  '/kas-bank/kas-masuk': 'KAS_MASUK_CREATE',
+  '/kas-bank/kas-keluar': 'KAS_KELUAR_CREATE',
+  '/kas-bank/akun': 'MENU_MASTER_KAS_BANK',
+  '/kas-bank/kategori': 'MENU_MASTER_KATEGORI_KAS',
   '/promo': 'MENU_PROMO',
   '/feedback': 'MENU_FEEDBACK',
   '/antrian': 'MENU_ANTRIAN',

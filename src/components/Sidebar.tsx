@@ -138,6 +138,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/supplier')) {
       setOpenSubmenus(prev => prev.includes('Supplier') ? prev : [...prev, 'Supplier']);
     }
+    if (pathname.startsWith('/kas-bank')) {
+      setOpenSubmenus(prev => prev.includes('Kas & Bank') ? prev : [...prev, 'Kas & Bank']);
+    }
      if (pathname.startsWith('/profile')) {
       setOpenSubmenus(prev => prev.includes('Profile & Pengaturan') ? prev : [...prev, 'Profile & Pengaturan']);
     }
@@ -327,6 +330,23 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 ₁7a2 2 0 ₁04 0m-4 0a2 2 0 ₁₁4 0m6 0a2 2 0 ₁₀4 0m-4 0a2 2 0 ₁₁4 0" />
+        </svg>
+      )
+    },
+    {
+      title: 'Kas & Bank',
+      href: '/kas-bank/mutasi',
+      hasSubmenu: true,
+      submenu: [
+        { title: 'Mutasi / Arus Kas', href: '/kas-bank/mutasi', permission: 'MENU_KAS_BANK' },
+        { title: 'Kas Masuk', href: '/kas-bank/kas-masuk', permission: 'KAS_MASUK_CREATE' },
+        { title: 'Kas Keluar', href: '/kas-bank/kas-keluar', permission: 'KAS_KELUAR_CREATE' },
+        { title: 'Master Kas & Bank', href: '/kas-bank/akun', permission: 'MENU_MASTER_KAS_BANK' },
+        { title: 'Kategori Kas', href: '/kas-bank/kategori', permission: 'MENU_MASTER_KATEGORI_KAS' }
+      ],
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3M3.75 3h16.5a1.5 1.5 0 011.5 1.5v15a1.5 1.5 0 01-1.5 1.5H3.75a1.5 1.5 0 01-1.5-1.5v-15a1.5 1.5 0 011.5-1.5z" />
         </svg>
       )
     },

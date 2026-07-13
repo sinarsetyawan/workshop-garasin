@@ -2,6 +2,7 @@ import type { PaginationResponse } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef } from '@/types/barang';
 import type { Booking, DailySummary } from '@/types/booking';
 import type { Transaksi, LayananData, MekanikData } from '@/types/transaksi';
+import type { AkunKas, KategoriKas, MutasiKas, ArusKasSummary, Pembayaran } from '@/types/kas';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
@@ -1039,6 +1040,7 @@ export const transaksiApi = {
     diskon?: number;
     diskonPersen?: number;
     metodeBayar: string;
+    akunKasId?: number;
     nominalDiterima?: number;
     statusServis: string;
     statusPembayaran: string;
@@ -1055,6 +1057,7 @@ export const transaksiApi = {
     diskon?: number;
     diskonPersen?: number;
     metodeBayar: string;
+    akunKasId?: number;
     nominalDiterima?: number;
     statusServis: string;
     statusPembayaran: string;
@@ -1460,6 +1463,105 @@ export const performaApi = {
     apiClient.get<PerformaKasirRow[]>(`/performa/kasir?start=${start}&end=${end}&cabangId=${cabangId}`),
   getGudang: (start: string, end: string, cabangId: number) =>
     apiClient.get<PerformaGudangRow[]>(`/performa/gudang?start=${start}&end=${end}&cabangId=${cabangId}`),
+};
+
+// ─── Kas & Bank / Payment Engine ─────────────────────────────────────────────
+
+export const akunKasApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; tipe?: string }) => {
+    const q = new URLSearchParams();
+    q.append('page', (params?.page ?? 1).toString());
+    q.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) q.append('search', params.search);
+    if (params?.status) q.append('status', params.status);
+    if (params?.tipe) q.append('tipe', params.tipe);
+    return apiClient.get<PaginationResponse<AkunKas>>(`/akun-kas?${q.toString()}`);
+  },
+  getAktif: () => apiClient.get<AkunKas[]>('/akun-kas/aktif'),
+  create: (data: {
+    kode: string; nama: string; tipe: string;
+    nomorRekening?: string; atasNama?: string; saldoAwal?: number;
+    isDefault?: boolean; isAktif?: boolean;
+  }) => apiClient.post('/akun-kas', data),
+  update: (data: {
+    id: number; kode?: string; nama?: string; tipe?: string;
+    nomorRekening?: string; atasNama?: string;
+    isDefault?: boolean; isAktif?: boolean; status?: string;
+  }) => apiClient.post('/akun-kas/update-akun-kas', data),
+  delete: (id: number) => apiClient.delete(`/akun-kas/${id}`),
+};
+
+export const kategoriKasApi = {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string; arah?: string; sumber?: string }) => {
+    const q = new URLSearchParams();
+    q.append('page', (params?.page ?? 1).toString());
+    q.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.search) q.append('search', params.search);
+    if (params?.status) q.append('status', params.status);
+    if (params?.arah) q.append('arah', params.arah);
+    if (params?.sumber) q.append('sumber', params.sumber);
+    return apiClient.get<PaginationResponse<KategoriKas>>(`/kategori-kas?${q.toString()}`);
+  },
+  getAktif: (params?: { arah?: string; sumber?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.arah) q.append('arah', params.arah);
+    if (params?.sumber) q.append('sumber', params.sumber);
+    return apiClient.get<KategoriKas[]>(`/kategori-kas/aktif?${q.toString()}`);
+  },
+  create: (data: { kode: string; nama: string; arah: string; isAktif?: boolean }) =>
+    apiClient.post('/kategori-kas', data),
+  update: (data: { id: number; kode?: string; nama?: string; arah?: string; isAktif?: boolean; status?: string }) =>
+    apiClient.post('/kategori-kas/update-kategori-kas', data),
+  delete: (id: number) => apiClient.delete(`/kategori-kas/${id}`),
+};
+
+export const kasApi = {
+  kasMasuk: (data: {
+    akunKasId: number; kategoriKasId: number; nominal: number;
+    metode?: string; keterangan?: string; referensiEksternal?: string;
+  }) => apiClient.post<Pembayaran>('/kas/kas-masuk', data),
+  kasKeluar: (data: {
+    akunKasId: number; kategoriKasId: number; nominal: number;
+    metode?: string; keterangan?: string; referensiEksternal?: string;
+  }) => apiClient.post<Pembayaran>('/kas/kas-keluar', data),
+};
+
+export const mutasiKasApi = {
+  getAll: (params?: {
+    page?: number; perPage?: number; akunKasId?: number; kategoriKasId?: number;
+    arah?: string; status?: string; startDate?: string; endDate?: string;
+  }) => {
+    const q = new URLSearchParams();
+    q.append('page', (params?.page ?? 1).toString());
+    q.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.akunKasId) q.append('akunKasId', params.akunKasId.toString());
+    if (params?.kategoriKasId) q.append('kategoriKasId', params.kategoriKasId.toString());
+    if (params?.arah) q.append('arah', params.arah);
+    if (params?.status) q.append('status', params.status);
+    if (params?.startDate) q.append('startDate', params.startDate);
+    if (params?.endDate) q.append('endDate', params.endDate);
+    return apiClient.get<PaginationResponse<MutasiKas>>(`/mutasi-kas?${q.toString()}`);
+  },
+  getSummary: (params?: { startDate?: string; endDate?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.startDate) q.append('startDate', params.startDate);
+    if (params?.endDate) q.append('endDate', params.endDate);
+    return apiClient.get<ArusKasSummary>(`/mutasi-kas/summary?${q.toString()}`);
+  },
+};
+
+export const pembayaranApi = {
+  getAll: (params?: { page?: number; perPage?: number; referensiTipe?: string; status?: string; search?: string }) => {
+    const q = new URLSearchParams();
+    q.append('page', (params?.page ?? 1).toString());
+    q.append('perPage', (params?.perPage ?? 10).toString());
+    if (params?.referensiTipe) q.append('referensiTipe', params.referensiTipe);
+    if (params?.status) q.append('status', params.status);
+    if (params?.search) q.append('search', params.search);
+    return apiClient.get<PaginationResponse<Pembayaran>>(`/pembayaran?${q.toString()}`);
+  },
+  getById: (id: number) => apiClient.get<Pembayaran>(`/pembayaran/${id}`),
+  void: (id: number) => apiClient.post<Pembayaran>(`/pembayaran/${id}/void`, {}),
 };
 
 export default apiClient;
