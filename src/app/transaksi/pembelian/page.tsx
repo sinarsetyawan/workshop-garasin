@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { pembelianApi, supplierApi, barangApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { pembelianApi, supplierApi, barangApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
+import type { AkunKas } from '@/types/kas';
 import { useAuth } from '@/contexts/AuthContext';
 import {
     PlusIcon,
@@ -59,6 +60,7 @@ interface CicilanItem {
     tanggalCicil: string;
     nominal: number;
     metodePembayaran: string; // 'TUNAI' | 'TRANSFER' | 'QRIS'
+    akunKasId?: number | null;
     cicilanKe?: number;
     keterangan: string;
     status?: string;
@@ -173,6 +175,7 @@ export default function BeliPage() {
     const [reviewPembelian, setReviewPembelian] = useState<Pembelian | null>(null);
     const [reviewStatus, setReviewStatus] = useState('draft');
     const [formCicilan, setFormCicilan] = useState<CicilanItem[]>([]);
+    const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
     // Tanggal jatuh tempo (deadline pelunasan) — terpisah dari tanggal angsuran.
     const [jatuhTempoInput, setJatuhTempoInput] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -286,6 +289,16 @@ export default function BeliPage() {
         return () => clearTimeout(t);
     }, [inputSearch]);
 
+    // Daftar rekening (akun kas tipe BANK) untuk pilihan tujuan transfer/QRIS per angsuran.
+    useEffect(() => {
+        akunKasApi.getAktif()
+            .then(res => {
+                const list = ((res as any)?.data ?? []) as AkunKas[];
+                setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+            })
+            .catch(() => { /* fallback: dropdown rekening kosong */ });
+    }, []);
+
     // Ambil konfigurasi pajak pembelian (master_data key 'pajak_pembelian') sekali saat mount.
     useEffect(() => {
         masterDataApi.getByKey('pajak_pembelian')
@@ -376,6 +389,7 @@ export default function BeliPage() {
             tanggalCicil: c.tanggalCicil ? c.tanggalCicil.slice(0, 10) : '',
             nominal: c.nominal,
             metodePembayaran: c.metodePembayaran || 'TUNAI',
+            akunKasId: (c as any).akunKasId ?? null,
             cicilanKe: c.cicilanKe,
             keterangan: c.keterangan || '',
         })));
@@ -490,6 +504,9 @@ export default function BeliPage() {
             if (formCicilan.some(c => !c.metodePembayaran)) {
                 showError('Metode pembayaran setiap angsuran wajib dipilih'); return;
             }
+            if (formCicilan.some(c => (c.metodePembayaran === 'TRANSFER' || c.metodePembayaran === 'QRIS') && !c.akunKasId)) {
+                showError('Pilih rekening tujuan untuk angsuran bermetode transfer/QRIS'); return;
+            }
             if (totalCicilan > calc.finalTotal) {
                 showError(`Total angsuran (${formatCurrency(totalCicilan)}) tidak boleh melebihi total pembelian (${formatCurrency(calc.finalTotal)})`);
                 return;
@@ -511,6 +528,7 @@ export default function BeliPage() {
                         tanggalCicil: `${c.tanggalCicil}T00:00:00`,
                         nominal: c.nominal,
                         metodePembayaran: c.metodePembayaran,
+                        akunKasId: c.metodePembayaran === 'TUNAI' ? undefined : (c.akunKasId ?? undefined),
                         keterangan: c.keterangan || undefined,
                     }))
                     : undefined,
@@ -782,7 +800,7 @@ export default function BeliPage() {
                                     <div className="flex items-center justify-between">
                                         <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Pembayaran Tempo (Opsional)</p>
                                         <button type="button"
-                                            onClick={() => setFormCicilan(prev => [...prev, { tanggalCicil: '', nominal: 0, metodePembayaran: 'TUNAI', keterangan: '' }])}
+                                            onClick={() => setFormCicilan(prev => [...prev, { tanggalCicil: '', nominal: 0, metodePembayaran: 'TUNAI', akunKasId: null, keterangan: '' }])}
                                             className="flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg uppercase tracking-widest transition-all active:scale-95">
                                             <PlusIcon className="h-3.5 w-3.5" /> Tambah
                                         </button>
@@ -812,12 +830,25 @@ export default function BeliPage() {
                                             </div>
                                             <select
                                                 value={c.metodePembayaran}
-                                                onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: e.target.value } : x))}
+                                                onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: e.target.value, akunKasId: e.target.value === 'TUNAI' ? null : x.akunKasId } : x))}
                                                 className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer">
                                                 <option value="TUNAI">💵 Tunai</option>
                                                 <option value="TRANSFER">🏦 Transfer</option>
                                                 <option value="QRIS">📱 QRIS</option>
                                             </select>
+                                            {(c.metodePembayaran === 'TRANSFER' || c.metodePembayaran === 'QRIS') && (
+                                                <select
+                                                    value={c.akunKasId ?? ''}
+                                                    onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, akunKasId: e.target.value ? Number(e.target.value) : null } : x))}
+                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer">
+                                                    <option value="">— Pilih rekening tujuan —</option>
+                                                    {akunBankList.map(a => (
+                                                        <option key={a.id} value={a.id}>
+                                                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            )}
                                             <AutoGrowTextarea
                                                 value={c.keterangan}
                                                 onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, keterangan: e.target.value } : x))}

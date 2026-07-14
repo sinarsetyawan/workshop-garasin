@@ -1127,7 +1127,7 @@ export const pembelianApi = {
     keterangan?: string;
     jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
-    cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; keterangan?: string }>;
+    cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; akunKasId?: number; keterangan?: string }>;
   }) => apiClient.post('/pembelian', data),
   update: (data: {
     id: number;
@@ -1137,13 +1137,13 @@ export const pembelianApi = {
     keterangan?: string;
     jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
-    cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; keterangan?: string }>;
+    cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; akunKasId?: number; keterangan?: string }>;
   }) => apiClient.post('/pembelian/update-pembelian', data),
   delete: (id: number | string) => apiClient.delete(`/pembelian/${id}`),
   getById: (id: number | string) => apiClient.get(`/pembelian/${id}`),
   tambahCicilan: (
     id: number | string,
-    data: { tanggalCicil: string; nominal: number; metodePembayaran: string; keterangan?: string },
+    data: { tanggalCicil: string; nominal: number; metodePembayaran: string; akunKasId?: number; keterangan?: string },
   ) => apiClient.post(`/pembelian/${id}/cicilan`, data),
   batalCicilan: (
     id: number | string,
@@ -1173,6 +1173,7 @@ export const penjualanApi = {
     diskonPersen?: number;
     diskon?: number;
     metodeBayar: string;
+    akunKasId?: number;
     nominalDiterima: number;
     statusPembayaran: string;
     keterangan?: string;
@@ -1184,6 +1185,7 @@ export const penjualanApi = {
     diskonPersen?: number;
     diskon?: number;
     metodeBayar: string;
+    akunKasId?: number;
     nominalDiterima: number;
     statusPembayaran: string;
     keterangan?: string;
@@ -1261,6 +1263,7 @@ export const returApi = {
     referensiKode: string;
     alasanRetur: string;
     metodePengembalian: string;
+    akunKasId?: number;
     potonganRetur?: number;
     persenPotonganRetur?: number;
     details: Array<{
@@ -1281,6 +1284,7 @@ export const returApi = {
     id: number;
     alasanRetur: string;
     metodePengembalian: string;
+    akunKasId?: number;
     potonganRetur?: number;
     persenPotonganRetur?: number;
     statusRetur: string;
@@ -1317,6 +1321,7 @@ export const refundApi = {
   create: (data: {
     transaksiId: number;
     metodePengembalian: string;
+    akunKasId?: number;
     alasan: string;
     totalRefundPotongan: number;
     persenRefundPotongan?: number;
@@ -1331,6 +1336,7 @@ export const refundApi = {
   update: (data: {
     id: number;
     metodePengembalian: string;
+    akunKasId?: number;
     alasan: string;
     totalRefundPotongan: number;
     persenRefundPotongan?: number;
@@ -1529,7 +1535,7 @@ export const kasApi = {
 export const mutasiKasApi = {
   getAll: (params?: {
     page?: number; perPage?: number; akunKasId?: number; kategoriKasId?: number;
-    arah?: string; status?: string; startDate?: string; endDate?: string;
+    arah?: string; referensiTipe?: string; status?: string; startDate?: string; endDate?: string;
   }) => {
     const q = new URLSearchParams();
     q.append('page', (params?.page ?? 1).toString());
@@ -1537,6 +1543,7 @@ export const mutasiKasApi = {
     if (params?.akunKasId) q.append('akunKasId', params.akunKasId.toString());
     if (params?.kategoriKasId) q.append('kategoriKasId', params.kategoriKasId.toString());
     if (params?.arah) q.append('arah', params.arah);
+    if (params?.referensiTipe) q.append('referensiTipe', params.referensiTipe);
     if (params?.status) q.append('status', params.status);
     if (params?.startDate) q.append('startDate', params.startDate);
     if (params?.endDate) q.append('endDate', params.endDate);

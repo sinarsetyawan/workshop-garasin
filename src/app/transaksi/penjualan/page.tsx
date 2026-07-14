@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { penjualanApi, pelangganApi, barangApi, promoApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
+import type { AkunKas } from '@/types/kas';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
 import { buildTagihanMessage } from '@/lib/whatsapp';
@@ -200,6 +201,8 @@ export default function JualPage() {
   const [kodePromo, setKodePromo] = useState('');
   const [claimedPromo, setClaimedPromo] = useState<{ nama: string; discountAmount: number } | null>(null);
   const [metodeBayar, setMetodeBayar] = useState('cash');
+  const [akunKasId, setAkunKasId] = useState<number | null>(null);
+  const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
   const [nominalDiterima, setNominalDiterima] = useState(0);
   const [statusPembayaran, setStatusPembayaran] = useState('draft');
   const [keterangan, setKeterangan] = useState('');
@@ -289,6 +292,16 @@ export default function JualPage() {
       .catch(() => { /* fallback ke 0 */ });
   }, []);
 
+  // Daftar rekening (akun kas tipe BANK) untuk pilihan tujuan transfer/QRIS.
+  useEffect(() => {
+    akunKasApi.getAktif()
+      .then(res => {
+        const list = ((res as any)?.data ?? []) as AkunKas[];
+        setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+      })
+      .catch(() => { /* fallback: dropdown rekening kosong */ });
+  }, []);
+
   // ─── Promo klaim (evaluasi keranjang) ────────────────────────────────────────
   // Ambil daftar promo yang valid utk keranjang saat ini + estimasi nominal diskon.
   const loadClaimablePromos = async () => {
@@ -376,7 +389,7 @@ export default function JualPage() {
   const resetForm = () => {
     setSelectedPelanggan(null);
     setFormBarang([]);
-    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setNominalDiterima(0);
+    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setAkunKasId(null); setNominalDiterima(0);
     setClaimablePromos([]); setPromoSearch(''); setShowPromoDropdown(false);
     setStatusPembayaran('draft');
     setKeterangan('');
@@ -400,6 +413,7 @@ export default function JualPage() {
       setClaimedPromo({ nama: item.promoNama, discountAmount: item.nominalPromo ?? 0 });
     }
     setMetodeBayar(item.metodeBayar);
+    setAkunKasId(null);
     setNominalDiterima(item.nominalDiterima);
     setStatusPembayaran(item.statusPembayaran);
     setKeterangan(item.keterangan || '');
@@ -506,6 +520,10 @@ export default function JualPage() {
         showError('Metode bayar wajib dipilih jika status Lunas');
         return;
       }
+      if ((metodeBayar === 'transfer' || metodeBayar === 'qris') && !akunKasId) {
+        showError('Pilih rekening tujuan untuk metode transfer/QRIS');
+        return;
+      }
     }
     setIsUpdatingStatus(true);
     try {
@@ -515,6 +533,7 @@ export default function JualPage() {
         diskon: reviewPenjualan.diskon,
         diskonPersen: reviewPenjualan.diskonPersen ?? 0,
         metodeBayar,
+        akunKasId: metodeBayar === 'cash' ? undefined : (akunKasId ?? undefined),
         keterangan: reviewPenjualan.keterangan,
       };
       const currentKode = kodePromo.trim();
@@ -739,7 +758,11 @@ export default function JualPage() {
                 <div className="grid grid-cols-2 gap-4 animate-fade-in">
                   <div>
                     <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => {
+                      const m = e.target.value;
+                      setMetodeBayar(m);
+                      if (m === 'cash') setAkunKasId(null);
+                    }}>
                       <option value="cash">💵 Cash</option>
                       <option value="transfer">🏦 Transfer</option>
                       <option value="qris">📱 QRIS</option>
@@ -751,6 +774,24 @@ export default function JualPage() {
                       onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="Wajib diisi..." />
                   </div>
                 </div>
+
+                {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
+                  <div className="animate-fade-in">
+                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Rekening Tujuan</label>
+                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold"
+                      value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
+                      <option value="">— Pilih rekening —</option>
+                      {akunBankList.map(a => (
+                        <option key={a.id} value={a.id}>
+                          {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {akunBankList.length === 0 && (
+                      <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                    )}
+                  </div>
+                )}
 
                 {nominalDiterima > 0 && (
                   <div className={`p-4 rounded-xl border flex items-center justify-between animate-fade-in ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>

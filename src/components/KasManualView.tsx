@@ -15,6 +15,11 @@ interface Props {
   arah: 'MASUK' | 'KELUAR';
 }
 
+interface PaginationInfo {
+  currentPage: number; perPage: number; totalPages: number;
+  totalItems: number; hasNext: boolean; hasPrevious: boolean;
+}
+
 const REF_TIPE = { MASUK: 'KAS_MASUK', KELUAR: 'KAS_KELUAR' } as const;
 
 export default function KasManualView({ arah }: Props) {
@@ -29,6 +34,11 @@ export default function KasManualView({ arah }: Props) {
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    currentPage: 1, perPage: 10, totalPages: 1, totalItems: 0, hasNext: false, hasPrevious: false,
+  });
   const [form, setForm] = useState({ akunKasId: '', kategoriKasId: '', metode: 'TUNAI', nominal: 0, keterangan: '', referensiEksternal: '' });
 
   const loadMaster = useCallback(async () => {
@@ -44,21 +54,30 @@ export default function KasManualView({ arah }: Props) {
     }
   }, [arah]);
 
-  const loadRiwayat = useCallback(async () => {
+  const loadRiwayat = useCallback(async (page = 1) => {
     try {
       setIsLoading(true);
-      const res = await mutasiKasApi.getAll({ page: 1, perPage: 20, arah });
-      const items = ((res as any)?.data?.data ?? []) as MutasiKas[];
-      // hanya arus manual (kas masuk/keluar)
-      setRiwayat(items.filter(m => m.referensiTipe === REF_TIPE[arah]));
+      const res = await mutasiKasApi.getAll({
+        page, perPage: pagination.perPage, arah, referensiTipe: REF_TIPE[arah],
+        startDate: startDate || undefined, endDate: endDate || undefined,
+      });
+      const d = (res as any)?.data;
+      const items = (d?.data ?? []) as MutasiKas[];
+      setRiwayat(items);
+      setPagination({
+        currentPage: d?.currentPage ?? page, perPage: d?.perPage ?? 10,
+        totalPages: d?.totalPages ?? 1, totalItems: d?.totalItems ?? items.length,
+        hasNext: d?.hasNext ?? false, hasPrevious: d?.hasPrevious ?? false,
+      });
     } catch (err: any) {
       showError(err.message || 'Gagal memuat riwayat');
     } finally {
       setIsLoading(false);
     }
-  }, [arah]);
+  }, [arah, startDate, endDate, pagination.perPage]);
 
-  useEffect(() => { loadMaster(); loadRiwayat(); }, [loadMaster, loadRiwayat]);
+  useEffect(() => { loadMaster(); }, [loadMaster]);
+  useEffect(() => { loadRiwayat(1); }, [loadRiwayat]);
 
   const resetForm = () => {
     setForm({ akunKasId: '', kategoriKasId: '', metode: 'TUNAI', nominal: 0, keterangan: '', referensiEksternal: '' });
@@ -70,6 +89,14 @@ export default function KasManualView({ arah }: Props) {
     if (!form.akunKasId) { showError('Akun kas wajib dipilih'); return; }
     if (!form.kategoriKasId) { showError('Kategori wajib dipilih'); return; }
     if (!form.nominal || form.nominal <= 0) { showError('Nominal harus lebih dari 0'); return; }
+    if (arah === 'KELUAR') {
+      const akun = akunList.find(a => a.id === Number(form.akunKasId));
+      const saldo = akun?.saldoBerjalan ?? 0;
+      if (form.nominal > saldo) {
+        showError(`Nominal melebihi saldo akun (${formatCurrency(saldo)})`);
+        return;
+      }
+    }
     setIsSubmitting(true);
     try {
       const payload = {
@@ -82,7 +109,7 @@ export default function KasManualView({ arah }: Props) {
       else await kasApi.kasKeluar(payload);
       showSuccess(`${judul} berhasil dicatat`);
       resetForm();
-      await loadRiwayat();
+      await loadRiwayat(1);
     } catch (err: any) {
       showError(err.message || 'Terjadi kesalahan');
     } finally {
@@ -110,8 +137,26 @@ export default function KasManualView({ arah }: Props) {
             )}
           </div>
 
+          <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Dari Tanggal</label>
+              <input type="date" className="input-field" value={startDate}
+                onChange={e => setStartDate(e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Sampai Tanggal</label>
+              <input type="date" className="input-field" value={endDate}
+                onChange={e => setEndDate(e.target.value)} />
+            </div>
+            <div className="flex items-end">
+              <button type="button" className="btn-secondary w-full md:w-auto"
+                disabled={!startDate && !endDate}
+                onClick={() => { setStartDate(''); setEndDate(''); }}>Reset Tanggal</button>
+            </div>
+          </div>
+
           <div className="card">
-            <h2 className="text-sm font-semibold text-gray-700 mb-3">Riwayat {judul} Terbaru</h2>
+            <h2 className="text-sm font-semibold text-gray-700 mb-3">Riwayat {judul}</h2>
             {isLoading ? (
               <div className="text-center py-8">
                 <div className="loading-spinner mx-auto mb-4"></div>
@@ -150,6 +195,20 @@ export default function KasManualView({ arah }: Props) {
               </div>
             )}
           </div>
+
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-gray-600">
+                Halaman {pagination.currentPage} dari {pagination.totalPages} ({pagination.totalItems} item)
+              </span>
+              <div className="flex gap-2">
+                <button className="btn-secondary" disabled={!pagination.hasPrevious}
+                  onClick={() => loadRiwayat(pagination.currentPage - 1)}>Sebelumnya</button>
+                <button className="btn-secondary" disabled={!pagination.hasNext}
+                  onClick={() => loadRiwayat(pagination.currentPage + 1)}>Berikutnya</button>
+              </div>
+            </div>
+          )}
         </div>
 
         {showModal && (

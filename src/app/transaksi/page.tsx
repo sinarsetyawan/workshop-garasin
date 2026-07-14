@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
+import type { AkunKas } from '@/types/kas';
 import {
   PlusIcon,
   TrashIcon,
@@ -151,6 +152,8 @@ export default function TransaksiPage() {
   const [kodePromo, setKodePromo] = useState('');
   const [claimedPromo, setClaimedPromo] = useState<{ nama: string; discountAmount: number } | null>(null);
   const [metodeBayar, setMetodeBayar] = useState('cash');
+  const [akunKasId, setAkunKasId] = useState<number | null>(null);
+  const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
   const [nominalDiterima, setNominalDiterima] = useState(0);
   const [statusServis, setStatusServis] = useState('draft');
   const [statusPembayaran, setStatusPembayaran] = useState('belum');
@@ -287,6 +290,16 @@ export default function TransaksiPage() {
       .catch(() => { /* fallback ke 0 — total tetap tampil tanpa pajak/fee */ });
   }, []);
 
+  // Daftar rekening (akun kas tipe BANK) untuk pilihan tujuan transfer/QRIS.
+  useEffect(() => {
+    akunKasApi.getAktif()
+      .then(res => {
+        const list = ((res as any)?.data ?? []) as AkunKas[];
+        setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+      })
+      .catch(() => { /* fallback: dropdown rekening kosong */ });
+  }, []);
+
   // ─── Promo klaim (evaluasi keranjang) ────────────────────────────────────────
   // Ambil daftar promo yang valid utk keranjang saat ini + estimasi nominal diskon.
   const loadClaimablePromos = async () => {
@@ -417,7 +430,7 @@ export default function TransaksiPage() {
   const resetForm = () => {
     setSelectedPelanggan(null); setSelectedKendaraan(null);
     setFormLayanan([]); setFormBarang([]);
-    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setNominalDiterima(0);
+    setDiskon(0); setDiskonPersen(0); setKodePromo(''); setClaimedPromo(null); setMetodeBayar('cash'); setAkunKasId(null); setNominalDiterima(0);
     setClaimablePromos([]); setPromoSearch(''); setShowPromoDropdown(false);
     setStatusServis('draft'); setStatusPembayaran('belum');
     setKeluhan(''); setKeterangan(''); setKmServis('');
@@ -441,6 +454,7 @@ export default function TransaksiPage() {
       setClaimedPromo({ nama: item.promoNama, discountAmount: item.nominalPromo ?? 0 });
     }
     setMetodeBayar(item.metodeBayar);
+    setAkunKasId(null);
     setNominalDiterima(item.nominalDiterima);
     setStatusServis(item.statusServis);
     setStatusPembayaran(item.statusPembayaran);
@@ -605,6 +619,11 @@ export default function TransaksiPage() {
           setIsUpdatingStatus(false);
           return;
         }
+        if ((metodeBayar === 'transfer' || metodeBayar === 'qris') && !akunKasId) {
+          showError('Pilih rekening tujuan untuk metode transfer/QRIS');
+          setIsUpdatingStatus(false);
+          return;
+        }
       }
 
       // Payload bersama (create & update). Diskon % maupun Rp ikut terkirim.
@@ -624,6 +643,7 @@ export default function TransaksiPage() {
         diskon: reviewTransaksi.diskon,
         diskonPersen: reviewTransaksi.diskonPersen ?? 0,
         metodeBayar,
+        akunKasId: metodeBayar === 'cash' ? undefined : (akunKasId ?? undefined),
         keterangan: reviewTransaksi.keterangan,
         kmServis: reviewTransaksi.kmServis,
         keluhan: reviewTransaksi.keluhan,
@@ -976,12 +996,33 @@ export default function TransaksiPage() {
                   <div>
                     <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Metode Bayar</label>
                     <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
-                      value={metodeBayar} onChange={e => setMetodeBayar(e.target.value)}>
+                      value={metodeBayar} onChange={e => {
+                        const m = e.target.value;
+                        setMetodeBayar(m);
+                        if (m === 'cash') setAkunKasId(null);
+                      }}>
                       <option value="cash">💵 Cash</option>
                       <option value="transfer">🏦 Transfer</option>
                       <option value="qris">📱 QRIS</option>
                     </select>
                   </div>
+                  {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
+                    <div>
+                      <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Rekening Tujuan</label>
+                      <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                        value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
+                        <option value="">— Pilih rekening —</option>
+                        {akunBankList.map(a => (
+                          <option key={a.id} value={a.id}>
+                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {akunBankList.length === 0 && (
+                        <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                      )}
+                    </div>
+                  )}
                   <div>
                     <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Nominal Diterima</label>
                     <div className="relative">

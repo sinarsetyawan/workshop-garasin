@@ -95,7 +95,8 @@ export default function AkunKasPage() {
         await akunKasApi.update({
           id: editing.id, kode: form.kode.trim(), nama: form.nama.trim(), tipe: form.tipe,
           nomorRekening: form.nomorRekening.trim() || undefined, atasNama: form.atasNama.trim() || undefined,
-          isDefault: form.isDefault, isAktif: form.isAktif, status: form.status,
+          // status selalu diselaraskan dengan checkbox Aktif agar tidak konflik dengan isAktif.
+          isDefault: form.isDefault, isAktif: form.isAktif, status: form.isAktif ? '1' : '0',
         });
         showSuccess('Akun kas berhasil diperbarui');
       } else {

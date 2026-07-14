@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { returApi, pembelianApi, penjualanApi, masterDataApi, promoApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { returApi, pembelianApi, penjualanApi, masterDataApi, promoApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
+import type { AkunKas } from '@/types/kas';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   PlusIcon,
@@ -175,6 +176,8 @@ export default function ReturPage() {
   const [searchRefText, setSearchRefText] = useState('');
   const [alasanRetur, setAlasanRetur] = useState('');
   const [metodePengembalian, setMetodePengembalian] = useState('cash');
+  const [akunKasId, setAkunKasId] = useState<number | null>(null);
+  const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
   const [potonganRetur, setPotonganRetur] = useState(0);
   const [persenPotonganRetur, setPersenPotonganRetur] = useState(0);
   const [details, setDetails] = useState<any[]>([]);
@@ -253,6 +256,16 @@ export default function ReturPage() {
     const t = setTimeout(() => setSearch(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
+
+  // Daftar rekening (akun kas tipe BANK) untuk pilihan tujuan transfer/QRIS.
+  useEffect(() => {
+    akunKasApi.getAktif()
+      .then(res => {
+        const list = ((res as any)?.data ?? []) as AkunKas[];
+        setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+      })
+      .catch(() => { /* fallback: dropdown rekening kosong */ });
+  }, []);
 
   // Ambil konfigurasi tarif (pajak%) sekali saat mount untuk kalkulasi realtime.
   useEffect(() => {
@@ -414,6 +427,11 @@ export default function ReturPage() {
 
   const handleReviewConfirm = async () => {
     if (!reviewRetur || !selectedRef) return;
+    // Saat retur diselesaikan (lunas), dana benar-benar berpindah → rekening wajib untuk transfer/QRIS.
+    if (reviewStatus === 'lunas' && (metodePengembalian === 'transfer' || metodePengembalian === 'qris') && !akunKasId) {
+      showError('Pilih rekening sumber dana untuk metode transfer/QRIS');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const activeDetails = details.filter(d => d.jumlah > 0);
@@ -427,7 +445,9 @@ export default function ReturPage() {
         // ── Edit: 1x update dengan status terpilih ──
         await returApi.updateNew({
           id: editingRetur.id,
-          alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+          alasanRetur, metodePengembalian,
+          akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+          potonganRetur, persenPotonganRetur,
           statusRetur: reviewStatus,
           details: detailPayload,
         });
@@ -437,7 +457,9 @@ export default function ReturPage() {
           tipeRetur,
           referensiId: selectedRef.id,
           referensiKode: tipeRetur === 'penjualan' ? (selectedRef as PenjualanRef).noFaktur : (selectedRef as PembelianRef).kodePembelian,
-          alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+          alasanRetur, metodePengembalian,
+          akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+          potonganRetur, persenPotonganRetur,
           details: detailPayload,
         };
         if (tipeRetur === 'penjualan') payload.pelangganId = (selectedRef as PenjualanRef).pelangganId;
@@ -448,7 +470,9 @@ export default function ReturPage() {
         if (reviewStatus !== 'draft' && created?.id) {
           await returApi.updateNew({
             id: created.id,
-            alasanRetur, metodePengembalian, potonganRetur, persenPotonganRetur,
+            alasanRetur, metodePengembalian,
+            akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+            potonganRetur, persenPotonganRetur,
             statusRetur: reviewStatus,
             details: detailPayload,
           });
@@ -485,6 +509,7 @@ export default function ReturPage() {
     setTipeRetur(r.tipeRetur as 'penjualan' | 'pembelian');
     setAlasanRetur(r.alasanRetur || '');
     setMetodePengembalian(r.metodePengembalian || 'cash');
+    setAkunKasId(null);
     setPotonganRetur(r.potonganRetur || 0);
     setPersenPotonganRetur(r.persenPotonganRetur || 0);
     const mapped = (r.details || []).map((d: any) => ({
@@ -534,6 +559,7 @@ export default function ReturPage() {
     setDetails([]);
     setAlasanRetur('');
     setMetodePengembalian('cash');
+    setAkunKasId(null);
     setPotonganRetur(0);
     setPersenPotonganRetur(0);
     setReviewRetur(null);
@@ -1107,12 +1133,33 @@ export default function ReturPage() {
                   <div>
                     <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Metode Pengembalian</label>
                     <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
-                      value={metodePengembalian} onChange={e => setMetodePengembalian(e.target.value)}>
+                      value={metodePengembalian} onChange={e => {
+                        const m = e.target.value;
+                        setMetodePengembalian(m);
+                        if (m === 'cash') setAkunKasId(null);
+                      }}>
                       <option value="cash">💵 Cash / Tunai</option>
                       <option value="transfer">🏦 Transfer</option>
                       <option value="qris">📱 QRIS</option>
                     </select>
                   </div>
+                  {(metodePengembalian === 'transfer' || metodePengembalian === 'qris') && (
+                    <div>
+                      <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Rekening Sumber Dana</label>
+                      <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                        value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
+                        <option value="">— Pilih rekening —</option>
+                        {akunBankList.map(a => (
+                          <option key={a.id} value={a.id}>
+                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {akunBankList.length === 0 && (
+                        <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                      )}
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (Rp)</label>

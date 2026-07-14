@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { pembelianApi } from '@/lib/api';
+import { pembelianApi, akunKasApi } from '@/lib/api';
+import type { AkunKas } from '@/types/kas';
 import { showSuccess, showError } from '@/lib/toast';
 import { MagnifyingGlassIcon, EyeIcon, PlusIcon } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
@@ -107,8 +108,10 @@ export default function HutangSupplierPage() {
     tanggalCicil: new Date().toISOString().slice(0, 10),
     nominal: 0,
     metodePembayaran: 'TUNAI',
+    akunKasId: null as number | null,
     keterangan: '',
   });
+  const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Batal cicilan modal
@@ -161,6 +164,16 @@ export default function HutangSupplierPage() {
     return () => clearTimeout(timer);
   }, [inputSearch]);
 
+  // Daftar rekening (akun kas tipe BANK) untuk pilihan tujuan transfer/QRIS.
+  useEffect(() => {
+    akunKasApi.getAktif()
+      .then(res => {
+        const list = ((res as any)?.data ?? []) as AkunKas[];
+        setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+      })
+      .catch(() => { /* fallback: dropdown rekening kosong */ });
+  }, []);
+
   // ─── Angsuran ────────────────────────────────────────────────────────────────
 
   const openBayar = (item: PembelianHutang) => {
@@ -169,6 +182,7 @@ export default function HutangSupplierPage() {
       tanggalCicil: new Date().toISOString().slice(0, 10),
       nominal: 0,
       metodePembayaran: 'TUNAI',
+      akunKasId: null,
       keterangan: '',
     });
   };
@@ -178,6 +192,9 @@ export default function HutangSupplierPage() {
     if (!angsuranForm.tanggalCicil) { showError('Tanggal angsuran wajib diisi'); return; }
     if (!angsuranForm.nominal || angsuranForm.nominal <= 0) { showError('Nominal angsuran harus lebih dari 0'); return; }
     if (!angsuranForm.metodePembayaran) { showError('Metode pembayaran wajib dipilih'); return; }
+    if ((angsuranForm.metodePembayaran === 'TRANSFER' || angsuranForm.metodePembayaran === 'QRIS') && !angsuranForm.akunKasId) {
+      showError('Pilih rekening tujuan untuk metode transfer/QRIS'); return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -185,6 +202,7 @@ export default function HutangSupplierPage() {
         tanggalCicil: `${angsuranForm.tanggalCicil}T00:00:00`,
         nominal: angsuranForm.nominal,
         metodePembayaran: angsuranForm.metodePembayaran,
+        akunKasId: angsuranForm.metodePembayaran === 'TUNAI' ? undefined : (angsuranForm.akunKasId ?? undefined),
         keterangan: angsuranForm.keterangan || undefined,
       });
       showSuccess('Angsuran berhasil ditambahkan');
@@ -590,13 +608,33 @@ export default function HutangSupplierPage() {
                   <select
                     className="input-field"
                     value={angsuranForm.metodePembayaran}
-                    onChange={e => setAngsuranForm(prev => ({ ...prev, metodePembayaran: e.target.value }))}
+                    onChange={e => setAngsuranForm(prev => ({ ...prev, metodePembayaran: e.target.value, akunKasId: e.target.value === 'TUNAI' ? null : prev.akunKasId }))}
                   >
                     <option value="TUNAI">💵 Tunai</option>
                     <option value="TRANSFER">🏦 Transfer</option>
                     <option value="QRIS">📱 QRIS</option>
                   </select>
                 </div>
+                {(angsuranForm.metodePembayaran === 'TRANSFER' || angsuranForm.metodePembayaran === 'QRIS') && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Rekening Tujuan <span className="text-red-500">*</span></label>
+                    <select
+                      className="input-field"
+                      value={angsuranForm.akunKasId ?? ''}
+                      onChange={e => setAngsuranForm(prev => ({ ...prev, akunKasId: e.target.value ? Number(e.target.value) : null }))}
+                    >
+                      <option value="">— Pilih rekening —</option>
+                      {akunBankList.map(a => (
+                        <option key={a.id} value={a.id}>
+                          {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {akunBankList.length === 0 && (
+                      <p className="text-[11px] text-red-500 mt-1 font-semibold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                    )}
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Keterangan</label>
                   <textarea

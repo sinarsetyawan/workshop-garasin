@@ -4,7 +4,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { refundApi, transaksiApi, masterDataApi, promoApi, cabangApi, perusahaanApi } from '@/lib/api';
+import { refundApi, transaksiApi, masterDataApi, promoApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
+import type { AkunKas } from '@/types/kas';
 import { useAuth } from '@/contexts/AuthContext';
 import { Transaksi } from '@/lib/types';
 import {
@@ -118,6 +119,8 @@ export default function RefundPage() {
 
     const [alasan, setAlasan] = useState('');
     const [metodePengembalian, setMetodePengembalian] = useState('cash');
+    const [akunKasId, setAkunKasId] = useState<number | null>(null);
+    const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
     const [totalRefundPotongan, setTotalRefundPotongan] = useState(0);
     const [persenRefundPotongan, setPersenRefundPotongan] = useState(0);
     const [details, setDetails] = useState<any[]>([]);
@@ -194,6 +197,16 @@ export default function RefundPage() {
         const t = setTimeout(() => setSearch(inputSearch), 500);
         return () => clearTimeout(t);
     }, [inputSearch]);
+
+    // Daftar rekening (akun kas tipe BANK) untuk pilihan sumber dana transfer/QRIS.
+    useEffect(() => {
+        akunKasApi.getAktif()
+            .then(res => {
+                const list = ((res as any)?.data ?? []) as AkunKas[];
+                setAkunBankList(list.filter(a => a.tipe === 'BANK'));
+            })
+            .catch(() => { /* fallback: dropdown rekening kosong */ });
+    }, []);
 
     // Ambil konfigurasi tarif (pajak%) sekali saat mount untuk kalkulasi realtime.
     useEffect(() => {
@@ -399,6 +412,11 @@ export default function RefundPage() {
 
     const handleReviewConfirm = async () => {
         if (!reviewRefund || !selectedRef) return;
+        // Saat refund diselesaikan (lunas), dana benar-benar keluar → rekening wajib untuk transfer/QRIS.
+        if (reviewStatus === 'lunas' && (metodePengembalian === 'transfer' || metodePengembalian === 'qris') && !akunKasId) {
+            showError('Pilih rekening sumber dana untuk metode transfer/QRIS');
+            return;
+        }
         setIsSubmitting(true);
         try {
             const activeDetails = details.filter(d => d.jumlah > 0);
@@ -413,7 +431,9 @@ export default function RefundPage() {
                 // ── Edit: 1x update dengan status terpilih ──
                 await refundApi.update({
                     id: editingRefund.id,
-                    alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
+                    alasan, metodePengembalian,
+                    akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+                    totalRefundPotongan, persenRefundPotongan,
                     status: reviewStatus,
                     details: detailPayload,
                 });
@@ -421,14 +441,18 @@ export default function RefundPage() {
                 // ── Buat baru: create (status draft) lalu update bila status final dipilih ──
                 const res: any = await refundApi.create({
                     transaksiId: selectedRef.id,
-                    alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
+                    alasan, metodePengembalian,
+                    akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+                    totalRefundPotongan, persenRefundPotongan,
                     details: detailPayload,
                 });
                 const created = res?.data;
                 if (reviewStatus !== 'draft' && created?.id) {
                     await refundApi.update({
                         id: created.id,
-                        alasan, metodePengembalian, totalRefundPotongan, persenRefundPotongan,
+                        alasan, metodePengembalian,
+                        akunKasId: metodePengembalian === 'cash' ? undefined : (akunKasId ?? undefined),
+                        totalRefundPotongan, persenRefundPotongan,
                         status: reviewStatus,
                         details: detailPayload,
                     });
@@ -464,6 +488,7 @@ export default function RefundPage() {
         setEditingRefund(r);
         setAlasan(r.alasan || '');
         setMetodePengembalian(r.metodePengembalian || 'cash');
+        setAkunKasId(null);
         setTotalRefundPotongan(r.totalRefundPotongan || 0);
         setPersenRefundPotongan(r.persenRefundPotongan || 0);
 
@@ -507,6 +532,7 @@ export default function RefundPage() {
         setDetails([]);
         setAlasan('');
         setMetodePengembalian('cash');
+        setAkunKasId(null);
         setTotalRefundPotongan(0);
         setPersenRefundPotongan(0);
         setReviewRefund(null);
@@ -1053,12 +1079,33 @@ export default function RefundPage() {
                                     <div>
                                         <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Metode Pengembalian</label>
                                         <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
-                                            value={metodePengembalian} onChange={e => setMetodePengembalian(e.target.value)}>
+                                            value={metodePengembalian} onChange={e => {
+                                                const m = e.target.value;
+                                                setMetodePengembalian(m);
+                                                if (m === 'cash') setAkunKasId(null);
+                                            }}>
                                             <option value="cash">💵 Cash / Tunai</option>
                                             <option value="transfer">🏦 Transfer</option>
                                             <option value="qris">📱 QRIS</option>
                                         </select>
                                     </div>
+                                    {(metodePengembalian === 'transfer' || metodePengembalian === 'qris') && (
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Rekening Sumber Dana</label>
+                                            <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
+                                                value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
+                                                <option value="">— Pilih rekening —</option>
+                                                {akunBankList.map(a => (
+                                                    <option key={a.id} value={a.id}>
+                                                        {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {akunBankList.length === 0 && (
+                                                <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                                            )}
+                                        </div>
+                                    )}
                                     <div className="grid grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Potongan (Rp)</label>
