@@ -46,6 +46,8 @@ export interface MutasiKas {
   keterangan?: string | null;
   status: 'ACTIVE' | 'REVERSED';
   reversalOfId?: number | null;
+  createdBy?: number | null;
+  createdByNama?: string | null;
   createdAt?: string;
 }
 

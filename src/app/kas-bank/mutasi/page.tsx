@@ -150,21 +150,24 @@ export default function MutasiKasPage() {
                       <th className="table-header">Akun</th>
                       <th className="table-header">Kategori</th>
                       <th className="table-header">Referensi</th>
+                      <th className="table-header">Keterangan</th>
                       <th className="table-header">Arah</th>
                       <th className="table-header text-right">Nominal</th>
                       <th className="table-header text-right">Saldo Sesudah</th>
+                      <th className="table-header">Oleh</th>
                       <th className="table-header">Status</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {list.length === 0 ? (
-                      <tr><td colSpan={8} className="table-cell text-center py-8 text-gray-500">Belum ada mutasi</td></tr>
+                      <tr><td colSpan={10} className="table-cell text-center py-8 text-gray-500">Belum ada mutasi</td></tr>
                     ) : list.map(m => (
                       <tr key={m.id} className="hover:bg-gray-50">
                         <td className="table-cell text-sm">{formatDateTime(m.tanggal)}</td>
                         <td className="table-cell text-sm">{m.akunKasNama || '-'}</td>
                         <td className="table-cell text-sm">{m.kategoriKasNama || '-'}</td>
                         <td className="table-cell text-xs text-gray-500">{m.referensiTipe || '-'}</td>
+                        <td className="table-cell text-sm text-gray-600 max-w-xs truncate" title={m.keterangan || undefined}>{m.keterangan || '-'}</td>
                         <td className="table-cell">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${arahBadge(m.arah).className}`}>{arahBadge(m.arah).label}</span>
                         </td>
@@ -172,6 +175,7 @@ export default function MutasiKasPage() {
                           {m.arah === 'MASUK' ? '+' : '-'}{formatCurrency(m.nominal)}
                         </td>
                         <td className="table-cell text-right text-sm">{formatCurrency(m.saldoSesudah)}</td>
+                        <td className="table-cell text-sm text-gray-600">{m.createdByNama || (m.createdBy ? `User #${m.createdBy}` : '-')}</td>
                         <td className="table-cell">
                           <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadge(m.status).className}`}>{statusBadge(m.status).label}</span>
                         </td>
