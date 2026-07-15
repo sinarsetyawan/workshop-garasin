@@ -1407,6 +1407,10 @@ export const roleApi = {
   update: (data: { id: number; name: string; description?: string; permissionIds: number[] }) =>
     apiClient.post('/role/update-role', data),
   delete: (id: number) => apiClient.delete(`/role/${id}`),
+  // Override permission role bawaan untuk tenant aktif (Owner/SuperAdmin).
+  saveOverride: (data: { roleId: number; permissionIds: number[] }) =>
+    apiClient.post('/role/override', data),
+  resetOverride: (roleId: number) => apiClient.delete(`/role/${roleId}/override`),
 };
 
 // Permission API

@@ -7,9 +7,7 @@ import { roleApi, permissionApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  PlusIcon,
   PencilIcon,
-  TrashIcon,
   MagnifyingGlassIcon,
   XMarkIcon,
 } from '@/components/Icons';
@@ -27,6 +25,8 @@ interface Role {
   name: string;
   description: string;
   permissions: Permission[];
+  // true bila permission role ini berasal dari override khusus tenant aktif.
+  overridden?: boolean;
 }
 
 interface PaginationInfo {
@@ -60,6 +60,10 @@ const GROUP_LABELS: Record<string, string> = {
   ROLE: 'Role & Akses',
 };
 
+// Role yang tidak boleh di-override per tenant (menghindari self-lockout).
+const NON_OVERRIDABLE = new Set(['owner', 'superadmin']);
+const isOverridable = (name: string) => !NON_OVERRIDABLE.has((name ?? '').toLowerCase());
+
 const prefixOf = (code: string) => code.split('_')[0];
 
 const labelOfPrefix = (prefix: string) => GROUP_LABELS[prefix] ?? prefix;
@@ -78,10 +82,9 @@ const groupPermissions = (perms: Permission[]) => {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function RolePage() {
-  const { hasPermission } = useAuth();
-  const canCreate = hasPermission('ROLE_CREATE');
-  const canUpdate = hasPermission('ROLE_UPDATE');
-  const canDelete = hasPermission('ROLE_DELETE');
+  const { user, isSuperAdmin } = useAuth();
+  // Override akses role per-tenant hanya untuk Owner & SuperAdmin.
+  const canManage = isSuperAdmin || user?.roleNama === 'Owner';
 
   const [roleList, setRoleList] = useState<Role[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -107,9 +110,7 @@ export default function RolePage() {
     permissionIds: [],
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
 
   const groupedPermissions = useMemo(() => groupPermissions(allPermissions), [allPermissions]);
   const selectedSet = useMemo(() => new Set(formData.permissionIds), [formData.permissionIds]);
@@ -180,12 +181,6 @@ export default function RolePage() {
     setShowModal(false);
   };
 
-  const openCreate = () => {
-    setEditingRole(null);
-    setFormData({ name: '', description: '', permissionIds: [] });
-    setShowModal(true);
-  };
-
   const handleEdit = (item: Role) => {
     setEditingRole(item);
     setFormData({
@@ -222,33 +217,20 @@ export default function RolePage() {
     });
   };
 
+  // Simpan override permission untuk tenant aktif (bukan mengubah role global).
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim()) {
-      showError('Nama role wajib diisi');
-      return;
-    }
+    if (!editingRole) return;
 
     setIsSubmitting(true);
     try {
-      if (editingRole) {
-        await roleApi.update({
-          id: editingRole.id,
-          name: formData.name.trim(),
-          description: formData.description.trim(),
-          permissionIds: formData.permissionIds,
-        });
-        showSuccess('Role berhasil diperbarui');
-      } else {
-        await roleApi.create({
-          name: formData.name.trim(),
-          description: formData.description.trim(),
-          permissionIds: formData.permissionIds,
-        });
-        showSuccess('Role berhasil ditambahkan');
-      }
+      await roleApi.saveOverride({
+        roleId: editingRole.id,
+        permissionIds: formData.permissionIds,
+      });
+      showSuccess('Akses role berhasil disesuaikan untuk perusahaan ini');
       resetForm();
-      await loadRoles(editingRole ? pagination.currentPage : 1);
+      await loadRoles(pagination.currentPage);
     } catch (err: any) {
       showError(err.message || 'Terjadi kesalahan');
     } finally {
@@ -256,25 +238,19 @@ export default function RolePage() {
     }
   };
 
-  // ─── Delete ─────────────────────────────────────────────────────────────────
-
-  const handleDeleteConfirm = async () => {
-    if (deleteConfirmId === null) return;
-    setIsDeleting(true);
+  // Kembalikan role ke akses default (hapus override tenant).
+  const handleReset = async () => {
+    if (!editingRole) return;
+    setIsResetting(true);
     try {
-      await roleApi.delete(deleteConfirmId);
-      showSuccess('Role berhasil dihapus');
-      setDeleteConfirmId(null);
-      const newPage =
-        roleList.length === 1 && pagination.currentPage > 1
-          ? pagination.currentPage - 1
-          : pagination.currentPage;
-      await loadRoles(newPage);
+      await roleApi.resetOverride(editingRole.id);
+      showSuccess('Akses role dikembalikan ke default');
+      resetForm();
+      await loadRoles(pagination.currentPage);
     } catch (err: any) {
-      showError(err.message || 'Gagal menghapus role');
-      setDeleteConfirmId(null);
+      showError(err.message || 'Gagal mengembalikan ke default');
     } finally {
-      setIsDeleting(false);
+      setIsResetting(false);
     }
   };
 
@@ -289,14 +265,11 @@ export default function RolePage() {
           <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-3">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Role & Akses</h1>
-              <p className="text-gray-600 text-sm">Kelola role beserta permission yang dimiliki</p>
+              <p className="text-gray-600 text-sm">
+                Sesuaikan akses tiap role untuk perusahaan ini. Default mengikuti sistem;
+                perubahan hanya berlaku untuk perusahaan Anda.
+              </p>
             </div>
-            {canCreate && (
-              <button onClick={openCreate} className="btn-primary flex items-center">
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Role
-              </button>
-            )}
           </div>
 
           {/* Filter */}
@@ -331,13 +304,14 @@ export default function RolePage() {
                         <th className="table-header">Nama Role</th>
                         <th className="table-header">Deskripsi</th>
                         <th className="table-header">Jumlah Permission</th>
+                        <th className="table-header">Status</th>
                         <th className="table-header">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {roleList.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada role yang ditemukan' : 'Belum ada role'}
                           </td>
                         </tr>
@@ -359,26 +333,29 @@ export default function RolePage() {
                               </span>
                             </td>
                             <td className="table-cell">
-                              <div className="flex space-x-2">
-                                {canUpdate && (
-                                  <button
-                                    onClick={() => handleEdit(item)}
-                                    className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                    title="Edit"
-                                  >
-                                    <PencilIcon className="h-4 w-4" />
-                                  </button>
-                                )}
-                                {canDelete && (
-                                  <button
-                                    onClick={() => setDeleteConfirmId(item.id)}
-                                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                    title="Hapus"
-                                  >
-                                    <TrashIcon className="h-4 w-4" />
-                                  </button>
-                                )}
-                              </div>
+                              {item.overridden ? (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">
+                                  Override tenant ini
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+                                  Default
+                                </span>
+                              )}
+                            </td>
+                            <td className="table-cell">
+                              {canManage && isOverridable(item.name) ? (
+                                <button
+                                  onClick={() => handleEdit(item)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                  title="Sesuaikan akses role untuk perusahaan ini"
+                                >
+                                  <PencilIcon className="h-4 w-4" />
+                                  Sesuaikan Akses
+                                </button>
+                              ) : (
+                                <span className="text-xs text-gray-400">—</span>
+                              )}
                             </td>
                           </tr>
                         ))
@@ -405,15 +382,23 @@ export default function RolePage() {
                             {item.permissions?.length ?? 0}
                           </span>
                         </div>
-                        <div className="pt-2 mt-2 border-t border-gray-100 flex justify-end gap-1">
-                          {canUpdate && (
-                            <button onClick={() => handleEdit(item)} className="p-1 text-blue-600 hover:bg-blue-50 rounded">
-                              <PencilIcon className="h-3.5 w-3.5" />
-                            </button>
+                        <div className="pt-2 mt-2 border-t border-gray-100 flex items-center justify-between gap-1">
+                          {item.overridden ? (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-700">
+                              Override tenant ini
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-600">
+                              Default
+                            </span>
                           )}
-                          {canDelete && (
-                            <button onClick={() => setDeleteConfirmId(item.id)} className="p-1 text-red-600 hover:bg-red-50 rounded">
-                              <TrashIcon className="h-3.5 w-3.5" />
+                          {canManage && isOverridable(item.name) && (
+                            <button
+                              onClick={() => handleEdit(item)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded"
+                            >
+                              <PencilIcon className="h-3.5 w-3.5" />
+                              Sesuaikan
                             </button>
                           )}
                         </div>
@@ -452,8 +437,8 @@ export default function RolePage() {
           </div>
         </div>
 
-        {/* ── Modal Tambah / Edit ── */}
-        {showModal && (
+        {/* ── Modal Sesuaikan Akses (override per-tenant) ── */}
+        {showModal && editingRole && (
           <div className="modal-overlay" onClick={resetForm}>
             <div
               className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl mx-4 overflow-hidden flex flex-col max-h-[90vh]"
@@ -464,11 +449,14 @@ export default function RolePage() {
                 <div className="flex items-start justify-between mb-2">
                   <div>
                     <span className="text-xs font-semibold text-indigo-200 tracking-widest uppercase">
-                      {editingRole ? 'Edit Role' : 'Tambah Role'}
+                      Sesuaikan Akses
                     </span>
                     <h2 className="text-2xl font-bold text-white mt-1">
-                      {editingRole ? editingRole.name : 'Role Baru'}
+                      {editingRole.name}
                     </h2>
+                    {editingRole.description && (
+                      <p className="text-sm text-indigo-100 mt-1">{editingRole.description}</p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -482,33 +470,12 @@ export default function RolePage() {
 
               <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-                  {/* Nama */}
-                  <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                      Nama Role <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      className="input-field"
-                      placeholder="Contoh: Kasir"
-                      value={formData.name}
-                      onChange={e => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                    />
-                  </div>
-
-                  {/* Deskripsi */}
-                  <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">
-                      Deskripsi
-                    </label>
-                    <textarea
-                      className="input-field"
-                      placeholder="Deskripsi singkat role"
-                      rows={2}
-                      value={formData.description}
-                      onChange={e => setFormData(prev => ({ ...prev, description: e.target.value }))}
-                    />
+                  {/* Info override */}
+                  <div className="rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-800">
+                    Perubahan permission di bawah hanya berlaku untuk <b>perusahaan ini</b>,
+                    tidak memengaruhi perusahaan lain. {editingRole.overridden
+                      ? 'Role ini sudah memakai akses khusus (override).'
+                      : 'Role ini masih memakai akses default sistem.'}
                   </div>
 
                   {/* Permission picker */}
@@ -595,48 +562,34 @@ export default function RolePage() {
                 </div>
 
                 {/* Footer */}
-                <div className="px-5 pb-5 pt-3 border-t border-gray-100 flex-shrink-0 flex gap-3">
+                <div className="px-5 pb-5 pt-3 border-t border-gray-100 flex-shrink-0 flex flex-col sm:flex-row gap-3">
+                  {editingRole.overridden && (
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      disabled={isSubmitting || isResetting}
+                      className="sm:flex-1 py-3 rounded-2xl border border-amber-200 text-sm font-semibold text-amber-700 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                    >
+                      {isResetting ? 'Mengembalikan...' : 'Reset ke default'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={resetForm}
-                    disabled={isSubmitting}
-                    className="flex-1 py-3 rounded-2xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                    disabled={isSubmitting || isResetting}
+                    className="sm:flex-1 py-3 rounded-2xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors disabled:opacity-50"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
-                    disabled={isSubmitting}
-                    className="flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled={isSubmitting || isResetting}
+                    className="sm:flex-1 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    {isSubmitting ? 'Menyimpan...' : editingRole ? 'Perbarui' : 'Simpan'}
+                    {isSubmitting ? 'Menyimpan...' : 'Simpan Override'}
                   </button>
                 </div>
               </form>
-            </div>
-          </div>
-        )}
-
-        {/* ── Modal Konfirmasi Hapus ── */}
-        {deleteConfirmId !== null && (
-          <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>
-            <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
-              <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
-              <p className="text-gray-600 mb-6">
-                Apakah Anda yakin ingin menghapus role ini? Tindakan ini tidak dapat dibatalkan dan akan gagal jika role masih digunakan oleh user.
-              </p>
-              <div className="flex justify-end space-x-3">
-                <button onClick={() => setDeleteConfirmId(null)} className="btn-secondary" disabled={isDeleting}>
-                  Batal
-                </button>
-                <button
-                  onClick={handleDeleteConfirm}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
-                  disabled={isDeleting}
-                >
-                  {isDeleting ? 'Menghapus...' : 'Hapus'}
-                </button>
-              </div>
             </div>
           </div>
         )}
