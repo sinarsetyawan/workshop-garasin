@@ -84,3 +84,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# runtime service artifacts (start.sh/stop.sh)
+app.pid
+app.log
