@@ -19,6 +19,9 @@ interface SubMenuItem {
   title: string;
   href: string;
   permission?: string;
+  // Menu platform-level: hanya tampil untuk SuperAdmin. Sumber harus konsisten
+  // dengan SUPERADMIN_ROUTES di ProtectedRoute.tsx.
+  superAdminOnly?: boolean;
 }
 
 interface MenuItem {
@@ -28,6 +31,7 @@ interface MenuItem {
   permission?: string;
   hasSubmenu?: boolean;
   submenu?: SubMenuItem[];
+  superAdminOnly?: boolean;
 }
 
 const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProps) => {
@@ -263,7 +267,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       submenu: [
         { title: 'Kategori Barang', href: '/master/barang', permission: 'MENU_MASTER_KATEGORI' },
         { title: 'Daftar Kendaraan', href: '/master/kendaraan', permission: 'MENU_MASTER_KENDARAAN' },
-        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER' },
+        { title: 'Parameter', href: '/master/parameter', permission: 'MENU_MASTER_PARAMETER', superAdminOnly: true },
         { title: 'Loket', href: '/master/loket', permission: 'MENU_MASTER_LOKET' },
         { title: 'Pajak', href: '/master/pajak', permission: 'MENU_MASTER_PAJAK' }
       ],
@@ -424,6 +428,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       title: 'Perusahaan',
       href: '/perusahaan',
       permission: 'MENU_PERUSAHAAN',
+      superAdminOnly: true,
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
@@ -434,6 +439,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       title: 'User Lintas Perusahaan',
       href: '/user-perusahaan',
       permission: 'USER_LINTAS_PERUSAHAAN',
+      superAdminOnly: true,
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 21a9 9 0 100-18 9 9 0 000 18zm0 0c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3M3 12h18" />
@@ -484,10 +490,13 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
   ];
 
   const visibleMenu: MenuItem[] = menuItems
+    .filter((item: MenuItem) => !item.superAdminOnly || isSuperAdmin)
     .filter((item: MenuItem) => !item.permission || hasPermission(item.permission))
     .map((item: MenuItem) => {
       if (item.submenu) {
-        const filteredSub = item.submenu.filter((s: SubMenuItem) => !s.permission || hasPermission(s.permission));
+        const filteredSub = item.submenu
+          .filter((s: SubMenuItem) => !s.superAdminOnly || isSuperAdmin)
+          .filter((s: SubMenuItem) => !s.permission || hasPermission(s.permission));
         return { ...item, submenu: filteredSub };
       }
       return item;

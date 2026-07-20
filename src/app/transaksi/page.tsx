@@ -128,6 +128,11 @@ export default function TransaksiPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [detailTransaksi, setDetailTransaksi] = useState<Transaksi | null>(null);
 
+  // Modal "Ubah Status" (mekanik) — hanya status pengerjaan + keterangan.
+  const [statusModalItem, setStatusModalItem] = useState<Transaksi | null>(null);
+  const [statusForm, setStatusForm] = useState<{ statusServis: string; keterangan: string }>({ statusServis: 'proses', keterangan: '' });
+  const [isSavingStatus, setIsSavingStatus] = useState(false);
+
   // Promo klaim (dropdown searchable) — sumber dari /promo/evaluasi
   const [claimablePromos, setClaimablePromos] = useState<PromoValid[]>([]);
   const [isLoadingClaimable, setIsLoadingClaimable] = useState(false);
@@ -200,6 +205,8 @@ export default function TransaksiPage() {
   const canCreate = hasPermission('TRANSAKSI_CREATE');
   const canUpdate = hasPermission('TRANSAKSI_UPDATE');
   const canDelete = hasPermission('TRANSAKSI_DELETE');
+  // Mekanik: hanya boleh ubah status pengerjaan + keterangan (tanpa edit item/harga).
+  const canUpdateStatus = hasPermission('TRANSAKSI_STATUS_UPDATE');
   const [merchantHeader, setMerchantHeader] = useState<PrintData['merchant']>();
 
   useEffect(() => {
@@ -713,6 +720,31 @@ export default function TransaksiPage() {
     } finally { setIsDeleting(false); }
   };
 
+  // ─── Ubah Status (mekanik) ─────────────────────────────────────────────────
+  const openStatusModal = (item: Transaksi) => {
+    setStatusModalItem(item);
+    setStatusForm({
+      statusServis: item.statusServis === 'selesai' ? 'selesai' : 'proses',
+      keterangan: item.keterangan || '',
+    });
+  };
+
+  const handleSaveStatusServis = async () => {
+    if (!statusModalItem) return;
+    setIsSavingStatus(true);
+    try {
+      await transaksiApi.updateStatusServis(statusModalItem.id, {
+        statusServis: statusForm.statusServis,
+        keterangan: statusForm.keterangan,
+      });
+      showSuccess(`Status servis diubah menjadi "${statusForm.statusServis}"`);
+      setStatusModalItem(null);
+      await loadTransaksi(pagination.currentPage);
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengubah status servis');
+    } finally { setIsSavingStatus(false); }
+  };
+
   // ─── Printer helpers ───────────────────────────────────────────────────────
   // Konfigurasi printer diatur global lewat menu "Pengaturan Printer" (Sidebar).
   // Halaman ini hanya MEMBACA printer default dari key global lalu mencetak.
@@ -1188,6 +1220,11 @@ export default function TransaksiPage() {
                                 <button onClick={() => handleWhatsApp(item)} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all" title="Kirim WhatsApp">
                                   <WhatsAppIcon className="h-4 w-4" />
                                 </button>
+                                {canUpdateStatus && (
+                                <button onClick={() => openStatusModal(item)} className="p-2 text-gray-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" title="Ubah Status Pengerjaan">
+                                  <CheckCircleIcon className="h-4 w-4" />
+                                </button>
+                                )}
                                 {canUpdate && (
                                 <button onClick={() => openEdit(item)} className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" title="Edit">
                                   <PencilIcon className="h-4 w-4" />
@@ -1237,6 +1274,47 @@ export default function TransaksiPage() {
               <button onClick={handleDelete} disabled={isDeleting}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50">
                 {isDeleting ? 'Menghapus...' : 'Hapus'}
+              </button>
+            </div>
+          </Modal>
+
+          {/* Ubah Status Modal (mekanik) */}
+          <Modal
+            open={statusModalItem !== null}
+            onClose={() => setStatusModalItem(null)}
+            ariaLabel="Ubah Status Pengerjaan"
+            contentClassName="max-w-md"
+          >
+            <h2 className="text-lg font-bold text-gray-900 mb-1">Ubah Status Pengerjaan</h2>
+            <p className="text-xs text-gray-500 mb-4">{statusModalItem?.kodeTransaksi}</p>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1.5">Status Pengerjaan</label>
+                <select
+                  className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-amber-100 transition-all font-medium"
+                  value={statusForm.statusServis}
+                  onChange={e => setStatusForm(prev => ({ ...prev, statusServis: e.target.value }))}
+                >
+                  <option value="proses">🔧 Proses</option>
+                  <option value="selesai">✅ Selesai</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1.5">Keterangan</label>
+                <AutoGrowTextarea
+                  className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-amber-100 transition-all placeholder:text-gray-400 font-medium"
+                  rows={2}
+                  placeholder="Catatan pengerjaan (opsional)..."
+                  value={statusForm.keterangan}
+                  onChange={e => setStatusForm(prev => ({ ...prev, keterangan: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end space-x-3 mt-6">
+              <button onClick={() => setStatusModalItem(null)} className="btn-secondary" disabled={isSavingStatus}>Batal</button>
+              <button onClick={handleSaveStatusServis} disabled={isSavingStatus}
+                className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50">
+                {isSavingStatus ? 'Menyimpan...' : 'Simpan'}
               </button>
             </div>
           </Modal>

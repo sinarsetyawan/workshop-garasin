@@ -10,6 +10,7 @@ import EmailOtpGateModal from '@/components/EmailOtpGateModal';
 interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredPermission?: string;
+  superAdminOnly?: boolean;
 }
 
 // Map prefix path -> permission. Halaman yang tidak ada di map ini hanya butuh auth.
@@ -70,6 +71,22 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   // self-service, sementara role staf (mis. Mekanik) tidak memegang MENU_PROFILE.
 };
 
+// Halaman platform-level: hanya SuperAdmin, berapapun permission yang dipegang.
+// Permission code saja tidak cukup karena Owner bisa memberikannya lewat override
+// role per-tenant. Sumber harus konsisten dengan Sidebar.tsx (flag superAdminOnly).
+const SUPERADMIN_ROUTES: string[] = [
+  '/perusahaan',
+  '/user-perusahaan',
+  '/master/parameter',
+];
+
+function isSuperAdminRoute(pathname: string): boolean {
+  if (!pathname) return false;
+  return SUPERADMIN_ROUTES.some(
+    prefix => pathname === prefix || pathname.startsWith(prefix + '/')
+  );
+}
+
 function resolvePermissionFromPath(pathname: string): string | null {
   if (!pathname || pathname === '/') return null; // dashboard tidak digate path-based untuk hindari loop
   let bestPrefix: string | null = null;
@@ -83,15 +100,18 @@ function resolvePermissionFromPath(pathname: string): string | null {
   return bestPrefix ? ROUTE_PERMISSIONS[bestPrefix] : null;
 }
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission }) => {
-  const { isAuthenticated, isLoading, hasPermission, user, needsTenantSelection, needsOnboarding, needsOtpVerification, needsEmailVerification } = useAuth();
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermission, superAdminOnly }) => {
+  const { isAuthenticated, isLoading, hasPermission, isSuperAdmin, user, needsTenantSelection, needsOnboarding, needsOtpVerification, needsEmailVerification } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
   const pathPermission = resolvePermissionFromPath(pathname ?? '');
   const explicitOk = !requiredPermission || hasPermission(requiredPermission);
   const pathOk = !pathPermission || hasPermission(pathPermission);
-  const allowed = explicitOk && pathOk;
+  // hasPermission selalu true untuk SuperAdmin, jadi gate ini murni menambah
+  // pembatasan bagi non-superadmin dan tak akan pernah mengunci SuperAdmin.
+  const needsSuperAdmin = superAdminOnly || isSuperAdminRoute(pathname ?? '');
+  const allowed = explicitOk && pathOk && (!needsSuperAdmin || isSuperAdmin);
 
   useEffect(() => {
     if (isLoading) return;
@@ -111,7 +131,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
       showError('Anda tidak memiliki akses ke halaman ini');
       router.push('/');
     }
-  }, [isAuthenticated, isLoading, allowed, user, needsTenantSelection, needsOnboarding, router]);
+  }, [isAuthenticated, isLoading, allowed, isSuperAdmin, user, needsTenantSelection, needsOnboarding, router]);
 
   if (isLoading) {
     return (

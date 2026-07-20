@@ -1065,6 +1065,9 @@ export const transaksiApi = {
     kmServis?: number;
     keluhan?: string;
   }) => apiClient.post('/transaksi/update-transaksi', data),
+  // Update terbatas untuk mekanik: hanya status pengerjaan + keterangan.
+  updateStatusServis: (id: number, data: { statusServis: string; keterangan: string }) =>
+    apiClient.post(`/transaksi/${id}/status-servis`, data),
   delete: (id: number) => apiClient.delete(`/transaksi/${id}`),
   updateItems: (data: {
     id: number;

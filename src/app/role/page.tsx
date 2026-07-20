@@ -64,6 +64,15 @@ const GROUP_LABELS: Record<string, string> = {
 const NON_OVERRIDABLE = new Set(['owner', 'superadmin']);
 const isOverridable = (name: string) => !NON_OVERRIDABLE.has((name ?? '').toLowerCase());
 
+// Permission untuk menu platform-level; hanya SuperAdmin yang boleh mengaturnya.
+// Harus konsisten dengan SUPERADMIN_ROUTES di ProtectedRoute.tsx dan dengan
+// SUPERADMIN_ONLY_PERMISSIONS di RoleService.java (backend yang menegakkan).
+const SUPERADMIN_ONLY_PERMISSIONS = new Set([
+  'MENU_PERUSAHAAN',
+  'USER_LINTAS_PERUSAHAAN',
+  'MENU_MASTER_PARAMETER',
+]);
+
 const prefixOf = (code: string) => code.split('_')[0];
 
 const labelOfPrefix = (prefix: string) => GROUP_LABELS[prefix] ?? prefix;
@@ -112,8 +121,20 @@ export default function RolePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
 
-  const groupedPermissions = useMemo(() => groupPermissions(allPermissions), [allPermissions]);
+  // Permission platform-level disembunyikan dari picker saat mode non-superadmin.
+  const visiblePermissions = useMemo(
+    () => isSuperAdmin
+      ? allPermissions
+      : allPermissions.filter(p => !SUPERADMIN_ONLY_PERMISSIONS.has(p.code)),
+    [allPermissions, isSuperAdmin],
+  );
+  const groupedPermissions = useMemo(() => groupPermissions(visiblePermissions), [visiblePermissions]);
   const selectedSet = useMemo(() => new Set(formData.permissionIds), [formData.permissionIds]);
+  // Hanya hitung yang benar-benar terlihat agar angkanya cocok dengan checkbox.
+  const visibleSelectedCount = useMemo(
+    () => visiblePermissions.filter(p => selectedSet.has(p.id)).length,
+    [visiblePermissions, selectedSet],
+  );
 
   // ─── Load Data ─────────────────────────────────────────────────────────────
 
@@ -222,11 +243,23 @@ export default function RolePage() {
     e.preventDefault();
     if (!editingRole) return;
 
+    // Permission yang disembunyikan dari picker tidak boleh ikut terhapus hanya
+    // karena tidak pernah dirender. Payload = pilihan yang terlihat + permission
+    // tersembunyi yang sudah dimiliki role ini, dipertahankan apa adanya.
+    const visibleIds = new Set(visiblePermissions.map(p => p.id));
+    const hiddenExistingIds = (editingRole.permissions ?? [])
+      .filter(p => !visibleIds.has(p.id))
+      .map(p => p.id);
+    const permissionIds = Array.from(new Set([
+      ...formData.permissionIds.filter(id => visibleIds.has(id)),
+      ...hiddenExistingIds,
+    ]));
+
     setIsSubmitting(true);
     try {
       await roleApi.saveOverride({
         roleId: editingRole.id,
-        permissionIds: formData.permissionIds,
+        permissionIds,
       });
       showSuccess('Akses role berhasil disesuaikan untuk perusahaan ini');
       resetForm();
@@ -482,10 +515,10 @@ export default function RolePage() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-widest">
-                        Permission ({formData.permissionIds.length} terpilih)
+                        Permission ({visibleSelectedCount} terpilih)
                       </label>
                       <div className="text-xs text-gray-400">
-                        Total {allPermissions.length} permission tersedia
+                        Total {visiblePermissions.length} permission tersedia
                       </div>
                     </div>
 
@@ -494,7 +527,7 @@ export default function RolePage() {
                         <div className="loading-spinner mx-auto mb-2"></div>
                         <p className="text-xs text-gray-500">Memuat permission...</p>
                       </div>
-                    ) : allPermissions.length === 0 ? (
+                    ) : visiblePermissions.length === 0 ? (
                       <div className="text-center py-6 bg-gray-50 rounded-lg text-sm text-gray-500">
                         Tidak ada permission tersedia
                       </div>
