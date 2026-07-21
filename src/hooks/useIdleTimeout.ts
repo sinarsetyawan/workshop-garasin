@@ -1,9 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { IDLE_TIMEOUT_MS, WARNING_DURATION_MS } from '@/lib/idleConfig';
 
-export const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 menit
-export const WARNING_DURATION_MS = 60 * 1000; // 1 menit
+// Durasi dibaca dari env (lihat @/lib/idleConfig) — default 60 menit / 60 detik.
+// Di-re-export agar pemanggil lama yang mengimpor dari sini tetap jalan.
+export { IDLE_TIMEOUT_MS, WARNING_DURATION_MS };
+
 const ACTIVITY_THROTTLE_MS = 1000; // throttle event aktivitas (1 detik)
 const TICK_INTERVAL_MS = 1000; // cek tiap 1 detik
 const STORAGE_KEY = 'idle:lastActivity';

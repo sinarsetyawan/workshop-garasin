@@ -58,7 +58,7 @@ export default function IdleWarningModal({
             {formatMmSs(countdownSec)}
           </div>
           <p className="text-xs text-gray-500">
-            Klik <span className="font-semibold">Tetap Login</span> untuk melanjutkan sesi.
+            Klik <span className="font-semibold">Tetap di halaman ini</span> untuk melanjutkan sesi.
           </p>
         </div>
 
@@ -69,15 +69,15 @@ export default function IdleWarningModal({
               onClick={onLogout}
               className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100 transition-colors"
             >
-              Logout Sekarang
+              Logout
             </button>
             <button
               ref={stayBtnRef}
               type="button"
               onClick={onStay}
-              className="px-4 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 transition-colors"
+              className="px-4 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 transition-colors whitespace-nowrap"
             >
-              Tetap Login
+              Tetap di halaman ini
             </button>
           </div>
         </div>
