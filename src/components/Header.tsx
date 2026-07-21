@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowRightOnRectangleIcon } from './Icons';
 import { usePathname } from 'next/navigation';
@@ -122,9 +123,136 @@ function CompanySwitcher() {
   );
 }
 
+// Konfirmasi sebelum logout agar sesi tidak terputus karena salah klik.
+function LogoutConfirmModal({
+  open,
+  loading,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  loading: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const cancelBtnRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // onCancel disimpan di ref agar effect di bawah tidak re-run tiap parent
+  // render (yang akan merebut fokus berulang) — pola sama dengan ui/Modal.
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  });
+
+  // Auto-focus tombol batal (aksi paling aman), Esc untuk menutup, dan Tab
+  // dikurung di dalam modal supaya fokus tidak lolos ke elemen di belakang.
+  useEffect(() => {
+    if (!open) return;
+
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    cancelBtnRef.current?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCancelRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !cardRef.current) return;
+      const focusables = cardRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      previouslyFocused?.focus();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  // Di-portal ke body: <header> induknya punya `sticky z-30` yang membuat
+  // stacking context sendiri, sehingga z-[9999] di dalamnya tetap kalah dari
+  // sidebar dan overlay tidak menerima klik.
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-title"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      onClick={onCancel}
+    >
+      <div
+        ref={cardRef}
+        className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-col items-center bg-gradient-to-br from-rose-500 to-red-600 px-6 py-6 text-center text-white">
+          <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-white/20 ring-4 ring-white/10">
+            <ArrowRightOnRectangleIcon className="h-7 w-7" />
+          </div>
+          <h2 id="logout-title" className="text-lg font-bold">
+            Keluar dari akun?
+          </h2>
+          <p className="mt-1 text-sm text-rose-50/90">Anda perlu login kembali untuk mengakses sistem.</p>
+        </div>
+
+        <div className="border-t border-gray-200 bg-gray-50 px-6 py-4">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+            <button
+              ref={cancelBtnRef}
+              type="button"
+              onClick={onCancel}
+              disabled={loading}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 disabled:opacity-60"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              onClick={onConfirm}
+              disabled={loading}
+              className="flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
+            >
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {loading ? 'Keluar…' : 'Ya, Logout'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 const Header = ({ onMenuClick }: HeaderProps) => {
   const { user, logout } = useAuth();
   const pathname = usePathname();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // AuthContext.logout menelan error-nya sendiri dan selalu diakhiri redirect
+  // ke /login, jadi tidak ada jalur gagal yang perlu ditangani di sini —
+  // spinner menyala sampai browser berpindah halaman.
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await logout();
+  };
 
   // Simple breadcrumb logic
   const getPageTitle = () => {
@@ -171,7 +299,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
           </div>
 
           <button
-            onClick={() => logout()}
+            onClick={() => setConfirmLogout(true)}
             className="flex items-center space-x-2 rounded-lg p-2 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors ml-2"
             title="Logout"
           >
@@ -180,6 +308,13 @@ const Header = ({ onMenuClick }: HeaderProps) => {
           </button>
         </div>
       </div>
+
+      <LogoutConfirmModal
+        open={confirmLogout}
+        loading={loggingOut}
+        onCancel={() => !loggingOut && setConfirmLogout(false)}
+        onConfirm={handleLogout}
+      />
     </header>
   );
 };
