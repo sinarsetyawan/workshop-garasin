@@ -140,6 +140,22 @@ const statusLabel = (status: string) => {
   }
 };
 
+// Status langganan platform yang perlu peringatan + ajakan membayar di halaman ini.
+const PLATFORM_WARNING: Record<string, { title: string; className: string }> = {
+  GRACE_PERIOD: {
+    title: '⚠ Masa toleransi berlaku — tagihan belum dilunasi',
+    className: 'bg-amber-50 border-amber-200 text-amber-700',
+  },
+  EXPIRED_LIMITED: {
+    title: '⚠ Akses terbatas — langganan kedaluwarsa',
+    className: 'bg-orange-50 border-orange-200 text-orange-700',
+  },
+  SUSPENDED: {
+    title: '✕ Akun ditangguhkan — tagihan belum dilunasi',
+    className: 'bg-red-50 border-red-200 text-red-700',
+  },
+};
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function TagihanPlatformPage() {
@@ -422,6 +438,19 @@ export default function TagihanPlatformPage() {
               <p className="text-gray-600">Kelola tagihan fee platform per periode bulan/tahun.</p>
             </div>
           </div>
+
+          {/* Peringatan langganan — tetap bisa membayar meski sudah lewat masa toleransi */}
+          {PLATFORM_WARNING[user?.statusPlatform ?? ''] && (
+            <div className={`card border ${PLATFORM_WARNING[user!.statusPlatform!].className}`}>
+              <p className="font-semibold text-sm">
+                {PLATFORM_WARNING[user!.statusPlatform!].title}
+              </p>
+              <p className="text-xs mt-0.5">
+                Lunasi tagihan di bawah ini untuk memulihkan akses penuh. Pembayaran yang berhasil
+                otomatis mengaktifkan kembali perusahaan Anda.
+              </p>
+            </div>
+          )}
 
           {/* Filter */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">

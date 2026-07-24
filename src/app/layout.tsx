@@ -1,11 +1,18 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from '@/contexts/AuthContext';
 import { SuperAdminProvider } from '@/contexts/SuperAdminContext';
 import { AppToaster } from '@/components/Toast';
 import SessionProvider from '@/components/SessionProvider';
 import AuthGate from '@/components/AuthGate';
-import { SITE_URL, SITE_NAME, SITE_TAGLINE, SITE_DESCRIPTION } from '@/lib/site';
+import {
+  SITE_URL,
+  SITE_NAME,
+  SITE_TAGLINE,
+  SITE_DESCRIPTION,
+  WA_SALES,
+  EMAIL_SALES,
+} from '@/lib/site';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -18,6 +25,9 @@ export const metadata: Metadata = {
   keywords: [
     'Garasin', 'aplikasi bengkel', 'software bengkel', 'manajemen bengkel',
     'antrian bengkel', 'kasir bengkel', 'sistem bengkel', 'garasi indonesia',
+    'aplikasi bengkel mobil', 'aplikasi bengkel motor', 'software bengkel gratis',
+    'aplikasi booking servis', 'antrian online bengkel', 'aplikasi kasir bengkel',
+    'laporan keuangan bengkel', 'stok sparepart', 'bengkel multi cabang',
   ],
   alternates: { canonical: '/' },
   openGraph: {
@@ -27,15 +37,34 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
-    images: [{ url: '/logo.png', width: 512, height: 512, alt: SITE_NAME }],
+    // Gambar OG dibangkitkan oleh app/opengraph-image.tsx (1200×630).
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: `${SITE_NAME} — ${SITE_TAGLINE}`,
     description: SITE_DESCRIPTION,
-    images: ['/logo.png'],
+  },
+  // Izinkan Google menampilkan pratinjau gambar besar & cuplikan teks panjang —
+  // syarat agar hasil pencarian tampil kaya (rich result).
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
   icons: { icon: '/logo.png' },
+  formatDetection: { telephone: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#293aa1',
+  width: 'device-width',
+  initialScale: 1,
 };
 
 const jsonLd = {
@@ -48,6 +77,18 @@ const jsonLd = {
       alternateName: SITE_TAGLINE,
       url: SITE_URL,
       logo: `${SITE_URL}/logo.png`,
+      description: SITE_DESCRIPTION,
+      areaServed: { '@type': 'Country', name: 'Indonesia' },
+      contactPoint: [
+        {
+          '@type': 'ContactPoint',
+          contactType: 'sales',
+          telephone: `+${WA_SALES}`,
+          email: EMAIL_SALES,
+          availableLanguage: ['id'],
+          areaServed: 'ID',
+        },
+      ],
     },
     {
       '@type': 'WebSite',
@@ -59,12 +100,33 @@ const jsonLd = {
     },
     {
       '@type': 'SoftwareApplication',
+      '@id': `${SITE_URL}/#software`,
       name: SITE_NAME,
       applicationCategory: 'BusinessApplication',
-      operatingSystem: 'Web',
+      applicationSubCategory: 'Aplikasi Manajemen Bengkel',
+      operatingSystem: 'Web, Android, iOS',
       url: SITE_URL,
       description: SITE_DESCRIPTION,
-      offers: { '@type': 'Offer', price: '0', priceCurrency: 'IDR' },
+      inLanguage: 'id-ID',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+      featureList: [
+        'Antrian servis & display layar ruang tunggu',
+        'Booking dan check-in online lewat aplikasi pelanggan',
+        'Kasir servis, penjualan sparepart, dan cetak nota',
+        'Kas & bank: arus kas otomatis dan pencatatan manual',
+        'Stok sparepart, pembelian supplier, dan retur',
+        'Laporan harian, bulanan, tahunan serta performa staf',
+        'Multi cabang dengan hak akses per peran',
+        'Pengingat servis berkala berbasis kilometer',
+      ],
+      // Tanpa biaya langganan; pendapatan platform berasal dari fee per transaksi.
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'IDR',
+        description:
+          'Tanpa biaya langganan bulanan. Platform hanya mengambil fee dari tiap transaksi yang berhasil.',
+      },
     },
   ],
 };

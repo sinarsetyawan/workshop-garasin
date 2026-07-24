@@ -12,6 +12,7 @@ import {
   MagnifyingGlassIcon,
   XMarkIcon,
   EyeIcon,
+  CheckCircleIcon,
 } from '@/components/Icons';
 import Modal from '@/components/ui/Modal';
 
@@ -65,6 +66,9 @@ const statusBadgeClass = (s: string | null) => {
   }
 };
 
+// Perusahaan di luar ACTIVE/TRIAL sedang dalam cascade langganan -> boleh diaktifkan kembali.
+const canActivate = (s: string | null) => s !== 'ACTIVE' && s !== 'TRIAL';
+
 const statusLabel = (s: string | null) => {
   switch (s) {
     case 'ACTIVE':          return 'Aktif';
@@ -116,6 +120,10 @@ export default function PerusahaanPage() {
 
   const [deactivateConfirmId, setDeactivateConfirmId] = useState<number | null>(null);
   const [isDeactivating, setIsDeactivating] = useState(false);
+
+  const [activateTarget, setActivateTarget] = useState<Perusahaan | null>(null);
+  const [lunasiTagihan, setLunasiTagihan] = useState(true);
+  const [isActivating, setIsActivating] = useState(false);
 
   const [detailPerusahaan, setDetailPerusahaan] = useState<Perusahaan | null>(null);
 
@@ -234,6 +242,31 @@ export default function PerusahaanPage() {
     }
   };
 
+  // ─── Aktifkan Kembali ────────────────────────────────────────────────────────
+
+  const openActivate = (item: Perusahaan) => {
+    // Tutup modal detail agar tidak ada dua overlay bertumpuk.
+    setDetailPerusahaan(null);
+    setActivateTarget(item);
+    setLunasiTagihan(true);
+  };
+
+  const handleActivateConfirm = async () => {
+    if (!activateTarget) return;
+    setIsActivating(true);
+    try {
+      const res: any = await perusahaanApi.admin.activate(activateTarget.id, { lunasiTagihan });
+      showSuccess(res?.message || 'Perusahaan berhasil diaktifkan kembali');
+      setActivateTarget(null);
+      setDetailPerusahaan(null);
+      await loadPerusahaan(pagination.currentPage);
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengaktifkan perusahaan');
+    } finally {
+      setIsActivating(false);
+    }
+  };
+
   // ─── Render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -340,6 +373,15 @@ export default function PerusahaanPage() {
                                 >
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
+                                {canActivate(item.status_platform) && (
+                                  <button
+                                    onClick={() => openActivate(item)}
+                                    className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                    title="Aktifkan kembali"
+                                  >
+                                    <CheckCircleIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => setDeactivateConfirmId(item.id)}
                                   className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -385,6 +427,15 @@ export default function PerusahaanPage() {
                             >
                               <PencilIcon className="h-4 w-4" />
                             </button>
+                            {canActivate(item.status_platform) && (
+                              <button
+                                onClick={() => openActivate(item)}
+                                className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                title="Aktifkan kembali"
+                              >
+                                <CheckCircleIcon className="h-4 w-4" />
+                              </button>
+                            )}
                             <button
                               onClick={() => setDeactivateConfirmId(item.id)}
                               className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -598,6 +649,62 @@ export default function PerusahaanPage() {
           </div>
         )}
 
+        {/* ── Modal Konfirmasi Aktifkan Kembali ── */}
+        {activateTarget && (
+          <div className="modal-overlay" onClick={() => setActivateTarget(null)}>
+            <div className="modal-content max-w-md" onClick={e => e.stopPropagation()}>
+              <h2 className="text-lg font-bold text-gray-900 mb-2">Aktifkan Kembali Perusahaan</h2>
+              <p className="text-gray-600 mb-4">
+                <strong>{activateTarget.nama_perusahaan}</strong> saat ini berstatus{' '}
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusBadgeClass(activateTarget.status_platform)}`}>
+                  {statusLabel(activateTarget.status_platform)}
+                </span>
+                . Status akan dikembalikan ke <strong>Aktif</strong> dan seluruh jadwal masa toleransi
+                hingga penghentian dikosongkan, sehingga tenant dapat beroperasi kembali.
+              </p>
+
+              {activateTarget.status_platform === 'TERMINATED' && (
+                <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
+                  Perusahaan ini sudah <strong>dihentikan permanen</strong>. Aktivasi akan memulihkan
+                  akses login seluruh pengguna dan menjalankan kembali penagihan bulanan.
+                </div>
+              )}
+
+              <label className="flex items-start gap-2 mb-6 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                  checked={lunasiTagihan}
+                  onChange={e => setLunasiTagihan(e.target.checked)}
+                />
+                <span className="text-sm text-gray-700">
+                  Tandai semua tagihan tertunggak sebagai lunas
+                  <span className="block text-xs text-gray-500">
+                    Nonaktifkan bila tagihan akan ditagih ulang di luar sistem.
+                  </span>
+                </span>
+              </label>
+
+              <div className="flex justify-end space-x-3">
+                <button
+                  onClick={() => setActivateTarget(null)}
+                  className="btn-secondary"
+                  disabled={isActivating}
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={handleActivateConfirm}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50"
+                  disabled={isActivating}
+                >
+                  {isActivating ? 'Memproses...' : 'Aktifkan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Modal Detail Lifecycle Platform ── */}
         {detailPerusahaan && (
           <Modal
@@ -662,10 +769,19 @@ export default function PerusahaanPage() {
               </div>
 
               {/* Footer */}
-              <div className="flex justify-end pt-3 border-t border-gray-100">
+              <div className="flex justify-end gap-3 pt-3 border-t border-gray-100">
                 <button onClick={() => setDetailPerusahaan(null)} className="btn-secondary">
                   Tutup
                 </button>
+                {canActivate(detailPerusahaan.status_platform) && (
+                  <button
+                    onClick={() => openActivate(detailPerusahaan)}
+                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
+                  >
+                    <CheckCircleIcon className="h-4 w-4" />
+                    Aktifkan Kembali
+                  </button>
+                )}
               </div>
             </div>
           </Modal>

@@ -13,6 +13,7 @@
     "@heroicons/react": "^2.2.0",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
+    "gray-matter": "^4.0.3",
     "jsbarcode": "^3.12.3",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.552.0",
@@ -25,6 +26,9 @@
     "react-easy-crop": "^5.5.7",
     "react-leaflet": "^5.0.0",
     "recharts": "^3.9.0",
+    "remark": "^15.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-html": "^16.0.1",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1"
   },

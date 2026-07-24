@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -954,6 +955,15 @@ export default function ProfilPage() {
                     const s = perusahaanDetail?.statusPlatform;
                     const fmt = (d: string | null | undefined) =>
                       d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
+                    // Tenant yang belum lunas tetap bisa membayar sendiri untuk memulihkan akses.
+                    const bayarCta = (
+                      <Link
+                        href="/tagihan-platform"
+                        className="inline-block mt-3 px-4 py-2 text-xs font-medium bg-white border border-current rounded-lg hover:bg-black/5 transition-colors"
+                      >
+                        Bayar Sekarang
+                      </Link>
+                    );
                     if (s === 'ACTIVE') return (
                       <div className="p-4 bg-green-50 border border-green-100 rounded-xl text-sm text-green-700">
                         <p className="font-medium mb-0.5">Langganan Aktif</p>
@@ -978,6 +988,7 @@ export default function ProfilPage() {
                           <span className="font-semibold">{fmt(perusahaanDetail?.platformGraceUntil ?? perusahaanDetail?.platform_grace_until)}</span>.
                           Segera lunasi tagihan untuk menghindari pembatasan akses.
                         </p>
+                        {bayarCta}
                       </div>
                     );
                     if (s === 'EXPIRED_LIMITED') return (
@@ -988,6 +999,7 @@ export default function ProfilPage() {
                           <span className="font-semibold">{fmt(perusahaanDetail?.platformLimitedUntil ?? perusahaanDetail?.platform_limited_until)}</span>.
                           Lunasi tagihan sekarang untuk memulihkan akses penuh.
                         </p>
+                        {bayarCta}
                       </div>
                     );
                     if (s === 'SUSPENDED') return (
@@ -998,6 +1010,7 @@ export default function ProfilPage() {
                           <span className="font-semibold">{fmt(perusahaanDetail?.platformSuspendedUntil ?? perusahaanDetail?.platform_suspended_until)}</span>.
                           Hubungi admin atau lunasi tagihan untuk reaktivasi.
                         </p>
+                        {bayarCta}
                       </div>
                     );
                     if (s === 'TERMINATED') return (

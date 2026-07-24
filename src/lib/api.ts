@@ -3,6 +3,7 @@ import type { Barang, Satuan, Kategori, SupplierRef } from '@/types/barang';
 import type { Booking, DailySummary } from '@/types/booking';
 import type { Transaksi, LayananData, MekanikData } from '@/types/transaksi';
 import type { AkunKas, KategoriKas, MutasiKas, ArusKasSummary, Pembayaran } from '@/types/kas';
+import { isPublicPath } from '@/lib/marketingRoutes';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api';
 
@@ -110,9 +111,9 @@ class ApiClient {
         return this.handleResponse<T>(retryResponse);
       }
       // Refresh gagal → cookie sudah expired/tidak valid → redirect ke login.
-      const PUBLIC_PATHS = ['/login', '/reset-password', '/verify-email'];
-      const isPublic = PUBLIC_PATHS.some(p => window.location.pathname.startsWith(p));
-      if (typeof window !== 'undefined' && !isPublic) {
+      // Kecuali halaman publik (landing, marketing, blog, auth): pengunjung
+      // anonim harus tetap bisa membacanya. Daftarnya di lib/marketingRoutes.ts.
+      if (typeof window !== 'undefined' && !isPublicPath(window.location.pathname)) {
         window.location.href = '/login';
       }
     }
@@ -917,6 +918,8 @@ export const perusahaanApi = {
     update: (id: number, data: PerusahaanPayload) =>
       apiClient.post(`/perusahaan/admin/update-perusahaan/${id}`, data),
     deactivate: (id: number) => apiClient.delete(`/perusahaan/admin/${id}`),
+    activate: (id: number, data?: { lunasiTagihan?: boolean }) =>
+      apiClient.post(`/perusahaan/admin/${id}/activate`, data ?? {}),
   },
   getById: (id: number) => apiClient.get(`/perusahaan/${id}`),
 };
