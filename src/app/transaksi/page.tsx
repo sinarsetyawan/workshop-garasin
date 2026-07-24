@@ -406,6 +406,40 @@ export default function TransaksiPage() {
     finally { setBarangLoading(false); }
   };
 
+  // Tambah satu barang ke daftar servis dengan validasi stok. Return true jika berhasil.
+  const addBarangToCart = (b: BarangData, count = 1): boolean => {
+    const qty = count < 1 ? 1 : count;
+    const existing = formBarang.find(fb => fb.barangId === b.id);
+    if (qty > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return false; }
+    if (existing) {
+      if (existing.jumlah + qty > b.stok) { showError(`Total qty ${b.namaBarang} melebihi stok`); return false; }
+      setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + qty } : x));
+    } else {
+      setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, kodeBarang: b.kodeBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: qty }]);
+    }
+    return true;
+  };
+
+  // Scanner keyboard-wedge: Enter → lookup barcode persis, jika ketemu langsung ditambah.
+  const handleBarangScan = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const code = barangSearch.trim();
+    if (!code) return;
+    try {
+      const res = await barangApi.getByBarcode(code);
+      const found = (res as any)?.data as BarangData | undefined;
+      if ((res as any)?.status && found) {
+        if (addBarangToCart(found, 1)) {
+          showSuccess(`${found.namaBarang} ditambahkan`);
+          setBarangSearch('');
+        }
+      }
+    } catch {
+      // Barcode tidak ditemukan → tetap sebagai pencarian teks biasa.
+    }
+  };
+
   useEffect(() => {
     const t = setTimeout(() => loadPelanggan(pelangganSearch), 500);
     return () => clearTimeout(t);
@@ -2245,7 +2279,7 @@ export default function TransaksiPage() {
                 </div>
                 <div className="relative mt-2">
                   <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
-                  <input type="text" placeholder="Masukkan kode atau nama barang..." className="w-full pl-10 pr-4 py-3 bg-white text-gray-900 border-none rounded-xl text-sm focus:ring-2 focus:ring-white/50 shadow-inner" value={barangSearch} onChange={e => setBarangSearch(e.target.value)} />
+                  <input type="text" placeholder="Scan barcode / ketik kode atau nama barang..." className="w-full pl-10 pr-4 py-3 bg-white text-gray-900 border-none rounded-xl text-sm focus:ring-2 focus:ring-white/50 shadow-inner" value={barangSearch} onChange={e => setBarangSearch(e.target.value)} onKeyDown={handleBarangScan} autoFocus />
                 </div>
               </div>
 
@@ -2288,13 +2322,7 @@ export default function TransaksiPage() {
                             <button onClick={() => {
                               const val = (document.getElementById(`jml-${b.id}`) as HTMLInputElement)?.value;
                               const count = parseInt(val) || 1;
-                              if (count > b.stok) { showError(`Stok ${b.namaBarang} tidak mencukupi (Max: ${b.stok})`); return; }
-                              if (existing) {
-                                if (existing.jumlah + count > b.stok) { showError(`Total qty ${b.namaBarang} melebihi stok`); return; }
-                                setFormBarang(prev => prev.map(x => x.barangId === b.id ? { ...x, jumlah: x.jumlah + count } : x));
-                              } else {
-                                setFormBarang(prev => [...prev, { barangId: b.id, namaBarang: b.namaBarang, kodeBarang: b.kodeBarang, hargaSatuan: b.hargaJual, stok: b.stok, satuan: b.satuanNama, jumlah: count }]);
-                              }
+                              addBarangToCart(b, count);
                             }} className={`text-[10px] px-3 py-2 font-bold rounded-xl transition-all shadow-sm active:scale-95 ${existing ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>
                               {existing ? 'BELI LAGI' : 'PILIH BARANG'}
                             </button>

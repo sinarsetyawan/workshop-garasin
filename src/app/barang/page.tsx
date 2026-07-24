@@ -65,7 +65,9 @@ export default function BarangPage() {
     isReminder: false,
     intervalKm: '',
     intervalBulan: '',
+    barcodes: [] as string[],
   });
+  const [barcodeInput, setBarcodeInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -190,7 +192,9 @@ export default function BarangPage() {
       isReminder: false,
       intervalKm: '',
       intervalBulan: '',
+      barcodes: [],
     });
+    setBarcodeInput('');
     setEditingBarang(null);
     setShowModal(false);
     setFormErrors({});
@@ -200,6 +204,29 @@ export default function BarangPage() {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
     setFormErrors(prev => (prev[name] ? { ...prev, [name]: '' } : prev));
+  };
+
+  const addBarcode = () => {
+    const code = barcodeInput.trim();
+    if (!code) return;
+    if (formData.barcodes.includes(code)) {
+      setBarcodeInput('');
+      return;
+    }
+    setFormData(prev => ({ ...prev, barcodes: [...prev.barcodes, code] }));
+    setBarcodeInput('');
+  };
+
+  const removeBarcode = (code: string) => {
+    setFormData(prev => ({ ...prev, barcodes: prev.barcodes.filter(b => b !== code) }));
+  };
+
+  const handleBarcodeKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Scanner keyboard-wedge mengetik cepat lalu Enter; Enter menambah barcode.
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addBarcode();
+    }
   };
 
   const handleEdit = (item: Barang) => {
@@ -219,7 +246,9 @@ export default function BarangPage() {
       isReminder: item.isReminder ?? false,
       intervalKm: item.intervalKm != null ? item.intervalKm.toString() : '',
       intervalBulan: item.intervalBulan != null ? item.intervalBulan.toString() : '',
+      barcodes: item.barcodes ?? [],
     });
+    setBarcodeInput('');
     setShowModal(true);
   };
 
@@ -235,6 +264,12 @@ export default function BarangPage() {
 
     setIsSubmitting(true);
 
+    // Sertakan barcode yang masih tertulis di input tapi belum ditambahkan sebagai chip
+    const pendingBarcode = barcodeInput.trim();
+    const barcodes = pendingBarcode && !formData.barcodes.includes(pendingBarcode)
+      ? [...formData.barcodes, pendingBarcode]
+      : formData.barcodes;
+
     try {
       const payload: any = {
         namaBarang: formData.namaBarang.trim(),
@@ -249,6 +284,7 @@ export default function BarangPage() {
         isReminder: formData.isReminder,
         intervalKm: formData.isReminder && formData.intervalKm ? parseInt(formData.intervalKm) : null,
         intervalBulan: formData.isReminder && formData.intervalBulan ? parseInt(formData.intervalBulan) : null,
+        barcodes,
       };
 
       if (formData.kategoriId) payload.kategoriId = parseInt(formData.kategoriId);
@@ -775,6 +811,50 @@ export default function BarangPage() {
                   />
                 </FormField>
               </div>
+
+              <FormField
+                label="Barcode Pabrik"
+                htmlFor="barcodeInput"
+                hint="(Opsional, bisa lebih dari satu)"
+              >
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    id="barcodeInput"
+                    className="input-field"
+                    placeholder="Scan atau ketik barcode, tekan Enter"
+                    value={barcodeInput}
+                    onChange={e => setBarcodeInput(e.target.value)}
+                    onKeyDown={handleBarcodeKeyDown}
+                  />
+                  <button type="button" onClick={addBarcode} className="btn-secondary whitespace-nowrap">
+                    Tambah
+                  </button>
+                </div>
+                {formData.barcodes.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {formData.barcodes.map((code, idx) => (
+                      <span
+                        key={code}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-mono bg-gray-100 text-gray-700 rounded-lg"
+                      >
+                        {idx === 0 && (
+                          <span className="text-[9px] font-sans font-bold text-blue-600 uppercase">Utama</span>
+                        )}
+                        {code}
+                        <button
+                          type="button"
+                          onClick={() => removeBarcode(code)}
+                          className="text-gray-400 hover:text-red-600"
+                          aria-label={`Hapus barcode ${code}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </FormField>
 
               <FormField label="Deskripsi" htmlFor="deskripsi">
                 <textarea

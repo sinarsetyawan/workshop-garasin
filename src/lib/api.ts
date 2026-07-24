@@ -603,6 +603,8 @@ export const barangApi = {
     return apiClient.get<PaginationResponse<Barang>>(`/barang?${queryParams.toString()}`);
   },
   getById: (id: number) => apiClient.get<Barang>(`/barang/${id}`),
+  getByBarcode: (barcode: string) =>
+    apiClient.get<Barang>(`/barang/by-barcode?barcode=${encodeURIComponent(barcode)}`),
   create: (data: {
     namaBarang: string;
     kategori: string;
@@ -615,6 +617,7 @@ export const barangApi = {
     deskripsi?: string;
     lokasiRak?: string;
     status: string;
+    barcodes?: string[];
   }) => apiClient.post('/barang', data),
   update: (data: {
     id: number;
@@ -629,6 +632,7 @@ export const barangApi = {
     deskripsi?: string;
     lokasiRak?: string;
     status: string;
+    barcodes?: string[];
   }) => apiClient.post('/barang/update-barang', data),
   delete: (id: number) => apiClient.delete(`/barang/${id}`),
   addStock: (id: number, data: {

@@ -36,6 +36,7 @@ export interface Barang {
   isReminder?: boolean;
   intervalKm?: number | null;
   intervalBulan?: number | null;
+  barcodes?: string[]; // barcode pabrik; elemen pertama = barcode utama
   createdAt: string;
   updatedAt: string | null;
 }

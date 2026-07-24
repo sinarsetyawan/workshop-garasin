@@ -13,6 +13,12 @@ export interface LabelItem {
   kodeBarang: string;
   namaBarang: string;
   hargaJual?: number;
+  barcode?: string; // bila diisi, nilai ini yang di-encode & ditampilkan (bukan kodeBarang)
+}
+
+/** Nilai yang di-encode ke QR/barcode & ditampilkan: barcode pabrik bila ada, jika tidak kodeBarang. */
+function labelCode(it: LabelItem): string {
+  return (it.barcode && it.barcode.trim()) ? it.barcode.trim() : it.kodeBarang;
 }
 
 export type LabelType = 'qr' | 'barcode';
@@ -73,15 +79,16 @@ async function buildImageMap(
 ): Promise<Map<string, string>> {
   const imgByKode = new Map<string, string>();
   for (const it of items) {
-    if (!imgByKode.has(it.kodeBarang)) {
+    const code = labelCode(it);
+    if (!imgByKode.has(code)) {
       const url = type === 'barcode'
-        ? barcodeDataUrl(it.kodeBarang)
-        : await QRCode.toDataURL(it.kodeBarang, {
+        ? barcodeDataUrl(code)
+        : await QRCode.toDataURL(code, {
             margin: 1,
             width: 240,
             errorCorrectionLevel: 'M',
           });
-      imgByKode.set(it.kodeBarang, url);
+      imgByKode.set(code, url);
     }
   }
   return imgByKode;
@@ -149,10 +156,10 @@ export async function buildLabelRasterBytes(
     const y0 = row * cellH;
     const cx = x0 + cellW / 2;
 
-    const img = imgEl.get(it.kodeBarang)!;
+    const img = imgEl.get(labelCode(it))!;
     // Baris teks (kode/nama/harga) diletakkan di bawah kode visual.
     const lines: { text: string; font: string }[] = [];
-    if (opts.showKode) lines.push({ text: it.kodeBarang, font: 'bold 20px monospace' });
+    if (opts.showKode) lines.push({ text: labelCode(it), font: 'bold 20px monospace' });
     if (opts.showNama) lines.push({ text: it.namaBarang || '', font: '18px sans-serif' });
     if (opts.showHarga && it.hargaJual != null)
       lines.push({ text: formatCurrency(it.hargaJual), font: 'bold 18px sans-serif' });
@@ -209,11 +216,12 @@ export async function printBarangLabels(
   const imgByKode = await buildImageMap(valid, opts.type);
   const imgClass = opts.type === 'barcode' ? 'barcode' : 'qr';
   const labels = expandLabels(valid, opts.copiesPerItem).map(it => {
-    const img = imgByKode.get(it.kodeBarang)!;
+    const code = labelCode(it);
+    const img = imgByKode.get(code)!;
     return `
       <div class="label">
-        <img class="${imgClass}" src="${img}" alt="${escapeHtml(it.kodeBarang)}" />
-        ${opts.showKode ? `<div class="kode">${escapeHtml(it.kodeBarang)}</div>` : ''}
+        <img class="${imgClass}" src="${img}" alt="${escapeHtml(code)}" />
+        ${opts.showKode ? `<div class="kode">${escapeHtml(code)}</div>` : ''}
         ${opts.showNama ? `<div class="nama">${escapeHtml(it.namaBarang || '')}</div>` : ''}
         ${opts.showHarga && it.hargaJual != null ? `<div class="harga">${escapeHtml(formatCurrency(it.hargaJual))}</div>` : ''}
       </div>`;

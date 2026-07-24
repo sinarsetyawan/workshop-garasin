@@ -31,6 +31,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   const [showKode, setShowKode] = useState(true);
   const [showNama, setShowNama] = useState(true);
   const [showHarga, setShowHarga] = useState(true);
+  const [codeSource, setCodeSource] = useState<'internal' | 'barcode'>('internal');
+
+  const hasAnyBarcode = items.some(it => (it.barcodes?.length ?? 0) > 0);
 
   const printer = useThermalPrinter();
 
@@ -49,7 +52,13 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   });
 
   const toLabelItems = (): LabelItem[] =>
-    items.map(it => ({ kodeBarang: it.kodeBarang, namaBarang: it.namaBarang, hargaJual: it.hargaJual }));
+    items.map(it => ({
+      kodeBarang: it.kodeBarang,
+      namaBarang: it.namaBarang,
+      hargaJual: it.hargaJual,
+      // Pakai barcode pabrik utama bila dipilih & tersedia; jika tidak fallback ke kode internal.
+      barcode: codeSource === 'barcode' ? it.barcodes?.[0] : undefined,
+    }));
 
   const handlePrint = async () => {
     if (!canPrint) return;
@@ -123,6 +132,38 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
               </button>
             </div>
           </FormField>
+
+          {hasAnyBarcode && (
+            <FormField label="Sumber Kode" htmlFor="codeSource">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCodeSource('internal')}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                    codeSource === 'internal'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  Kode Internal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCodeSource('barcode')}
+                  className={`rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                    codeSource === 'barcode'
+                      ? 'border-blue-500 bg-blue-50 text-blue-700'
+                      : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  Barcode Pabrik
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-gray-400">
+                Barang tanpa barcode pabrik tetap memakai kode internal.
+              </p>
+            </FormField>
+          )}
 
           {/* Dimensi label */}
           <div className="grid grid-cols-3 gap-3">
