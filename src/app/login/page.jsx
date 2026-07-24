@@ -2,12 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { authApi } from '@/lib/api';
 import { showSuccess } from '@/lib/toast';
 import { validatePassword, PASSWORD_HINT } from '@/lib/passwordPolicy';
-import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon, BuildingOffice2Icon, ChartBarIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+import { EyeIcon, EyeSlashIcon, UserIcon, EnvelopeIcon, LockClosedIcon, PhoneIcon, MapPinIcon, BuildingStorefrontIcon, ArrowLeftIcon, BuildingOffice2Icon, ChartBarIcon, WrenchScrewdriverIcon, HomeIcon } from '@heroicons/react/24/outline';
 
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState('login');
@@ -177,14 +178,16 @@ export default function AuthPage() {
 
         <div className="relative flex h-full flex-col justify-center px-8 py-10 sm:px-12 lg:px-16 lg:py-16" style={{ background: 'linear-gradient(to bottom, #293aa1, #135a76)' }}>
           <div className="mx-auto flex w-full max-w-md flex-col items-center text-center">
-            <Image
-              src="/logo.png"
-              alt="GARASIN - Garasi Indonesia"
-              width={259}
-              height={200}
-              priority
-              className="h-24 w-auto object-contain drop-shadow-xl lg:h-32"
-            />
+            <Link href="/" aria-label="Kembali ke beranda" className="transition-transform hover:scale-105">
+              <Image
+                src="/logo.png"
+                alt="GARASIN - Garasi Indonesia"
+                width={259}
+                height={200}
+                priority
+                className="h-24 w-auto object-contain drop-shadow-xl lg:h-32"
+              />
+            </Link>
 
           <h1 className="mt-6 text-3xl font-bold leading-tight lg:mt-8 lg:text-4xl">
             Kelola Bengkel Anda<br />
@@ -217,6 +220,17 @@ export default function AuthPage() {
       {/* Right: Form panel */}
       <div className="flex flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50/40 px-4 py-10 sm:px-6 lg:py-12">
         <div className="w-full max-w-md animate-fade-in-up">
+          {/* Tombol kembali ke halaman utama (landing '/') */}
+          <div className="mb-4 flex justify-end">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-gray-600 ring-1 ring-gray-200 bg-white/60 hover:bg-white hover:text-blue-700 hover:ring-blue-300 transition-all duration-200"
+            >
+              <HomeIcon className="h-4 w-4" />
+              Kembali ke Beranda
+            </Link>
+          </div>
+
           {/* Tagline ringkas untuk mobile */}
           <p className="mb-6 text-center text-sm text-gray-500 lg:hidden">
             Kelola bengkel Anda dengan mudah
