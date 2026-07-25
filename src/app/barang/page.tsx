@@ -11,6 +11,7 @@ import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
 import PrintLabelModal from '@/components/barang/PrintLabelModal';
+import StokCabangModal from '@/components/barang/StokCabangModal';
 import type { PaginationInfo } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef as Supplier } from '@/types/barang';
 import {
@@ -66,6 +67,8 @@ export default function BarangPage() {
     intervalKm: '',
     intervalBulan: '',
     barcodes: [] as string[],
+    hargaJualOverride: '',
+    hargaBeliOverride: '',
   });
   const [barcodeInput, setBarcodeInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,6 +79,7 @@ export default function BarangPage() {
 
   const [printItems, setPrintItems] = useState<Barang[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [stokCabangItem, setStokCabangItem] = useState<Barang | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   // ─── Load Data ─────────────────────────────────────────────────────────────
@@ -193,6 +197,8 @@ export default function BarangPage() {
       intervalKm: '',
       intervalBulan: '',
       barcodes: [],
+      hargaJualOverride: '',
+      hargaBeliOverride: '',
     });
     setBarcodeInput('');
     setEditingBarang(null);
@@ -237,8 +243,8 @@ export default function BarangPage() {
       satuanId: item.satuanId?.toString() || '',
       stok: (item.stok ?? 0).toString(),
       stokMinimum: (item.stokMinimum ?? 0).toString(),
-      hargaBeli: (item.hargaBeli ?? 0).toString(),
-      hargaJual: (item.hargaJual ?? 0).toString(),
+      hargaBeli: (item.hargaBeliMaster ?? item.hargaBeli ?? 0).toString(),
+      hargaJual: (item.hargaJualMaster ?? item.hargaJual ?? 0).toString(),
       supplierId: item.supplierId?.toString() || '',
       deskripsi: item.deskripsi || '',
       lokasiRak: item.lokasiRak || '',
@@ -247,6 +253,8 @@ export default function BarangPage() {
       intervalKm: item.intervalKm != null ? item.intervalKm.toString() : '',
       intervalBulan: item.intervalBulan != null ? item.intervalBulan.toString() : '',
       barcodes: item.barcodes ?? [],
+      hargaJualOverride: item.hargaJualOverride != null ? item.hargaJualOverride.toString() : '',
+      hargaBeliOverride: item.hargaBeliOverride != null ? item.hargaBeliOverride.toString() : '',
     });
     setBarcodeInput('');
     setShowModal(true);
@@ -285,6 +293,8 @@ export default function BarangPage() {
         intervalKm: formData.isReminder && formData.intervalKm ? parseInt(formData.intervalKm) : null,
         intervalBulan: formData.isReminder && formData.intervalBulan ? parseInt(formData.intervalBulan) : null,
         barcodes,
+        hargaJualOverride: formData.hargaJualOverride ? parseInt(formData.hargaJualOverride) : null,
+        hargaBeliOverride: formData.hargaBeliOverride ? parseInt(formData.hargaBeliOverride) : null,
       };
 
       if (formData.kategoriId) payload.kategoriId = parseInt(formData.kategoriId);
@@ -539,6 +549,15 @@ export default function BarangPage() {
                                   </button>
                                   {canUpdate && (
                                     <button
+                                      onClick={() => setStokCabangItem(item)}
+                                      className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                      title="Stok per Cabang"
+                                    >
+                                      <CubeIcon className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                  {canUpdate && (
+                                    <button
                                       onClick={() => handleEdit(item)}
                                       className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                       title="Edit"
@@ -603,6 +622,15 @@ export default function BarangPage() {
                               >
                                 <PrinterIcon className="h-4 w-4" />
                               </button>
+                              {canUpdate && (
+                                <button
+                                  onClick={() => setStokCabangItem(item)}
+                                  className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
+                                  title="Stok per Cabang"
+                                >
+                                  <CubeIcon className="h-4 w-4" />
+                                </button>
+                              )}
                               {canUpdate && (
                                 <button
                                   onClick={() => handleEdit(item)}
@@ -856,6 +884,36 @@ export default function BarangPage() {
                 )}
               </FormField>
 
+              <div className="rounded-xl border border-gray-200 p-4 space-y-3">
+                <p className="text-sm font-medium text-gray-700">Harga Khusus Cabang Ini <span className="text-xs text-gray-400 font-normal">(opsional — kosongkan untuk pakai harga master)</span></p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField label="Override Harga Beli (Rp)" htmlFor="hargaBeliOverride">
+                    <input
+                      type="number"
+                      id="hargaBeliOverride"
+                      name="hargaBeliOverride"
+                      min="0"
+                      className="input-field"
+                      placeholder="Kosong = harga master"
+                      value={formData.hargaBeliOverride}
+                      onChange={handleChange}
+                    />
+                  </FormField>
+                  <FormField label="Override Harga Jual (Rp)" htmlFor="hargaJualOverride">
+                    <input
+                      type="number"
+                      id="hargaJualOverride"
+                      name="hargaJualOverride"
+                      min="0"
+                      className="input-field"
+                      placeholder="Kosong = harga master"
+                      value={formData.hargaJualOverride}
+                      onChange={handleChange}
+                    />
+                  </FormField>
+                </div>
+              </div>
+
               <FormField label="Deskripsi" htmlFor="deskripsi">
                 <textarea
                   id="deskripsi"
@@ -942,6 +1000,13 @@ export default function BarangPage() {
           open={showPrintModal}
           onClose={() => setShowPrintModal(false)}
           items={printItems}
+        />
+
+        {/* ── Modal Kelola Stok per Cabang ── */}
+        <StokCabangModal
+          open={stokCabangItem !== null}
+          onClose={() => setStokCabangItem(null)}
+          barang={stokCabangItem}
         />
 
         {/* ── Modal Konfirmasi Hapus ── */}

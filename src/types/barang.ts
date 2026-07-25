@@ -26,8 +26,14 @@ export interface Barang {
   satuanNama: string;
   stok: number;
   stokMinimum: number;
+  // Harga efektif di cabang aktif (override cabang bila ada, jika tidak harga master).
   hargaBeli: number;
   hargaJual: number;
+  // Harga default master + nilai override cabang (untuk form).
+  hargaBeliMaster?: number | null;
+  hargaJualMaster?: number | null;
+  hargaBeliOverride?: number | null;
+  hargaJualOverride?: number | null;
   supplierId: number | null;
   supplierNama: string | null;
   deskripsi: string;

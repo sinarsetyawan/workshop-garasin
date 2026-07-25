@@ -618,6 +618,8 @@ export const barangApi = {
     lokasiRak?: string;
     status: string;
     barcodes?: string[];
+    hargaJualOverride?: number | null;
+    hargaBeliOverride?: number | null;
   }) => apiClient.post('/barang', data),
   update: (data: {
     id: number;
@@ -633,8 +635,23 @@ export const barangApi = {
     lokasiRak?: string;
     status: string;
     barcodes?: string[];
+    hargaJualOverride?: number | null;
+    hargaBeliOverride?: number | null;
   }) => apiClient.post('/barang/update-barang', data),
   delete: (id: number) => apiClient.delete(`/barang/${id}`),
+  // Stok per cabang (Fase 2)
+  getStokCabang: (id: number) => apiClient.get(`/barang/${id}/stok-cabang`),
+  upsertStokCabang: (id: number, data: {
+    cabangId: number;
+    stok?: number;
+    stokMinimum?: number;
+    lokasiRak?: string;
+    hargaJualOverride?: number | null;
+    hargaBeliOverride?: number | null;
+    status?: string;
+  }) => apiClient.post(`/barang/${id}/stok-cabang`, data),
+  deleteStokCabang: (id: number, cabangId: number) =>
+    apiClient.delete(`/barang/${id}/stok-cabang/${cabangId}`),
   addStock: (id: number, data: {
     jumlah: number;
     harga_beli: number;
