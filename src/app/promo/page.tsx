@@ -164,7 +164,7 @@ export default function PromoPage() {
     try {
       const [layRes, brgRes, cabRes] = await Promise.all([
         layananApi.getAll({ page: 1, perPage: 1000, status: '1' }),
-        barangApi.getAll({ page: 1, perPage: 1000 }),
+        barangApi.getAll({ page: 1, perPage: 1000, status: 'AKTIF' }),
         cabangApi.getAll({ limit: 100, status: '1' }),
       ]);
       const layItems = (layRes as any)?.data?.data ?? [];

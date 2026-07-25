@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Modal from '@/components/ui/Modal';
 import FormField from '@/components/ui/FormField';
 import { barangApi, cabangApi } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { showSuccess, showError } from '@/lib/toast';
 import { formatCurrency } from '@/lib/format';
 import type { Barang } from '@/types/barang';
@@ -13,6 +14,7 @@ interface StokCabangRow {
   cabangId: number;
   namaCabang: string;
   kodeCabang?: string;
+  namaOverride?: string | null;
   stok: number;
   stokMinimum: number;
   lokasiRak?: string;
@@ -37,11 +39,16 @@ const emptyForm = {
   stok: '',
   stokMinimum: '',
   lokasiRak: '',
+  namaOverride: '',
   hargaJualOverride: '',
   hargaBeliOverride: '',
 };
 
 export default function StokCabangModal({ open, onClose, barang }: Props) {
+  const { user, isSuperAdmin } = useAuth();
+  const myCabangId = user?.cabangId;
+  const canManage = (cid: number) => isSuperAdmin || cid === myCabangId;
+
   const [rows, setRows] = useState<StokCabangRow[]>([]);
   const [cabangList, setCabangList] = useState<CabangOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -61,6 +68,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
         cabangId: r.cabangId,
         namaCabang: r.namaCabang,
         kodeCabang: r.kodeCabang,
+        namaOverride: r.namaOverride,
         stok: r.stok ?? 0,
         stokMinimum: r.stokMinimum ?? 0,
         lokasiRak: r.lokasiRak,
@@ -98,6 +106,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
       stok: r.stok.toString(),
       stokMinimum: r.stokMinimum.toString(),
       lokasiRak: r.lokasiRak ?? '',
+      namaOverride: r.namaOverride ?? '',
       hargaJualOverride: r.hargaJualOverride != null ? r.hargaJualOverride.toString() : '',
       hargaBeliOverride: r.hargaBeliOverride != null ? r.hargaBeliOverride.toString() : '',
     });
@@ -121,6 +130,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
         stok: form.stok ? parseInt(form.stok) : 0,
         stokMinimum: form.stokMinimum ? parseInt(form.stokMinimum) : 0,
         lokasiRak: form.lokasiRak.trim() || undefined,
+        namaOverride: form.namaOverride.trim() || null,
         hargaJualOverride: form.hargaJualOverride ? parseInt(form.hargaJualOverride) : null,
         hargaBeliOverride: form.hargaBeliOverride ? parseInt(form.hargaBeliOverride) : null,
         status: 'AKTIF',
@@ -173,6 +183,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="table-header">Cabang</th>
+                    <th className="table-header">Nama Cabang</th>
                     <th className="table-header">Stok</th>
                     <th className="table-header">Min</th>
                     <th className="table-header">Rak</th>
@@ -183,7 +194,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                 <tbody className="bg-white divide-y divide-gray-100">
                   {rows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="table-cell text-center py-6 text-gray-500">
+                      <td colSpan={7} className="table-cell text-center py-6 text-gray-500">
                         Belum ada stok di cabang manapun.
                       </td>
                     </tr>
@@ -194,6 +205,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                           {r.namaCabang}
                           {r.kodeCabang && <span className="ml-1 text-xs text-gray-400 font-mono">{r.kodeCabang}</span>}
                         </td>
+                        <td className="table-cell text-xs">{r.namaOverride || <span className="text-gray-400">master</span>}</td>
                         <td className="table-cell">{r.stok}</td>
                         <td className="table-cell">{r.stokMinimum}</td>
                         <td className="table-cell">{r.lokasiRak || '-'}</td>
@@ -203,14 +215,18 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                           {r.hargaBeliOverride != null ? `B: ${formatCurrency(r.hargaBeliOverride)}` : 'B: master'}
                         </td>
                         <td className="table-cell">
-                          <div className="flex gap-1">
-                            <button onClick={() => startEdit(r)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Atur">
-                              <PencilIcon className="h-4 w-4" />
-                            </button>
-                            <button onClick={() => handleDelete(r.cabangId)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Hapus dari cabang">
-                              <TrashIcon className="h-4 w-4" />
-                            </button>
-                          </div>
+                          {canManage(r.cabangId) ? (
+                            <div className="flex gap-1">
+                              <button onClick={() => startEdit(r)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="Atur">
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                              <button onClick={() => handleDelete(r.cabangId)} className="p-1.5 text-red-600 hover:bg-red-50 rounded" title="Nonaktifkan di cabang">
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-400">cabang lain</span>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -219,6 +235,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
               </table>
             </div>
 
+            {(isSuperAdmin || editingCabangId != null) && (
             <div className="rounded-xl border border-gray-200 p-4 space-y-3">
               <p className="text-sm font-medium text-gray-700">
                 {editingCabangId != null ? 'Ubah stok cabang' : 'Aktifkan / tambah stok di cabang'}
@@ -250,6 +267,11 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                   <input type="text" id="sc-rak" className="input-field" value={form.lokasiRak}
                     onChange={e => setForm(prev => ({ ...prev, lokasiRak: e.target.value }))} />
                 </FormField>
+                <FormField label="Nama khusus cabang" htmlFor="sc-nama">
+                  <input type="text" id="sc-nama" className="input-field" placeholder="kosong = nama master"
+                    value={form.namaOverride}
+                    onChange={e => setForm(prev => ({ ...prev, namaOverride: e.target.value }))} />
+                </FormField>
                 <FormField label="Override Harga Jual" htmlFor="sc-jual">
                   <input type="number" id="sc-jual" min="0" className="input-field" placeholder="master"
                     value={form.hargaJualOverride}
@@ -270,6 +292,7 @@ export default function StokCabangModal({ open, onClose, barang }: Props) {
                 </button>
               </div>
             </div>
+            )}
           </>
         )}
       </div>

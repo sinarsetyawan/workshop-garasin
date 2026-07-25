@@ -121,10 +121,10 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
 
   useEffect(() => {
     // Auto-open submenu if current path matches
-    if (pathname.startsWith('/barang')) {
+    if (pathname.startsWith('/barang') || pathname.startsWith('/master-barang')) {
       setOpenSubmenus(prev => prev.includes('Barang') ? prev : [...prev, 'Barang']);
     }
-    if (pathname.startsWith('/master')) {
+    if (pathname.startsWith('/master/')) {
       setOpenSubmenus(prev => prev.includes('Master') ? prev : [...prev, 'Master']);
     }
     if (pathname.startsWith('/performa')) {
@@ -207,7 +207,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       hasSubmenu: true,
       submenu: [
         { title: 'Data Layanan', href: '/layanan', permission: 'MENU_LAYANAN' },
-        { title: 'History', href: '/layanan/history', permission: 'MENU_LAYANAN' }
+        { title: 'Transaksi Layanan', href: '/layanan/history', permission: 'MENU_LAYANAN' }
       ],
       icon: (
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -221,6 +221,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       href: '/barang',
       hasSubmenu: true,
       submenu: [
+        { title: 'Master Barang', href: '/master-barang', permission: 'MENU_MASTER_BARANG' },
         { title: 'Data Barang', href: '/barang', permission: 'MENU_BARANG_DATA' },
         { title: 'Stok Log', href: '/barang/stok-log', permission: 'MENU_BARANG_STOK_LOG' },
         { title: 'Transaksi Barang', href: '/barang/stok-keluar', permission: 'MENU_TRANSAKSI_BARANG' }

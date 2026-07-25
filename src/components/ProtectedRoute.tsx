@@ -21,6 +21,7 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/layanan/history': 'MENU_LAYANAN',
   // Barang (per-submenu)
   '/barang': 'MENU_BARANG_DATA',
+  '/master-barang': 'MENU_MASTER_BARANG',
   '/barang/stok-log': 'MENU_BARANG_STOK_LOG',
   '/barang/stok-keluar': 'MENU_TRANSAKSI_BARANG',
   // Transaksi (per-submenu)

@@ -602,9 +602,21 @@ export const barangApi = {
     queryParams.append('status', params?.status ?? '');
     return apiClient.get<PaginationResponse<Barang>>(`/barang?${queryParams.toString()}`);
   },
+  // Master barang (lintas cabang): semua master per-perusahaan tanpa filter status stok cabang.
+  getAllMaster: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('status', params?.status ?? '');
+    return apiClient.get<PaginationResponse<Barang>>(`/barang/master?${queryParams.toString()}`);
+  },
   getById: (id: number) => apiClient.get<Barang>(`/barang/${id}`),
   getByBarcode: (barcode: string) =>
     apiClient.get<Barang>(`/barang/by-barcode?barcode=${encodeURIComponent(barcode)}`),
+  lookupBarcode: (barcode: string) =>
+    apiClient.get<{ exists: boolean; barangId?: number; kodeBarang?: string; namaBarangMaster?: string; stockedInThisCabang?: boolean }>(
+      `/barang/lookup-barcode?barcode=${encodeURIComponent(barcode)}`),
   create: (data: {
     namaBarang: string;
     kategori: string;
@@ -638,7 +650,25 @@ export const barangApi = {
     hargaJualOverride?: number | null;
     hargaBeliOverride?: number | null;
   }) => apiClient.post('/barang/update-barang', data),
+  // Update MASTER saja (tidak menyentuh stok/override cabang) — halaman Master Barang.
+  updateMaster: (data: {
+    id: number;
+    namaBarang: string;
+    kategoriId?: number;
+    satuanId: number;
+    hargaBeli: number;
+    hargaJual: number;
+    supplierId?: number;
+    deskripsi?: string;
+    status: string;
+    isReminder?: boolean;
+    intervalKm?: number | null;
+    intervalBulan?: number | null;
+    barcodes?: string[];
+  }) => apiClient.post('/barang/master/update', data),
   delete: (id: number) => apiClient.delete(`/barang/${id}`),
+  // Aktifkan kembali barang di cabang aktif (kebalikan dari delete/nonaktifkan).
+  activate: (id: number) => apiClient.post(`/barang/${id}/aktifkan`, {}),
   // Stok per cabang (Fase 2)
   getStokCabang: (id: number) => apiClient.get(`/barang/${id}/stok-cabang`),
   upsertStokCabang: (id: number, data: {
@@ -646,6 +676,7 @@ export const barangApi = {
     stok?: number;
     stokMinimum?: number;
     lokasiRak?: string;
+    namaOverride?: string | null;
     hargaJualOverride?: number | null;
     hargaBeliOverride?: number | null;
     status?: string;

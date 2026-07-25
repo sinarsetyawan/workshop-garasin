@@ -21,6 +21,7 @@ import {
   MagnifyingGlassIcon,
   CubeIcon,
   PrinterIcon,
+  CheckCircleIcon,
 } from '@/components/Icons';
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -71,6 +72,7 @@ export default function BarangPage() {
     hargaBeliOverride: '',
   });
   const [barcodeInput, setBarcodeInput] = useState('');
+  const [barcodeWarning, setBarcodeWarning] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
@@ -201,6 +203,7 @@ export default function BarangPage() {
       hargaBeliOverride: '',
     });
     setBarcodeInput('');
+    setBarcodeWarning(null);
     setEditingBarang(null);
     setShowModal(false);
     setFormErrors({});
@@ -212,6 +215,24 @@ export default function BarangPage() {
     setFormErrors(prev => (prev[name] ? { ...prev, [name]: '' } : prev));
   };
 
+  // Deteksi apakah barcode sudah dipakai master lain di tenant (lintas cabang).
+  const checkBarcode = async (code: string) => {
+    if (!code || editingBarang) return;
+    try {
+      const res = await barangApi.lookupBarcode(code);
+      const data = (res as any)?.data;
+      if (data?.exists) {
+        setBarcodeWarning(
+          `Barcode "${code}" sudah dipakai kode ${data.kodeBarang} (${data.namaBarangMaster}). ` +
+          `Menyimpan akan mengaktifkan barang ini di cabang Anda tanpa membuat kode baru; ` +
+          `nama yang Anda ketik menjadi nama khusus cabang.`
+        );
+      }
+    } catch {
+      // abaikan; deteksi bersifat bantuan saja
+    }
+  };
+
   const addBarcode = () => {
     const code = barcodeInput.trim();
     if (!code) return;
@@ -221,6 +242,7 @@ export default function BarangPage() {
     }
     setFormData(prev => ({ ...prev, barcodes: [...prev.barcodes, code] }));
     setBarcodeInput('');
+    checkBarcode(code);
   };
 
   const removeBarcode = (code: string) => {
@@ -238,7 +260,7 @@ export default function BarangPage() {
   const handleEdit = (item: Barang) => {
     setEditingBarang(item);
     setFormData({
-      namaBarang: item.namaBarang || '',
+      namaBarang: item.namaBarangMaster ?? item.namaBarang ?? '',
       kategoriId: item.kategoriId?.toString() || '',
       satuanId: item.satuanId?.toString() || '',
       stok: (item.stok ?? 0).toString(),
@@ -257,6 +279,7 @@ export default function BarangPage() {
       hargaBeliOverride: item.hargaBeliOverride != null ? item.hargaBeliOverride.toString() : '',
     });
     setBarcodeInput('');
+    setBarcodeWarning(null);
     setShowModal(true);
   };
 
@@ -337,6 +360,18 @@ export default function BarangPage() {
     }
   };
 
+  // ─── Aktifkan (kebalikan nonaktif/hapus) ────────────────────────────────────
+
+  const handleActivate = async (id: number) => {
+    try {
+      await barangApi.activate(id);
+      showSuccess('Barang diaktifkan di cabang ini');
+      await loadBarang(pagination.currentPage);
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengaktifkan barang');
+    }
+  };
+
   // ─── Print Label ──────────────────────────────────────────────────────────────
 
   const openPrintModal = (items: Barang[]) => {
@@ -383,8 +418,8 @@ export default function BarangPage() {
           {/* Header */}
           <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Master Data Barang</h1>
-              <p className="text-gray-600">Kelola stok barang dan spare part</p>
+              <h1 className="text-2xl font-bold text-gray-900">Stok Barang Cabang</h1>
+              <p className="text-gray-600">Ketersediaan &amp; stok barang di cabang aktif</p>
             </div>
             <div className="flex items-center gap-2">
               {selectedIds.size > 0 && (
@@ -428,10 +463,11 @@ export default function BarangPage() {
                 className="input-field"
                 value={statusFilter}
                 onChange={e => setStatusFilter(e.target.value as '' | 'AKTIF' | 'NON_AKTIF')}
+                aria-label="Filter status di cabang"
               >
-                <option value="">Semua Status</option>
-                <option value="AKTIF">Aktif</option>
-                <option value="NON_AKTIF">Non-aktif</option>
+                <option value="">Semua Status (Cabang)</option>
+                <option value="AKTIF">Aktif di Cabang</option>
+                <option value="NON_AKTIF">Non-aktif di Cabang</option>
               </select>
             </div>
           </div>
@@ -462,7 +498,7 @@ export default function BarangPage() {
                         <th className="table-header">Kategori</th>
                         <th className="table-header">Harga / Stok</th>
                         <th className="table-header">Supplier</th>
-                        <th className="table-header">Status</th>
+                        <th className="table-header">Status (Cabang / Master)</th>
                         <th className="table-header">Aksi</th>
                       </tr>
                     </thead>
@@ -529,14 +565,24 @@ export default function BarangPage() {
                                 )}
                               </td>
                               <td className="table-cell">
-                                <span
-                                  className={`px-2 py-1 rounded-full text-xs font-medium ${item.status === 'AKTIF'
-                                    ? 'bg-green-100 text-green-700'
-                                    : 'bg-gray-100 text-gray-600'
-                                    }`}
-                                >
-                                  {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
-                                </span>
+                                <div className="flex flex-col gap-1 items-start">
+                                  <span
+                                    className={`px-2 py-1 rounded-full text-xs font-medium ${item.statusCabang === 'AKTIF'
+                                      ? 'bg-emerald-100 text-emerald-700'
+                                      : 'bg-amber-100 text-amber-700'
+                                      }`}
+                                  >
+                                    Cabang: {item.statusCabang === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${item.status === 'AKTIF'
+                                      ? 'bg-green-100 text-green-700'
+                                      : 'bg-gray-100 text-gray-600'
+                                      }`}
+                                  >
+                                    Master: {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
+                                  </span>
+                                </div>
                               </td>
                               <td className="table-cell">
                                 <div className="flex space-x-2">
@@ -565,11 +611,20 @@ export default function BarangPage() {
                                       <PencilIcon className="h-4 w-4" />
                                     </button>
                                   )}
-                                  {canDelete && (
+                                  {canUpdate && item.statusCabang === 'NON_AKTIF' && (
+                                    <button
+                                      onClick={() => handleActivate(item.id)}
+                                      className="p-2 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                      title="Aktifkan di cabang ini"
+                                    >
+                                      <CheckCircleIcon className="h-4 w-4" />
+                                    </button>
+                                  )}
+                                  {canDelete && item.statusCabang === 'AKTIF' && (
                                     <button
                                       onClick={() => setDeleteConfirmId(item.id)}
                                       className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                                      title="Hapus"
+                                      title="Nonaktifkan di cabang ini"
                                     >
                                       <TrashIcon className="h-4 w-4" />
                                     </button>
@@ -639,10 +694,20 @@ export default function BarangPage() {
                                   <PencilIcon className="h-4 w-4" />
                                 </button>
                               )}
-                              {canDelete && (
+                              {canUpdate && item.statusCabang === 'NON_AKTIF' && (
+                                <button
+                                  onClick={() => handleActivate(item.id)}
+                                  className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
+                                  title="Aktifkan di cabang ini"
+                                >
+                                  <CheckCircleIcon className="h-4 w-4" />
+                                </button>
+                              )}
+                              {canDelete && item.statusCabang === 'AKTIF' && (
                                 <button
                                   onClick={() => setDeleteConfirmId(item.id)}
                                   className="text-red-600 hover:bg-red-50 focus:bg-red-50 rounded-lg p-2 transition-colors"
+                                  title="Nonaktifkan di cabang ini"
                                 >
                                   <TrashIcon className="h-4 w-4" />
                                 </button>
@@ -671,14 +736,24 @@ export default function BarangPage() {
                             <span className={`px-2 py-1 rounded-full text-xs font-bold uppercase ${stockStatus.color}`}>
                               Stok: {item.stok} {item.satuanNama}
                             </span>
-                            <span
-                              className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === 'AKTIF'
-                                ? 'bg-green-100 text-green-700'
-                                : 'bg-gray-100 text-gray-600'
-                                }`}
-                            >
-                              {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
-                            </span>
+                            <div className="flex gap-1">
+                              <span
+                                className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.statusCabang === 'AKTIF'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-amber-100 text-amber-700'
+                                  }`}
+                              >
+                                Cabang: {item.statusCabang === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
+                              </span>
+                              <span
+                                className={`px-2 py-1 rounded-full text-[10px] font-medium leading-none ${item.status === 'AKTIF'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-gray-100 text-gray-600'
+                                  }`}
+                              >
+                                Master: {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       );
@@ -707,6 +782,10 @@ export default function BarangPage() {
         >
           <div className="px-1">
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                Nama, kategori, harga &amp; status di sini = <span className="font-semibold">level master</span> (berlaku
+                semua cabang). Bagian <span className="font-semibold">Harga Khusus Cabang Ini</span> di bawah = khusus cabang aktif.
+              </div>
               <FormField label="Nama Barang" htmlFor="namaBarang" required error={formErrors.namaBarang}>
                 <input
                   type="text"
@@ -859,6 +938,11 @@ export default function BarangPage() {
                     Tambah
                   </button>
                 </div>
+                {barcodeWarning && (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {barcodeWarning}
+                  </div>
+                )}
                 {formData.barcodes.length > 0 && (
                   <div className="flex flex-wrap gap-2 mt-2">
                     {formData.barcodes.map((code, idx) => (
@@ -1016,10 +1100,12 @@ export default function BarangPage() {
           ariaLabel="Konfirmasi Hapus"
           contentClassName="max-w-sm"
         >
-          <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
+          <h2 className="text-lg font-bold text-gray-900 mb-2">Nonaktifkan di Cabang Ini</h2>
           <p className="text-gray-600 mb-6">
-            Barang tanpa riwayat transaksi akan dihapus permanen. Jika barang sudah pernah
-            dipakai transaksi, barang hanya akan dinonaktifkan (Non-aktif). Lanjutkan?
+            Barang akan <span className="font-semibold">dinonaktifkan di cabang ini</span> (status cabang
+            menjadi <span className="font-semibold">Non-aktif</span>). Barang <span className="font-semibold">tetap tampil</span> di
+            daftar dan bisa <span className="font-semibold">diaktifkan kembali</span> lewat tombol Aktifkan.
+            Data master &amp; cabang lain tidak berubah. Lanjutkan?
           </p>
           <div className="flex justify-end space-x-3">
             <button
