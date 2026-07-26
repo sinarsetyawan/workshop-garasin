@@ -17,7 +17,24 @@ export type MarketingRoute = {
   /** Satu baris penjelas, dipakai di dropdown menu. */
   ringkas: string;
   priority: number;
+  /**
+   * Tanggal isi halaman terakhir benar-benar berubah, format 'YYYY-MM-DD'.
+   * Dipakai sebagai <lastmod> di sitemap — WAJIB diperbarui manual saat
+   * teksnya diedit, dan sebaliknya JANGAN diisi tanggal build.
+   *
+   * Alasannya: kalau lastmod ikut berubah tiap deploy padahal isinya sama,
+   * Google menganggap nilainya tidak kredibel dan berhenti mempercayai
+   * lastmod di SELURUH sitemap ini — termasuk milik artikel blog yang
+   * tanggalnya benar.
+   */
+  diperbarui: string;
 };
+
+/**
+ * Tanggal isi landing page '/' terakhir diubah. Sama aturannya dengan
+ * `diperbarui` di atas: naikkan manual, bukan otomatis dari waktu build.
+ */
+export const BERANDA_DIPERBARUI = '2026-07-22';
 
 export const MARKETING_ROUTES: MarketingRoute[] = [
   {
@@ -25,36 +42,42 @@ export const MARKETING_ROUTES: MarketingRoute[] = [
     judul: 'Bengkel Mobil',
     ringkas: 'Estimasi biaya, riwayat kendaraan, pekerjaan berhari-hari',
     priority: 0.9,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/aplikasi-bengkel-motor',
     judul: 'Bengkel Motor',
     ringkas: 'Antrian padat, servis cepat, sparepart laris',
     priority: 0.9,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/antrian-online-bengkel',
     judul: 'Antrian Online',
     ringkas: 'Booking, check-in QR, layar antrian di ruang tunggu',
     priority: 0.9,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/aplikasi-kasir-bengkel',
     judul: 'Kasir Bengkel',
     ringkas: 'Nota jasa + sparepart, promo, pajak, tutup kasir',
     priority: 0.8,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/laporan-keuangan-bengkel',
     judul: 'Laporan & Arus Kas',
     ringkas: 'Kas dan bank tercatat sendiri dari tiap transaksi',
     priority: 0.8,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/aplikasi-bengkel-multi-cabang',
     judul: 'Multi Cabang',
     ringkas: 'Data terpisah per cabang, laporan tetap menyatu',
     priority: 0.8,
+    diperbarui: '2026-07-22',
   },
 ];
 
@@ -74,30 +97,35 @@ export const LEGAL_ROUTES: MarketingRoute[] = [
     judul: 'FAQ',
     ringkas: 'Pertanyaan yang sering ditanyakan seputar Garasin',
     priority: 0.6,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/kontak',
     judul: 'Kontak',
     ringkas: 'Alamat, telepon, dan email resmi kami',
     priority: 0.6,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/syarat-ketentuan',
     judul: 'Syarat & Ketentuan',
     ringkas: 'Ketentuan penggunaan layanan Garasin',
     priority: 0.4,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/kebijakan-refund',
     judul: 'Kebijakan Refund',
     ringkas: 'Aturan pengembalian dana tagihan platform',
     priority: 0.4,
+    diperbarui: '2026-07-22',
   },
   {
     path: '/kebijakan-privasi',
     judul: 'Kebijakan Privasi',
     ringkas: 'Cara kami mengumpulkan dan menjaga data Anda',
     priority: 0.4,
+    diperbarui: '2026-07-22',
   },
 ];
 
