@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/site';
-import { MARKETING_ROUTES } from '@/lib/marketingRoutes';
+import { MARKETING_ROUTES, LEGAL_ROUTES } from '@/lib/marketingRoutes';
 
 /**
  * Aturan robots.txt dicocokkan sebagai AWALAN, bukan path utuh.
@@ -33,7 +33,12 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: '*',
       // Halaman marketing ditulis eksplisit sebagai pengaman berlapis: aturan
       // Allow yang lebih panjang menang atas Disallow yang lebih pendek.
-      allow: ['/', ...MARKETING_ROUTES.map((r) => r.path), '/blog'],
+      allow: [
+        '/',
+        ...MARKETING_ROUTES.map((r) => r.path),
+        ...LEGAL_ROUTES.map((r) => r.path),
+        '/blog',
+      ],
       disallow: ['/api/', ...AREA_PRIVAT.flatMap((p) => [`${p}$`, `${p}/`])],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,

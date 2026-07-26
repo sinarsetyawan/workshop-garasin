@@ -11,13 +11,17 @@ export default function FaqSection({
   items,
   judul = 'Pertanyaan yang sering masuk',
   deskripsi,
+  id = 'faq',
 }: {
   items: FaqItem[];
   judul?: string;
   deskripsi?: string;
+  /** Wajib diganti bila satu halaman memuat lebih dari satu FaqSection —
+   *  id ganda membuat tautan #faq menunjuk ke bagian yang salah. */
+  id?: string;
 }) {
   return (
-    <section id="faq" className="scroll-mt-20 py-20 lg:py-24">
+    <section id={id} className="scroll-mt-20 py-20 lg:py-24">
       <div className="mx-auto max-w-3xl px-5 sm:px-6">
         <Reveal className="text-center">
           <h2 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">{judul}</h2>

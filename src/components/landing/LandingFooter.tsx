@@ -1,14 +1,32 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { ChatBubbleLeftRightIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
-import { SITE_NAME, SITE_TAGLINE, WA_LINK, EMAIL_SALES } from '@/lib/site';
-import { MARKETING_ROUTES } from '@/lib/marketingRoutes';
+import {
+  ChatBubbleLeftRightIcon,
+  EnvelopeIcon,
+  MapPinIcon,
+  PhoneIcon,
+} from '@heroicons/react/24/outline';
+import {
+  SITE_NAME,
+  SITE_TAGLINE,
+  WA_LINK,
+  BUSINESS_LEGAL_NAME,
+  BUSINESS_ADDRESS_FULL,
+  BUSINESS_EMAIL,
+  BUSINESS_PHONE,
+  BUSINESS_PHONE_TEL,
+} from '@/lib/site';
+import { MARKETING_ROUTES, LEGAL_ROUTES } from '@/lib/marketingRoutes';
 
 /**
  * Footer bersama seluruh halaman marketing. Kolom "Solusi" diisi otomatis dari
  * MARKETING_ROUTES, sehingga tiap halaman baru langsung tertaut dari semua
  * halaman lain — tautan internal begini adalah salah satu sinyal peringkat
  * yang benar-benar berpengaruh.
+ *
+ * Blok kontak menampilkan email, telepon, dan alamat usaha secara lengkap
+ * karena penyedia pembayaran (iPaymu) mensyaratkan ketiganya tercantum di
+ * footer dan sama dengan data pendaftaran merchant. Jangan diringkas.
  */
 export default function LandingFooter() {
   const tahun = new Date().getFullYear();
@@ -67,6 +85,16 @@ export default function LandingFooter() {
               </Link>
             </li>
             <li>
+              <Link href="/faq" className="hover:text-[#293aa1]">
+                FAQ
+              </Link>
+            </li>
+            <li>
+              <Link href="/kontak" className="hover:text-[#293aa1]">
+                Kontak
+              </Link>
+            </li>
+            <li>
               <Link href="/login" className="hover:text-[#293aa1]">
                 Masuk / Daftar
               </Link>
@@ -90,19 +118,46 @@ export default function LandingFooter() {
             </li>
             <li>
               <a
-                href={`mailto:${EMAIL_SALES}`}
+                href={`tel:${BUSINESS_PHONE_TEL}`}
                 className="inline-flex items-center gap-2 hover:text-[#293aa1]"
               >
-                <EnvelopeIcon className="h-4 w-4" aria-hidden="true" />
-                {EMAIL_SALES}
+                <PhoneIcon className="h-4 w-4" aria-hidden="true" />
+                {BUSINESS_PHONE}
               </a>
+            </li>
+            <li>
+              <a
+                href={`mailto:${BUSINESS_EMAIL}`}
+                className="inline-flex items-center gap-2 break-all hover:text-[#293aa1]"
+              >
+                <EnvelopeIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {BUSINESS_EMAIL}
+              </a>
+            </li>
+            <li className="flex items-start gap-2">
+              <MapPinIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <address className="leading-relaxed not-italic">
+                <span className="block font-medium text-gray-700">{BUSINESS_LEGAL_NAME}</span>
+                {BUSINESS_ADDRESS_FULL}
+              </address>
             </li>
           </ul>
         </div>
       </div>
 
-      <div className="border-t border-gray-100 py-6 text-center text-sm text-gray-500">
-        © {tahun} {SITE_NAME} — {SITE_TAGLINE}
+      <div className="border-t border-gray-100 py-6">
+        <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-5 text-sm text-gray-500">
+          {LEGAL_ROUTES.map((r) => (
+            <li key={r.path}>
+              <Link href={r.path} className="hover:text-[#293aa1]">
+                {r.judul}
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 px-5 text-center text-sm text-gray-500">
+          © {tahun} {SITE_NAME} — {SITE_TAGLINE}
+        </p>
       </div>
     </footer>
   );

@@ -33,6 +33,7 @@ import PhoneMockup from '@/components/landing/PhoneMockup';
 import Faq from '@/components/landing/Faq';
 import CtaPenutup from '@/components/landing/CtaPenutup';
 import LandingFooter from '@/components/landing/LandingFooter';
+import { FAQ_UMUM } from '@/lib/faq';
 import {
   SITE_NAME,
   SITE_URL,
@@ -233,39 +234,8 @@ const testimoni = [
   },
 ];
 
-const faq = [
-  {
-    q: 'Benar tidak ada biaya bulanan sama sekali?',
-    a: 'Benar. Garasin tidak menagih langganan bulanan maupun tahunan. Kami hanya mengambil fee kecil dari tiap transaksi yang berhasil diselesaikan lewat sistem. Kalau bengkel sedang sepi, tagihan Anda ikut kecil.',
-  },
-  {
-    q: 'Data pelanggan dan stok saya yang lama bisa dipindahkan?',
-    a: 'Bisa. Kirimkan data Anda dalam bentuk Excel atau CSV lewat WhatsApp, tim kami bantu rapikan dan masukkan ke sistem sebelum bengkel Anda mulai memakainya.',
-  },
-  {
-    q: 'Kalau internet di bengkel mati bagaimana?',
-    a: 'Garasin berjalan di browser dan butuh koneksi internet. Untuk jaga-jaga, sebagian besar bengkel memakai tethering HP sebagai cadangan. Begitu koneksi kembali, semua data tetap utuh karena tersimpan di server, bukan di komputer kasir.',
-  },
-  {
-    q: 'Berapa cabang maksimal yang bisa dikelola?',
-    a: 'Tidak dibatasi. Anda bisa menambah cabang kapan saja, masing-masing dengan stok, antrian, kas, dan stafnya sendiri, sementara laporan gabungannya tetap bisa dilihat dari satu akun pemilik.',
-  },
-  {
-    q: 'Staf saya kurang terbiasa dengan komputer, apa tidak menyulitkan?',
-    a: 'Tampilannya dibuat sesederhana mesin kasir: kasir cukup memakai halaman transaksi, gudang hanya melihat menu stok. Setiap peran hanya melihat menu yang jadi tanggung jawabnya, jadi tidak ada yang membingungkan. Kami juga mendampingi saat hari pertama pemakaian.',
-  },
-  {
-    q: 'Data bengkel saya aman dan tidak tercampur bengkel lain?',
-    a: 'Setiap bengkel punya ruang datanya sendiri yang terpisah penuh. Login dilindungi dan bisa ditambah verifikasi dua langkah. Anda juga mengatur sendiri siapa di tim yang boleh melihat laporan keuangan.',
-  },
-  {
-    q: 'Pelanggan wajib memasang aplikasi?',
-    a: 'Tidak wajib. Pelanggan yang datang langsung tetap dilayani seperti biasa lewat antrian di meja depan. Aplikasi hanya membuat pengalaman mereka lebih enak — dan biasanya mereka pasang sendiri setelah sekali mencoba booking.',
-  },
-];
-
 /**
- * Structured data halaman. Dibangun dari array `faq` dan `langkah` yang sama
+ * Structured data halaman. Dibangun dari array `FAQ_UMUM` dan `langkah` yang sama
  * dengan yang dirender di bawah — jadi isi yang dibaca Google dijamin persis
  * sama dengan yang dilihat pengunjung (syarat wajib rich result).
  */
@@ -275,7 +245,7 @@ const pageJsonLd = {
     {
       '@type': 'FAQPage',
       '@id': `${SITE_URL}/#faq`,
-      mainEntity: faq.map((f) => ({
+      mainEntity: FAQ_UMUM.map((f) => ({
         '@type': 'Question',
         name: f.q,
         acceptedAnswer: { '@type': 'Answer', text: f.a },
@@ -773,7 +743,7 @@ export default function Home() {
           </Reveal>
 
           <Reveal delay={100} className="mt-10">
-            <Faq items={faq} />
+            <Faq items={FAQ_UMUM} />
           </Reveal>
         </div>
       </section>

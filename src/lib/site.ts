@@ -31,3 +31,41 @@ export const EMAIL_SALES = process.env.NEXT_PUBLIC_EMAIL_SALES || 'halo@garasin.
 export const APP_PLAYSTORE_URL = process.env.NEXT_PUBLIC_APP_PLAYSTORE_URL || '#';
 
 export const APP_APPSTORE_URL = process.env.NEXT_PUBLIC_APP_APPSTORE_URL || '#';
+
+/**
+ * Identitas badan usaha untuk halaman legal & kontak.
+ *
+ * Nilai-nilai ini WAJIB sama persis dengan data yang didaftarkan di payment
+ * gateway (iPaymu) — halaman kontak dan footer diperiksa manual oleh reviewer
+ * mereka. Default 'ISI_...' sengaja dibuat mencolok supaya ketahuan bila
+ * environment produksi belum diisi; jangan diganti jadi contoh yang terlihat
+ * masuk akal, karena justru akan lolos tanpa disadari.
+ */
+export const BUSINESS_LEGAL_NAME =
+  process.env.NEXT_PUBLIC_BUSINESS_LEGAL_NAME || 'GARASIN INDONESIA ';
+
+export const BUSINESS_ADDRESS =
+  process.env.NEXT_PUBLIC_BUSINESS_ADDRESS || 'JALAN TAMAN TLOGOMULYO NO 3 GANG IV';
+
+export const BUSINESS_CITY = process.env.NEXT_PUBLIC_BUSINESS_CITY || 'SEMARANG';
+
+export const BUSINESS_PROVINCE = process.env.NEXT_PUBLIC_BUSINESS_PROVINCE || 'JAWA TENGAH';
+
+export const BUSINESS_POSTAL_CODE =
+  process.env.NEXT_PUBLIC_BUSINESS_POSTAL_CODE || '50195';
+
+/** Nomor telepon usaha untuk ditampilkan, format lokal enak dibaca. */
+export const BUSINESS_PHONE = process.env.NEXT_PUBLIC_BUSINESS_PHONE || '+62 878-5704-8457';
+
+/** Versi tanpa spasi/strip untuk atribut href="tel:". */
+export const BUSINESS_PHONE_TEL = BUSINESS_PHONE.replace(/[^\d+]/g, '');
+
+export const BUSINESS_EMAIL = process.env.NEXT_PUBLIC_BUSINESS_EMAIL || EMAIL_SALES;
+
+export const BUSINESS_HOURS = 'Senin–Jumat, 09.00–17.00 WIB';
+
+/** Alamat satu baris, dipakai di footer dan JSON-LD. */
+export const BUSINESS_ADDRESS_FULL = `${BUSINESS_ADDRESS}, ${BUSINESS_CITY}, ${BUSINESS_PROVINCE} ${BUSINESS_POSTAL_CODE}`;
+
+/** Tanggal berlaku dokumen legal (S&K, privasi, refund). */
+export const LEGAL_EFFECTIVE_DATE = '26 Juli 2026';

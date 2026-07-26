@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/site';
-import { MARKETING_ROUTES } from '@/lib/marketingRoutes';
+import { MARKETING_ROUTES, LEGAL_ROUTES } from '@/lib/marketingRoutes';
 import { getAllPosts } from '@/lib/blog';
 
 /**
@@ -22,6 +22,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${SITE_URL}${r.path}`,
       lastModified: now,
       changeFrequency: 'monthly' as const,
+      priority: r.priority,
+    })),
+    ...LEGAL_ROUTES.map((r) => ({
+      url: `${SITE_URL}${r.path}`,
+      lastModified: now,
+      changeFrequency: 'yearly' as const,
       priority: r.priority,
     })),
     {
