@@ -31,7 +31,7 @@ const DESKRIPSI =
   'Kelola bengkel mobil dengan estimasi biaya yang disetujui pelanggan, riwayat servis per kendaraan, dan status pengerjaan yang bisa dipantau dari HP. Tanpa biaya bulanan.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Aplikasi Bengkel Mobil — Estimasi, Riwayat & Work Order'),
+  title: 'Aplikasi Bengkel Mobil — Estimasi, Riwayat & Work Order',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

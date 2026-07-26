@@ -31,7 +31,7 @@ const DESKRIPSI =
   'Sistem antrian online bengkel: pelanggan booking dari HP, check-in dengan scan QR, dan memantau nomor antrian dari mana saja. Layar ruang tunggu memanggil otomatis dengan suara.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Antrian Online Bengkel & Display Layar Ruang Tunggu'),
+  title: 'Antrian Online Bengkel & Display Layar Ruang Tunggu',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

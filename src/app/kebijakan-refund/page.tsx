@@ -10,7 +10,7 @@ const JUDUL = 'Kebijakan Refund';
 const DESKRIPSI = `Ketentuan pengembalian dana atas tagihan platform ${SITE_NAME}: alasan yang dapat diterima, cara mengajukan, batas waktu, dan lama proses pengembalian.`;
 
 export const metadata: Metadata = {
-  title: judulSeo('Kebijakan Refund — Pengembalian Dana Tagihan Platform'),
+  title: 'Kebijakan Refund — Pengembalian Dana Tagihan Platform',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

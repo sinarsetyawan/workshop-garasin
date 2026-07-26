@@ -30,7 +30,7 @@ const DESKRIPSI =
   'Aplikasi bengkel motor untuk servis cepat dan antrian padat: transaksi hitungan detik, stok sparepart terkontrol, dan pengingat servis berkala yang membuat pelanggan kembali.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Aplikasi Bengkel Motor — Antrian Padat & Servis Cepat'),
+  title: 'Aplikasi Bengkel Motor — Antrian Padat & Servis Cepat',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

@@ -13,7 +13,7 @@ const DESKRIPSI =
   'Panduan praktis mengelola bengkel: menghitung harga jasa, mengurai antrian, menata stok sparepart, dan merapikan pembukuan. Ditulis untuk pemilik bengkel, bukan untuk akuntan.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Blog Manajemen Bengkel — Panduan Praktis'),
+  title: 'Blog Manajemen Bengkel — Panduan Praktis',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo('Blog Manajemen Bengkel'), description: DESKRIPSI, url: PATH },

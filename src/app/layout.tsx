@@ -22,13 +22,11 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
-  keywords: [
-    'Garasin', 'aplikasi bengkel', 'software bengkel', 'manajemen bengkel',
-    'antrian bengkel', 'kasir bengkel', 'sistem bengkel', 'garasi indonesia',
-    'aplikasi bengkel mobil', 'aplikasi bengkel motor', 'software bengkel gratis',
-    'aplikasi booking servis', 'antrian online bengkel', 'aplikasi kasir bengkel',
-    'laporan keuangan bengkel', 'stok sparepart', 'bengkel multi cabang',
-  ],
+  // Sengaja tanpa `keywords`. Google berhenti memakai <meta name="keywords">
+  // sejak 2009 dan mengabaikannya sepenuhnya, jadi tag itu nol manfaat —
+  // sementara isinya memamerkan daftar kata kunci yang kita incar ke siapa pun
+  // yang membuka view-source. Kata kunci diperjuangkan lewat judul, deskripsi,
+  // dan isi halaman, bukan lewat tag ini.
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',

@@ -33,7 +33,7 @@ const JUDUL = 'Kontak Kami';
 const DESKRIPSI = `Alamat usaha, nomor telepon, dan email resmi ${SITE_NAME}. Hubungi kami untuk pertanyaan tentang layanan, tagihan, atau pengembalian dana.`;
 
 export const metadata: Metadata = {
-  title: judulSeo('Kontak — Alamat, Telepon, dan Email Resmi'),
+  title: 'Kontak — Alamat, Telepon, dan Email Resmi',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

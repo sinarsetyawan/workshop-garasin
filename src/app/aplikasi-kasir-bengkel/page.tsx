@@ -30,7 +30,7 @@ const DESKRIPSI =
   'Aplikasi kasir bengkel yang menggabungkan jasa servis dan penjualan sparepart dalam satu nota, lengkap dengan promo, pajak, refund, retur, dan cetak nota termal.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Aplikasi Kasir Bengkel — Nota Jasa & Sparepart Jadi Satu'),
+  title: 'Aplikasi Kasir Bengkel — Nota Jasa & Sparepart Jadi Satu',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

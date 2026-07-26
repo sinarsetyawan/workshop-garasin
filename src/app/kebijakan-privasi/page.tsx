@@ -10,7 +10,7 @@ const JUDUL = 'Kebijakan Privasi';
 const DESKRIPSI = `Penjelasan tentang data pribadi yang dikumpulkan ${SITE_NAME}, cara kami menggunakan dan menjaganya, pihak ketiga yang terlibat, serta hak Anda atas data tersebut.`;
 
 export const metadata: Metadata = {
-  title: judulSeo('Kebijakan Privasi — Perlindungan Data Pribadi'),
+  title: 'Kebijakan Privasi — Perlindungan Data Pribadi',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

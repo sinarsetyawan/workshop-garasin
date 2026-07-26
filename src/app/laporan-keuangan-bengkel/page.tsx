@@ -30,7 +30,7 @@ const DESKRIPSI =
   'Laporan keuangan bengkel yang tersusun sendiri dari tiap transaksi: arus kas masuk dan keluar, saldo kas dan bank, laporan harian sampai tahunan, serta hutang ke supplier.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Laporan Keuangan Bengkel & Pencatatan Arus Kas'),
+  title: 'Laporan Keuangan Bengkel & Pencatatan Arus Kas',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

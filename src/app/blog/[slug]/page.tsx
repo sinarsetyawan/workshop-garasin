@@ -5,7 +5,7 @@ import { ArrowLeftIcon, CalendarDaysIcon, ClockIcon } from '@heroicons/react/24/
 
 import MarketingShell from '@/components/landing/MarketingShell';
 import { getAllPosts, getPostBySlug, getRelatedPosts, formatTanggal } from '@/lib/blog';
-import { SITE_URL, SITE_NAME } from '@/lib/site';
+import { SITE_URL } from '@/lib/site';
 import { jsonLdGraph } from '@/lib/seo';
 
 type Params = { params: Promise<{ slug: string }> };
@@ -22,7 +22,9 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
   const url = `/blog/${post.slug}`;
   return {
-    title: `${post.judul} | ${SITE_NAME}`,
+    // Polos tanpa merek — `title.template` di app/layout.tsx yang menempelkan
+    // '| Garasin'. Menambahkannya di sini membuat merek tertulis dua kali.
+    title: post.judul,
     description: post.deskripsi,
     alternates: { canonical: url },
     openGraph: {

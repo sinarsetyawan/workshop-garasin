@@ -10,7 +10,7 @@ const JUDUL = 'Syarat & Ketentuan';
 const DESKRIPSI = `Ketentuan penggunaan layanan ${SITE_NAME}, mencakup ruang lingkup layanan, kewajiban biaya fee platform, kepemilikan data, serta hak dan tanggung jawab masing-masing pihak.`;
 
 export const metadata: Metadata = {
-  title: judulSeo('Syarat & Ketentuan Penggunaan Layanan'),
+  title: 'Syarat & Ketentuan Penggunaan Layanan',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },

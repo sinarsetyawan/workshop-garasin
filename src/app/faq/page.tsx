@@ -19,7 +19,7 @@ const DESKRIPSI =
   'Jawaban atas pertanyaan yang paling sering masuk tentang Garasin: cara pemakaian, keamanan data, perhitungan biaya, cara pembayaran tagihan platform, dan pengembalian dana.';
 
 export const metadata: Metadata = {
-  title: judulSeo('FAQ — Pertanyaan yang Sering Ditanyakan'),
+  title: 'FAQ — Pertanyaan yang Sering Ditanyakan',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo('FAQ'), description: DESKRIPSI, url: PATH },

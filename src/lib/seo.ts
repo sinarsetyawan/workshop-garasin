@@ -53,7 +53,19 @@ export function jsonLdGraph(...nodes: object[]) {
   return { '@context': 'https://schema.org', '@graph': nodes };
 }
 
-/** Judul halaman standar: frasa target di depan, merek di belakang. */
+/**
+ * Judul untuk kartu share (openGraph & twitter): frasa target di depan,
+ * merek di belakang.
+ *
+ * JANGAN dipakai untuk field `title` di export metadata halaman. Field itu
+ * sudah dilewatkan `title.template` di app/layout.tsx yang menempelkan
+ * '| Garasin' sendiri — membungkusnya lagi di sini membuat merek tertulis
+ * dua kali ('… | Garasin | Garasin') dan judulnya terpotong di hasil
+ * pencarian. Untuk `title`, kirim frasanya polos.
+ *
+ * Fungsi ini tetap diperlukan untuk openGraph/twitter karena template judul
+ * tidak berlaku di sana, jadi mereknya harus ditulis eksplisit.
+ */
 export function judulSeo(frasa: string): string {
   return `${frasa} | ${SITE_NAME}`;
 }

@@ -30,7 +30,7 @@ const DESKRIPSI =
   'Kelola banyak cabang bengkel dari satu akun: stok dan antrian terpisah per cabang, hak akses per peran, serta laporan gabungan untuk membandingkan performa antar cabang.';
 
 export const metadata: Metadata = {
-  title: judulSeo('Aplikasi Bengkel Multi Cabang & Jaringan Waralaba'),
+  title: 'Aplikasi Bengkel Multi Cabang & Jaringan Waralaba',
   description: DESKRIPSI,
   alternates: { canonical: PATH },
   openGraph: { title: judulSeo(JUDUL), description: DESKRIPSI, url: PATH },
