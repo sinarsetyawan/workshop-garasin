@@ -55,7 +55,11 @@ export const metadata: Metadata = {
       'max-video-preview': -1,
     },
   },
-  icons: { icon: '/logo.png' },
+  // Sengaja TIDAK ada field `icons`. Mendeklarasikannya di sini menimpa
+  // konvensi file Next (app/favicon.ico + app/icon.png) — dan '/logo.png'
+  // berukuran 800×590 alias tidak persegi, sementara Google mensyaratkan
+  // favicon berbentuk persegi. Akibatnya hasil pencarian jatuh ke ikon bola
+  // dunia generik. Biarkan Next yang mendeklarasikan icon.png (512×512).
   formatDetection: { telephone: false },
 };
 
