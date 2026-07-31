@@ -62,10 +62,14 @@ export interface Transaksi {
 
 export interface LayananData {
   id: number;
+  kodeLayanan?: string;
   namaLayanan: string;
   durasi?: number;
   hargaLayanan: number;
   statusLayanan: string;
+  namaLayananMaster?: string | null;
+  hargaLayananMaster?: number | null;
+  durasiMaster?: number | null;
 }
 
 export interface MekanikData {

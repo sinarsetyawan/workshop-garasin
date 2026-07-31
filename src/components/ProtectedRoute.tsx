@@ -17,6 +17,7 @@ interface ProtectedRouteProps {
 // Sumber harus konsisten dengan Sidebar.tsx.
 const ROUTE_PERMISSIONS: Record<string, string> = {
   '/pelanggan': 'MENU_PELANGGAN',
+  '/master-layanan': 'MENU_MASTER_LAYANAN',
   '/layanan': 'MENU_LAYANAN',
   '/layanan/history': 'MENU_LAYANAN',
   // Barang (per-submenu)
@@ -72,6 +73,11 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   // self-service, sementara role staf (mis. Mekanik) tidak memegang MENU_PROFILE.
 };
 
+/** Route yang boleh diakses jika user punya salah satu permission (OR). */
+const ROUTE_ANY_PERMISSIONS: Record<string, string[]> = {
+  '/master-layanan': ['MENU_MASTER_LAYANAN', 'MENU_LAYANAN'],
+};
+
 // Halaman platform-level: hanya SuperAdmin, berapapun permission yang dipegang.
 // Permission code saja tidak cukup karena Owner bisa memberikannya lewat override
 // role per-tenant. Sumber harus konsisten dengan Sidebar.tsx (flag superAdminOnly).
@@ -86,6 +92,19 @@ function isSuperAdminRoute(pathname: string): boolean {
   return SUPERADMIN_ROUTES.some(
     prefix => pathname === prefix || pathname.startsWith(prefix + '/')
   );
+}
+
+function resolveAnyPermissionsFromPath(pathname: string): string[] | null {
+  if (!pathname) return null;
+  let bestPrefix: string | null = null;
+  for (const prefix of Object.keys(ROUTE_ANY_PERMISSIONS)) {
+    if (pathname === prefix || pathname.startsWith(prefix + '/')) {
+      if (bestPrefix === null || prefix.length > bestPrefix.length) {
+        bestPrefix = prefix;
+      }
+    }
+  }
+  return bestPrefix ? ROUTE_ANY_PERMISSIONS[bestPrefix] : null;
 }
 
 function resolvePermissionFromPath(pathname: string): string | null {
@@ -107,8 +126,11 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredPermi
   const pathname = usePathname();
 
   const pathPermission = resolvePermissionFromPath(pathname ?? '');
+  const pathAnyPermissions = resolveAnyPermissionsFromPath(pathname ?? '');
   const explicitOk = !requiredPermission || hasPermission(requiredPermission);
-  const pathOk = !pathPermission || hasPermission(pathPermission);
+  const pathOk = pathAnyPermissions
+    ? pathAnyPermissions.some(p => hasPermission(p))
+    : !pathPermission || hasPermission(pathPermission);
   // hasPermission selalu true untuk SuperAdmin, jadi gate ini murni menambah
   // pembatasan bagi non-superadmin dan tak akan pernah mengunci SuperAdmin.
   const needsSuperAdmin = superAdminOnly || isSuperAdminRoute(pathname ?? '');

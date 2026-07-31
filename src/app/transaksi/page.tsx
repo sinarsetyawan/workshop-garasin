@@ -2224,6 +2224,9 @@ export default function TransaksiPage() {
                             <div className="flex justify-between items-start mb-2">
                               <div>
                                 <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                                {l.kodeLayanan && (
+                                  <p className="text-[10px] font-mono text-gray-400">{l.kodeLayanan}</p>
+                                )}
                                 <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
                                 {!!l.durasi && <p className="text-[11px] font-medium text-gray-400 mt-0.5">⏱ {formatDurasi(l.durasi)}</p>}
                               </div>

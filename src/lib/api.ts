@@ -1,6 +1,7 @@
 import type { PaginationResponse } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef } from '@/types/barang';
 import type { Booking, DailySummary } from '@/types/booking';
+import type { Layanan, LayananCabangRow } from '@/types/layanan';
 import type { Transaksi, LayananData, MekanikData } from '@/types/transaksi';
 import type { AkunKas, KategoriKas, MutasiKas, ArusKasSummary, Pembayaran } from '@/types/kas';
 import { isPublicPath } from '@/lib/marketingRoutes';
@@ -406,15 +407,55 @@ export const layananApi = {
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     queryParams.append('search', params?.search ?? '');
     queryParams.append('status', params?.status ?? '');
-    return apiClient.get<PaginationResponse<LayananData>>(`/layanan?${queryParams.toString()}`);
+    return apiClient.get<PaginationResponse<Layanan>>(`/layanan?${queryParams.toString()}`);
   },
-  getById: (id: number) => apiClient.get(`/layanan/${id}`),
-  create: (data: { namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
-    apiClient.post('/layanan', data),
-  update: (data: { id: number; namaLayanan: string; durasi: number; hargaLayanan: number; statusLayanan: string }) =>
-    apiClient.post('/layanan/update-layanan', data),
+  getAllMaster: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
+    const queryParams = new URLSearchParams();
+    queryParams.append('page', (params?.page ?? 1).toString());
+    queryParams.append('perPage', (params?.perPage ?? 10).toString());
+    queryParams.append('search', params?.search ?? '');
+    queryParams.append('status', params?.status ?? '');
+    return apiClient.get<PaginationResponse<Layanan>>(`/layanan/master?${queryParams.toString()}`);
+  },
+  getById: (id: number) => apiClient.get<Layanan>(`/layanan/${id}`),
+  create: (data: {
+    namaLayanan: string;
+    durasi: number;
+    hargaLayanan: number;
+    statusLayanan: string;
+    namaOverride?: string | null;
+    hargaLayananOverride?: number | null;
+    durasiOverride?: number | null;
+  }) => apiClient.post('/layanan', data),
+  update: (data: {
+    id: number;
+    namaLayanan: string;
+    durasi: number;
+    hargaLayanan: number;
+    statusLayanan: string;
+    namaOverride?: string | null;
+    hargaLayananOverride?: number | null;
+    durasiOverride?: number | null;
+  }) => apiClient.post('/layanan/update-layanan', data),
+  updateMaster: (data: {
+    id: number;
+    namaLayanan: string;
+    durasi: number;
+    hargaLayanan: number;
+    statusLayanan: string;
+  }) => apiClient.post('/layanan/master/update', data),
   delete: (id: number) => apiClient.delete(`/layanan/${id}`),
-  // Jadikan baris layanan manual (transaksi_layanan) sebagai master layanan.
+  activate: (id: number) => apiClient.post(`/layanan/${id}/aktifkan`, {}),
+  getLayananCabang: (id: number) => apiClient.get<LayananCabangRow[]>(`/layanan/${id}/layanan-cabang`),
+  upsertLayananCabang: (id: number, data: {
+    cabangId: number;
+    namaOverride?: string | null;
+    hargaLayananOverride?: number | null;
+    durasiOverride?: number | null;
+    status?: string;
+  }) => apiClient.post(`/layanan/${id}/layanan-cabang`, data),
+  deleteLayananCabang: (id: number, cabangId: number) =>
+    apiClient.delete(`/layanan/${id}/layanan-cabang/${cabangId}`),
   promote: (transaksiLayananId: number) => apiClient.post(`/layanan/promote/${transaksiLayananId}`, {}),
 };
 

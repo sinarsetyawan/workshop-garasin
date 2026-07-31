@@ -19,6 +19,8 @@ interface SubMenuItem {
   title: string;
   href: string;
   permission?: string;
+  /** Jika diisi, submenu tampil bila user punya salah satu permission. */
+  permissions?: string[];
   // Menu platform-level: hanya tampil untuk SuperAdmin. Sumber harus konsisten
   // dengan SUPERADMIN_ROUTES di ProtectedRoute.tsx.
   superAdminOnly?: boolean;
@@ -130,7 +132,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (pathname.startsWith('/performa')) {
       setOpenSubmenus(prev => prev.includes('Performa') ? prev : [...prev, 'Performa']);
     }
-    if (pathname.startsWith('/layanan')) {
+    if (pathname.startsWith('/layanan') || pathname.startsWith('/master-layanan')) {
       setOpenSubmenus(prev => prev.includes('Layanan') ? prev : [...prev, 'Layanan']);
     }
     if (pathname.startsWith('/report')) {
@@ -207,6 +209,7 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       hasSubmenu: true,
       submenu: [
         { title: 'Data Layanan', href: '/layanan', permission: 'MENU_LAYANAN' },
+        { title: 'Master Layanan', href: '/master-layanan', permissions: ['MENU_MASTER_LAYANAN', 'MENU_LAYANAN'] },
         { title: 'Transaksi Layanan', href: '/layanan/history', permission: 'MENU_LAYANAN' }
       ],
       icon: (
@@ -497,7 +500,12 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
       if (item.submenu) {
         const filteredSub = item.submenu
           .filter((s: SubMenuItem) => !s.superAdminOnly || isSuperAdmin)
-          .filter((s: SubMenuItem) => !s.permission || hasPermission(s.permission));
+          .filter((s: SubMenuItem) => {
+            if (s.permissions?.length) {
+              return s.permissions.some(p => hasPermission(p));
+            }
+            return !s.permission || hasPermission(s.permission);
+          });
         return { ...item, submenu: filteredSub };
       }
       return item;
