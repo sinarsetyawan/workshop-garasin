@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
-import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi } from '@/lib/api';
+import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi, bookingApi } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
 import type { AkunKas } from '@/types/kas';
@@ -25,7 +25,7 @@ import {
   WhatsAppIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
-import { formatCurrency, formatDate, formatDurasi } from '@/lib/format';
+import { formatCurrency, formatDate, formatDurasi, formatNumber } from '@/lib/format';
 import { buildTagihanMessage } from '@/lib/whatsapp';
 import WhatsAppModal from '@/components/WhatsAppModal';
 import {
@@ -84,15 +84,19 @@ interface BarangData {
 
 
 // Form item types
-interface FormLayanan {
+interface FormLayananItem {
   type: 'master' | 'manual';
   layananId: number;
   namaLayanan: string;
   durasi: number;
   hargaLayanan: number;
-  mekanikId: number;
-  namaMekanik: string;
+  mekanikIds: number[];
+  namaMekanikList: string[];
   keterangan: string;
+}
+
+function formatMekanikLabel(item: { namaMekanikList?: string[]; namaMekanik?: string }): string {
+  return (item.namaMekanikList?.length ? item.namaMekanikList.join(' · ') : '') || item.namaMekanik || '-';
 }
 
 interface FormBarang {
@@ -148,7 +152,7 @@ export default function TransaksiPage() {
   // Form state
   const [selectedPelanggan, setSelectedPelanggan] = useState<Pelanggan | null>(null);
   const [selectedKendaraan, setSelectedKendaraan] = useState<Kendaraan | null>(null);
-  const [formLayanan, setFormLayanan] = useState<FormLayanan[]>([]);
+  const [formLayanan, setFormLayanan] = useState<FormLayananItem[]>([]);
   const [formBarang, setFormBarang] = useState<FormBarang[]>([]);
   const [diskon, setDiskon] = useState(0);
   const [diskonPersen, setDiskonPersen] = useState(0);
@@ -181,8 +185,13 @@ export default function TransaksiPage() {
   const [manualNama, setManualNama] = useState('');
   const [manualHarga, setManualHarga] = useState(0);
   const [manualDurasi, setManualDurasi] = useState(0);
-  const [manualMekanikId, setManualMekanikId] = useState(0);
+  const [manualMekanikIds, setManualMekanikIds] = useState<number[]>([]);
   const [manualKeterangan, setManualKeterangan] = useState('');
+  const [masterMekSelections, setMasterMekSelections] = useState<Record<number, number[]>>({});
+  const [mekanikEditIdx, setMekanikEditIdx] = useState<number | null>(null);
+  const [mekanikEditIds, setMekanikEditIds] = useState<number[]>([]);
+  const [kodeBookingInput, setKodeBookingInput] = useState('');
+  const [isBookingLookupLoading, setIsBookingLookupLoading] = useState(false);
   const [showBarangModal, setShowBarangModal] = useState(false);
   const [pelangganSearch, setPelangganSearch] = useState('');
   const [layananSearch, setLayananSearch] = useState('');
@@ -475,7 +484,36 @@ export default function TransaksiPage() {
     setClaimablePromos([]); setPromoSearch(''); setShowPromoDropdown(false);
     setStatusServis('draft'); setStatusPembayaran('belum');
     setKeluhan(''); setKeterangan(''); setKmServis('');
+    setKodeBookingInput(''); setMasterMekSelections({}); setManualMekanikIds([]);
+    setMekanikEditIdx(null); setMekanikEditIds([]);
     setEditingTransaksi(null);
+  };
+
+  const openMekanikEdit = (idx: number) => {
+    setMekanikEditIdx(idx);
+    setMekanikEditIds([...(formLayanan[idx]?.mekanikIds ?? [])]);
+  };
+
+  const closeMekanikEdit = () => {
+    setMekanikEditIdx(null);
+    setMekanikEditIds([]);
+  };
+
+  const saveMekanikEdit = () => {
+    if (mekanikEditIdx == null) return;
+    if (mekanikEditIds.length < 1) {
+      showError('Pilih minimal satu mekanik');
+      return;
+    }
+    const namaMekanikList = mekanikEditIds
+      .map(id => mekanikMaster.find(m => m.id === id)?.nama ?? '')
+      .filter(Boolean);
+    setFormLayanan(prev => prev.map((item, i) =>
+      i === mekanikEditIdx
+        ? { ...item, mekanikIds: [...mekanikEditIds], namaMekanikList }
+        : item
+    ));
+    closeMekanikEdit();
   };
 
   const openCreate = async () => {
@@ -506,7 +544,9 @@ export default function TransaksiPage() {
     setFormLayanan(item.layanan.map(l => ({
       type: (l.layananId ? 'master' : 'manual') as 'master' | 'manual',
       layananId: l.layananId || 0, namaLayanan: l.namaLayanan, durasi: l.durasi || 0, hargaLayanan: l.hargaLayanan,
-      mekanikId: l.mekanikId, namaMekanik: l.namaMekanik, keterangan: l.keterangan || '',
+      mekanikIds: l.mekanikIds?.length ? l.mekanikIds : (l.mekanikId ? [l.mekanikId] : []),
+      namaMekanikList: l.namaMekanikList?.length ? l.namaMekanikList : (l.namaMekanik ? [l.namaMekanik] : []),
+      keterangan: l.keterangan || '',
     })));
     // Restore barang
     setFormBarang(item.barang.map(b => ({
@@ -561,6 +601,38 @@ export default function TransaksiPage() {
     }
   };
 
+  // ─── Booking lookup ────────────────────────────────────────────────────────
+
+  const handleBookingLookup = async () => {
+    const kode = kodeBookingInput.trim();
+    if (!kode) { showError('Masukkan kode booking'); return; }
+    setIsBookingLookupLoading(true);
+    try {
+      const res = await bookingApi.lookupByKode(kode);
+      if (!res.status || !res.data) {
+        showError('Booking tidak ditemukan');
+        return;
+      }
+      const data = res.data;
+      if (data.keluhan) setKeluhan(data.keluhan);
+      setFormLayanan(data.layananItems.map(item => ({
+        type: 'master' as const,
+        layananId: item.layananId,
+        namaLayanan: item.namaLayanan,
+        durasi: item.durasi || 0,
+        hargaLayanan: item.hargaLayanan,
+        mekanikIds: [],
+        namaMekanikList: [],
+        keterangan: '',
+      })));
+      showSuccess('Data booking berhasil ditarik. Silakan pilih mekanik untuk setiap layanan.');
+    } catch (err: any) {
+      showError(err?.message || 'Gagal mencari booking');
+    } finally {
+      setIsBookingLookupLoading(false);
+    }
+  };
+
   // ─── Submit ────────────────────────────────────────────────────────────────
 
   const handleSubmit = async () => {
@@ -569,6 +641,9 @@ export default function TransaksiPage() {
     }
     if (formLayanan.length === 0 && formBarang.length === 0) {
       showError('Tambahkan minimal satu layanan atau barang'); return;
+    }
+    if (formLayanan.some(l => !l.mekanikIds?.length)) {
+      showError('Setiap layanan wajib memiliki minimal satu mekanik'); return;
     }
 
     // Bangun PREVIEW dari data klien + calc — TANPA call API. Penyimpanan dilakukan
@@ -579,8 +654,8 @@ export default function TransaksiPage() {
       namaLayanan: l.namaLayanan,
       durasi: l.durasi,
       hargaLayanan: l.hargaLayanan,
-      mekanikId: l.mekanikId,
-      namaMekanik: l.namaMekanik,
+      mekanikIds: l.mekanikIds,
+      namaMekanikList: l.namaMekanikList,
       keterangan: l.keterangan,
     }));
     const previewBarang: TransaksiBarangItem[] = formBarang.map((b, i) => ({
@@ -677,7 +752,7 @@ export default function TransaksiPage() {
           namaLayanan: l.layananId ? undefined : l.namaLayanan,
           harga: l.hargaLayanan,
           durasi: l.durasi || 0,
-          mekanikId: l.mekanikId,
+          mekanikIds: l.mekanikIds?.length ? l.mekanikIds : (l.mekanikId ? [l.mekanikId] : []),
           keterangan: l.keterangan,
         })),
         barang: reviewTransaksi.barang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
@@ -810,7 +885,8 @@ export default function TransaksiPage() {
     promo_nama: target.promoNama ?? undefined,
     layanan_items: target.layanan.map(l => ({
       nama_layanan: l.namaLayanan,
-      mekanik: l.namaMekanik || undefined,
+      mekanikList: l.namaMekanikList?.length ? l.namaMekanikList : (l.namaMekanik ? [l.namaMekanik] : undefined),
+      mekanik: (l.namaMekanikList?.length ? l.namaMekanikList.join(', ') : l.namaMekanik) || undefined,
       harga: l.hargaLayanan,
     })),
     items: target.barang.map(b => ({
@@ -883,38 +959,37 @@ export default function TransaksiPage() {
     >
 
         {/* Header: Gradient + Code + Status */}
-        <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
-          <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
-          <div className="relative flex items-center justify-between">
+        <div className="p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white">
+          <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-black tracking-tight mb-1">Review Transaksi</h2>
-              <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewTransaksi.kodeTransaksi}</p>
+              <h2 className="text-xl font-black tracking-tight mb-0.5">Review Transaksi</h2>
+              <p className="text-white/90 font-mono text-sm tracking-wide uppercase">{reviewTransaksi.kodeTransaksi}</p>
             </div>
             <div className="flex flex-col items-end gap-2">
-              <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
+              <span className="px-3 py-1 bg-white/20 text-white rounded-lg text-[10px] font-black uppercase tracking-widest border border-white/20">
                 {reviewStatus.toUpperCase()}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="p-8 space-y-8 bg-slate-50/30">
+        <div className="p-5 md:p-6 space-y-5 bg-gray-50/50">
 
           {/* Pelanggan Card */}
-          <div className="relative group">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Pelanggan</p>
-            <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
-                  <UserCircleIcon className="h-6 w-6 text-indigo-500" />
+          <div>
+            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Data Pelanggan</p>
+            <div className="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
+                  <UserCircleIcon className="h-5 w-5 text-indigo-500" />
                 </div>
-                <div className="flex-1">
-                  <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewTransaksi.namaPelanggan}</p>
-                  <p className="text-sm font-bold text-indigo-600 mb-2">{reviewTransaksi.nomorPolisi} · {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-base font-black text-gray-900 uppercase tracking-tight leading-tight">{reviewTransaksi.namaPelanggan}</p>
+                  <p className="text-sm font-bold text-indigo-700 mt-0.5">{reviewTransaksi.nomorPolisi} · {reviewTransaksi.merkKendaraan} {reviewTransaksi.tipeKendaraan}</p>
                   {reviewTransaksi.keluhan && (
-                    <div className="flex items-start gap-2 pt-3 border-t border-gray-50 mt-1">
+                    <div className="flex items-start gap-2 pt-2 mt-2 border-t border-gray-100">
                       <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-                      <p className="text-xs text-gray-500 font-medium leading-relaxed italic">&quot;{reviewTransaksi.keluhan}&quot;</p>
+                      <p className="text-xs text-gray-600 font-medium leading-snug">&quot;{reviewTransaksi.keluhan}&quot;</p>
                     </div>
                   )}
                 </div>
@@ -923,112 +998,125 @@ export default function TransaksiPage() {
           </div>
 
           {/* Item List: Services & Goods */}
-          <div className="space-y-4">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Layanan</p>
+          <div className="space-y-2">
+            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Item Layanan</p>
 
             {/* Services */}
             {reviewTransaksi.layanan.map(l => (
-              <div key={l.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-indigo-200 transition-all shadow-sm">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
-                    <svg className="w-5 h-5 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+              <div key={l.id} className="bg-white border border-gray-100 p-4 rounded-xl flex justify-between items-center shadow-sm">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 bg-indigo-50 rounded-lg flex items-center justify-center border border-indigo-100 shrink-0">
+                    <svg className="w-4 h-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{l.namaLayanan}</p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Mekanik: {l.namaMekanik}</p>
-                    {!!l.durasi && <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">⏱ Durasi: {formatDurasi(l.durasi)}</p>}
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                        Mekanik: {formatMekanikLabel(l)}
+                      </span>
+                      {!!l.durasi && (
+                        <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                          ⏱ {formatDurasi(l.durasi)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <span className="font-black text-indigo-600 text-base">{formatCurrency(l.hargaLayanan)}</span>
+                <span className="font-bold text-indigo-600 text-sm shrink-0 ml-3">{formatCurrency(l.hargaLayanan)}</span>
               </div>
             ))}
             {!!reviewTransaksi.estimasiPengerjaan && (
-              <div className="flex justify-between items-center px-1">
-                <span className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">Estimasi Pengerjaan</span>
-                <span className="font-bold text-gray-600 text-sm">⏱ {formatDurasi(reviewTransaksi.estimasiPengerjaan)}</span>
+              <div className="flex justify-between items-center px-1 pt-1">
+                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Estimasi Pengerjaan</span>
+                <span className="text-xs font-bold text-gray-700">⏱ {formatDurasi(reviewTransaksi.estimasiPengerjaan)}</span>
               </div>
             )}
 
 
             {/* Goods */}
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
+            {reviewTransaksi.barang.length > 0 && (
+              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1 pt-2">Item Barang</p>
+            )}
             {reviewTransaksi.barang.map(b => (
-              <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
-                    <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+              <div key={b.id} className="bg-white border border-gray-100 p-4 rounded-xl flex justify-between items-center shadow-sm">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 bg-green-50 rounded-lg flex items-center justify-center border border-green-100 shrink-0">
+                    <svg className="w-4 h-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{b.kodeBarang}</p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">@ {formatCurrency(b.hargaSatuan)}</p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      {b.kodeBarang && (
+                        <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">{b.kodeBarang}</span>
+                      )}
+                      <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {b.jumlah} {b.satuan}</span>
+                      <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(b.hargaSatuan)}</span>
+                    </div>
                   </div>
                 </div>
-                <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
+                <span className="font-bold text-green-600 text-sm shrink-0 ml-3">{formatCurrency(b.subtotal)}</span>
               </div>
             ))}
           </div>
 
-          {/* Financial Summary: Matched with image layout */}
-          <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
-            <div className="space-y-4 mb-8">
-              <div className="flex justify-between text-sm font-bold text-gray-400 italic">
+          {/* Financial Summary */}
+          <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+            <div className="space-y-2 mb-4">
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
                 <span>Subtotal Layanan & Barang</span>
-                <span>{formatCurrency(reviewTransaksi.subtotalLayanan + reviewTransaksi.subtotalBarang)}</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewTransaksi.subtotalLayanan + reviewTransaksi.subtotalBarang)}</span>
               </div>
-              <div className="flex justify-between text-sm font-bold text-red-500">
+              <div className="flex justify-between text-sm text-red-600 font-medium">
                 <span>Diskon ({reviewTransaksi.diskonPersen ?? 0}%)</span>
-                <span className="font-black">- {formatCurrency(reviewTransaksi.diskon)}</span>
+                <span className="font-bold">- {formatCurrency(reviewTransaksi.diskon)}</span>
               </div>
               {(reviewTransaksi.nominalPromo ?? 0) > 0 && (
-                <div className="flex justify-between text-sm font-bold text-green-600">
+                <div className="flex justify-between text-sm text-green-600 font-medium">
                   <span>Promo{reviewTransaksi.promoNama ? ` (${reviewTransaksi.promoNama})` : ''}</span>
-                  <span className="font-black">- {formatCurrency(reviewTransaksi.nominalPromo ?? 0)}</span>
+                  <span className="font-bold">- {formatCurrency(reviewTransaksi.nominalPromo ?? 0)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-sm font-bold text-gray-500">
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
                 <span>Pajak ({reviewTransaksi.pajakPersen ?? 0}%)</span>
-                <span className="font-black">{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
+                <span className="font-bold text-gray-800">{formatCurrency((reviewTransaksi as any).nilaiPajak ?? 0)}</span>
               </div>
-              <div className="flex justify-between text-sm font-bold text-gray-500">
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
                 <span>Fee Platform</span>
-                <span className="font-black">{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewTransaksi.feePlatform ?? 0)}</span>
               </div>
-              <div className="flex justify-between text-sm font-bold text-gray-500">
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
                 <span>Total Biaya</span>
-                <span className="font-black">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewTransaksi.totalBiaya)}</span>
               </div>
               {(reviewTransaksi.pembulatan ?? 0) !== 0 && (
-                <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
+                <div className="flex justify-between text-xs text-gray-500 font-medium pt-1 border-t border-gray-100">
                   <span>Pembulatan</span>
-                  <span>{formatCurrency(reviewTransaksi.pembulatan)}</span>
+                  <span className="font-bold text-gray-700">{formatCurrency(reviewTransaksi.pembulatan)}</span>
                 </div>
               )}
             </div>
-            <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
-              <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Transaksi</p>
-              <p className="text-4xl font-black text-green-500 tracking-tighter">
-                <span className="text-xl mr-1">Rp</span>
-                {formatCurrency(reviewTransaksi.finalTotalBiaya).replace('Rp', '').trim()}
+            <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center">
+              <p className="text-xs font-black text-gray-900 uppercase tracking-widest">Total Transaksi</p>
+              <p className="text-2xl font-black text-green-600 tracking-tight">
+                {formatCurrency(reviewTransaksi.finalTotalBiaya)}
               </p>
             </div>
           </div>
 
-          {/* Confirmation & Payment: Stylized Card */}
-          <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-                <CheckCircleIcon className="h-6 w-6" />
+          {/* Confirmation & Payment */}
+          <div className="bg-white border border-indigo-100 rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
+                <CheckCircleIcon className="h-5 w-5" />
               </div>
               <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Transaksi</h3>
             </div>
 
-            <div className={(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') ? "grid grid-cols-1 sm:grid-cols-2 gap-6" : "flex flex-col gap-6"}>
-              <div className="space-y-4">
+            <div className={(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') ? "grid grid-cols-1 sm:grid-cols-2 gap-4" : "flex flex-col gap-4"}>
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
-                  <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                  <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Update Status</label>
+                  <select className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
                     value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
                     {!isReviewFromUpdate ? (
                       <>
@@ -1046,8 +1134,8 @@ export default function TransaksiPage() {
                 </div>
                 {(isReviewFromUpdate && reviewStatus === 'selesai') && (
                   <div>
-                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Pembayaran</label>
-                    <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Pembayaran</label>
+                    <select className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
                       value={reviewStatusPembayaran}
                       onChange={e => setReviewStatusPembayaran(e.target.value)}>
                       <option value="belum">🔴 Belum Lunas</option>
@@ -1058,10 +1146,10 @@ export default function TransaksiPage() {
               </div>
 
               {(isReviewFromUpdate && reviewStatus === 'selesai' && reviewStatusPembayaran === 'lunas') && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <div>
-                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Metode Bayar</label>
-                    <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Metode Bayar</label>
+                    <select className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
                       value={metodeBayar} onChange={e => {
                         const m = e.target.value;
                         setMetodeBayar(m);
@@ -1074,8 +1162,8 @@ export default function TransaksiPage() {
                   </div>
                   {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
                     <div>
-                      <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Rekening Tujuan</label>
-                      <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
+                      <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Rekening Tujuan</label>
+                      <select className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
                         value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
                         <option value="">— Pilih rekening —</option>
                         {akunBankList.map(a => (
@@ -1090,10 +1178,15 @@ export default function TransaksiPage() {
                     </div>
                   )}
                   <div>
-                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Nominal Diterima</label>
+                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
                     <div className="relative">
-                      <input type="number" min="0" className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all"
-                        value={nominalDiterima} onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="0" />
+                      <input type="text" inputMode="numeric" className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all tabular-nums"
+                        value={nominalDiterima ? formatNumber(nominalDiterima) : ''}
+                        onChange={e => {
+                          const digits = e.target.value.replace(/\D/g, '');
+                          setNominalDiterima(digits ? parseInt(digits, 10) : 0);
+                        }}
+                        placeholder="Masukkan nominal diterima" />
                     </div>
                   </div>
                 </div>
@@ -1102,20 +1195,20 @@ export default function TransaksiPage() {
 
             {/* Change/Debt Info */}
             {nominalDiterima > 0 && (
-              <div className={`p-5 rounded-3xl flex items-center justify-between border ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+              <div className={`p-4 rounded-xl flex items-center justify-between border ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
                 <span className={`text-xs font-black uppercase tracking-widest ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                   {nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'Kembalian' : 'Kurang Bayar'}
                 </span>
-                <span className={`text-lg font-black ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                <span className={`text-base font-black ${nominalDiterima - reviewTransaksi.finalTotalBiaya >= 0 ? 'text-green-700' : 'text-red-700'}`}>
                   {formatCurrency(Math.abs(nominalDiterima - reviewTransaksi.finalTotalBiaya))}
                 </span>
               </div>
             )}
 
             {reviewStatus === 'batal' && (
-              <div className="p-4 bg-red-50 border border-red-100 rounded-2xl flex items-center gap-3">
-                <ExclamationCircleIcon className="h-5 w-5 text-red-500 shrink-0" />
-                <p className="text-[10px] text-red-700 font-bold uppercase leading-relaxed tracking-wider">
+              <div className="p-3 bg-red-50 border border-red-100 rounded-xl flex items-center gap-2">
+                <ExclamationCircleIcon className="h-4 w-4 text-red-500 shrink-0" />
+                <p className="text-[10px] text-red-700 font-bold uppercase leading-snug tracking-wide">
                   Perhatian: Status BATAL akan membatalkan seluruh transaksi ini secara permanen.
                 </p>
               </div>
@@ -1124,14 +1217,14 @@ export default function TransaksiPage() {
         </div>
 
         {/* Footer Actions */}
-        <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
+        <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-5 border-t border-gray-100 flex items-center justify-end gap-3">
           <button onClick={() => setReviewTransaksi(null)}
-            className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
+            className="px-6 py-3 bg-slate-600 hover:bg-slate-700 text-white rounded-xl font-black text-[11px] uppercase tracking-widest shadow-md transition-all active:scale-95 disabled:opacity-50"
             disabled={isUpdatingStatus}>
             Nanti Saja
           </button>
           <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
-            className={`px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700 shadow-red-200' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200'}`}>
+            className={`px-6 py-3 rounded-xl text-white font-black text-[11px] uppercase tracking-widest shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 ${reviewStatus === 'batal' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
             {isUpdatingStatus ? (
               <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Menyimpan...</>
             ) : (
@@ -1422,7 +1515,7 @@ export default function TransaksiPage() {
                             <div>
                               <p className="font-bold text-gray-900 uppercase">{l.namaLayanan}</p>
                               <div className="flex gap-2 mt-1">
-                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Mekanik: {l.namaMekanik}</span>
+                                <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Mekanik: {formatMekanikLabel(l)}</span>
                                 {!!l.durasi && <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">⏱ {formatDurasi(l.durasi)}</span>}
                               </div>
                             </div>
@@ -1656,6 +1749,29 @@ export default function TransaksiPage() {
                 </div>
               )}
 
+              {/* Booking lookup */}
+              <div className="card shadow-sm border border-blue-100 bg-blue-50/40">
+                <p className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-3">Tarik dari Booking</p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Masukkan kode booking..."
+                    className="input-field text-sm flex-1 bg-white border-blue-200 focus:border-blue-400"
+                    value={kodeBookingInput}
+                    onChange={e => setKodeBookingInput(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') handleBookingLookup(); }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleBookingLookup}
+                    disabled={isBookingLookupLoading}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold rounded-lg whitespace-nowrap transition-all"
+                  >
+                    {isBookingLookupLoading ? 'Memuat...' : 'Tarik Data'}
+                  </button>
+                </div>
+              </div>
+
               {/* Layanan */}
               <div className="card shadow-sm border border-gray-100 bg-white">
                 <div className="flex items-center justify-between mb-4">
@@ -1687,8 +1803,21 @@ export default function TransaksiPage() {
                                 {l.type === 'manual' ? '✏ Manual' : '⚙ Master'}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md uppercase tracking-wider">{l.namaMekanik}</span>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => openMekanikEdit(idx)}
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider transition-all ${
+                                  l.mekanikIds?.length
+                                    ? 'text-indigo-600 bg-indigo-50 border border-indigo-100 hover:bg-indigo-100'
+                                    : 'text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100'
+                                }`}
+                              >
+                                {l.mekanikIds?.length
+                                  ? formatMekanikLabel(l)
+                                  : 'Pilih Mekanik'}
+                                <PencilIcon className="h-3 w-3 shrink-0 opacity-70" />
+                              </button>
                               {!!l.durasi && <span className="text-[10px] font-bold text-gray-500 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-md tracking-wider">⏱ {formatDurasi(l.durasi)}</span>}
                               {l.keterangan && <span className="text-[10px] text-gray-500 italic bg-gray-50 px-2 py-0.5 rounded-md border border-gray-100">{l.keterangan}</span>}
                             </div>
@@ -2118,6 +2247,65 @@ export default function TransaksiPage() {
         )}
 
 
+        {/* Mekanik Edit Modal */}
+        {mekanikEditIdx != null && formLayanan[mekanikEditIdx] && (
+          <Modal
+            open
+            onClose={closeMekanikEdit}
+            ariaLabel="Pilih Mekanik"
+            contentClassName="max-w-md w-full p-0 rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <div className="p-5 border-b border-gray-100">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-gray-900">Pilih Mekanik</h2>
+                  <p className="text-xs text-gray-500 mt-0.5">{formLayanan[mekanikEditIdx].namaLayanan}</p>
+                </div>
+                <button onClick={closeMekanikEdit} className="p-1.5 text-gray-400 hover:bg-gray-100 rounded-lg">
+                  <XMarkIcon className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="space-y-1.5 max-h-52 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-gray-50">
+                {mekanikMaster.length === 0 ? (
+                  <p className="text-sm text-gray-400 text-center py-4">Belum ada mekanik di cabang ini</p>
+                ) : (
+                  mekanikMaster.map(m => (
+                    <label key={m.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-indigo-50 rounded px-1 py-0.5">
+                      <input
+                        type="checkbox"
+                        checked={mekanikEditIds.includes(m.id)}
+                        onChange={() => setMekanikEditIds(prev =>
+                          prev.includes(m.id) ? prev.filter(id => id !== m.id) : [...prev, m.id]
+                        )}
+                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={closeMekanikEdit}
+                  className="flex-1 py-2.5 text-sm font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-all"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={saveMekanikEdit}
+                  className="flex-1 py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all"
+                >
+                  Simpan
+                </button>
+              </div>
+            </div>
+          </Modal>
+        )}
+
         {/* Layanan Modal */}
         {showLayananModal && (
           <Modal
@@ -2175,11 +2363,21 @@ export default function TransaksiPage() {
                         </div>
                         <div>
                           <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Mekanik *</label>
-                          <select className="input-field text-sm bg-white border-gray-200"
-                            value={manualMekanikId || ''} onChange={e => setManualMekanikId(parseInt(e.target.value) || 0)}>
-                            <option value="">Pilih Mekanik</option>
-                            {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
-                          </select>
+                          <div className="space-y-1.5 max-h-40 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-white">
+                            {mekanikMaster.map(m => (
+                              <label key={m.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-amber-50 rounded px-1 py-0.5">
+                                <input
+                                  type="checkbox"
+                                  checked={manualMekanikIds.includes(m.id)}
+                                  onChange={() => setManualMekanikIds(prev =>
+                                    prev.includes(m.id) ? prev.filter(id => id !== m.id) : [...prev, m.id]
+                                  )}
+                                  className="rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+                                />
+                                <span>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</span>
+                              </label>
+                            ))}
+                          </div>
                         </div>
                         <div>
                           <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1 block">Keterangan (opsional)</label>
@@ -2190,15 +2388,15 @@ export default function TransaksiPage() {
                           onClick={() => {
                             if (!manualNama.trim()) { showError('Nama layanan wajib diisi'); return; }
                             if (manualHarga <= 0) { showError('Harga harus lebih dari 0'); return; }
-                            if (!manualMekanikId) { showError('Pilih mekanik terlebih dahulu'); return; }
-                            const mek = mekanikMaster.find(m => m.id === manualMekanikId);
+                            if (manualMekanikIds.length < 1) { showError('Pilih minimal satu mekanik'); return; }
+                            const namaMekanikList = manualMekanikIds.map(id => mekanikMaster.find(m => m.id === id)?.nama ?? '').filter(Boolean);
                             setFormLayanan(prev => [...prev, {
                               type: 'manual', layananId: 0,
                               namaLayanan: manualNama.trim(), durasi: manualDurasi, hargaLayanan: manualHarga,
-                              mekanikId: manualMekanikId, namaMekanik: mek?.nama ?? '',
+                              mekanikIds: [...manualMekanikIds], namaMekanikList,
                               keterangan: manualKeterangan,
                             }]);
-                            setManualNama(''); setManualHarga(0); setManualDurasi(0); setManualMekanikId(0); setManualKeterangan('');
+                            setManualNama(''); setManualHarga(0); setManualDurasi(0); setManualMekanikIds([]); setManualKeterangan('');
                             setShowLayananModal(false);
                           }}
                           className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition-all active:scale-95"
@@ -2234,19 +2432,39 @@ export default function TransaksiPage() {
                             </div>
                             {!alreadyAdded && (
                               <div className="mt-3 space-y-2">
-                                <select id={`mek-${l.id}`} className="input-field text-sm bg-gray-50 border-gray-200 focus:bg-white" defaultValue="">
-                                  <option value="">Pilih Mekanik</option>
-                                  {mekanikMaster.map(m => <option key={m.id} value={m.id}>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</option>)}
-                                </select>
+                                <div className="space-y-1.5 max-h-32 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-gray-50">
+                                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Mekanik *</p>
+                                  {mekanikMaster.map(m => (
+                                    <label key={m.id} className="flex items-center gap-2 text-sm cursor-pointer hover:bg-indigo-50 rounded px-1 py-0.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={(masterMekSelections[l.id] ?? []).includes(m.id)}
+                                        onChange={() => setMasterMekSelections(prev => {
+                                          const current = prev[l.id] ?? [];
+                                          const next = current.includes(m.id)
+                                            ? current.filter(id => id !== m.id)
+                                            : [...current, m.id];
+                                          return { ...prev, [l.id]: next };
+                                        })}
+                                        className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                      />
+                                      <span>{m.nama}{m.spesialisasi ? ` (${m.spesialisasi})` : ''}</span>
+                                    </label>
+                                  ))}
+                                </div>
                                 <div className="flex gap-2">
                                   <input type="text" placeholder="Keterangan (opsional)" className="input-field text-sm flex-1 bg-gray-50 border-gray-200 focus:bg-white" id={`ket-${l.id}`} />
                                   <button onClick={() => {
-                                    const mekEl = document.getElementById(`mek-${l.id}`) as HTMLSelectElement;
                                     const ketEl = document.getElementById(`ket-${l.id}`) as HTMLInputElement;
-                                    const mekId = parseInt(mekEl?.value);
-                                    if (!mekId) { showError('Pilih mekanik terlebih dahulu'); return; }
-                                    const mek = mekanikMaster.find(m => m.id === mekId);
-                                    setFormLayanan(prev => [...prev, { type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, durasi: l.durasi || 0, hargaLayanan: l.hargaLayanan, mekanikId: mekId, namaMekanik: mek?.nama ?? '', keterangan: ketEl?.value ?? '' }]);
+                                    const selectedIds = masterMekSelections[l.id] ?? [];
+                                    if (selectedIds.length < 1) { showError('Pilih minimal satu mekanik'); return; }
+                                    const namaMekanikList = selectedIds.map(id => mekanikMaster.find(m => m.id === id)?.nama ?? '').filter(Boolean);
+                                    setFormLayanan(prev => [...prev, {
+                                      type: 'master', layananId: l.id, namaLayanan: l.namaLayanan, durasi: l.durasi || 0,
+                                      hargaLayanan: l.hargaLayanan, mekanikIds: [...selectedIds], namaMekanikList,
+                                      keterangan: ketEl?.value ?? '',
+                                    }]);
+                                    setMasterMekSelections(prev => ({ ...prev, [l.id]: [] }));
                                   }} className="btn-primary text-sm px-4">Tambah</button>
                                 </div>
                               </div>

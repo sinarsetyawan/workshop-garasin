@@ -18,6 +18,24 @@ export interface Booking {
   kodeCabang: string | null;
   alamatCabang: string | null;
   teleponCabang: string | null;
+  kodeBooking?: string | null;
+  keluhan?: string | null;
+  layananItems?: BookingLayananItem[];
+}
+
+export interface BookingLayananItem {
+  layananId: number;
+  kodeLayanan?: string | null;
+  namaLayanan: string;
+  hargaLayanan: number;
+  durasi?: number | null;
+}
+
+export interface BookingLookupResult {
+  id: number;
+  kodeBooking: string;
+  keluhan?: string | null;
+  layananItems: BookingLayananItem[];
 }
 
 export interface DailySummary {

@@ -359,11 +359,12 @@ export const pelangganApi = {
 
 // Daftar Kendaraan API
 export const daftarKendaraanApi = {
-  getAll: (params?: { page?: number; perPage?: number; search?: string }) => {
+  getAll: (params?: { page?: number; perPage?: number; search?: string; status?: string }) => {
     const queryParams = new URLSearchParams();
     queryParams.append('page', (params?.page ?? 1).toString());
     queryParams.append('perPage', (params?.perPage ?? 10).toString());
     if (params?.search) queryParams.append('search', params.search);
+    if (params?.status) queryParams.append('status', params.status);
     return apiClient.get(`/daftar-kendaraan?${queryParams.toString()}`);
   },
   create: (data: { merk: string; tipe: string }) =>
@@ -426,6 +427,7 @@ export const layananApi = {
     namaOverride?: string | null;
     hargaLayananOverride?: number | null;
     durasiOverride?: number | null;
+    isPublish?: boolean;
   }) => apiClient.post('/layanan', data),
   update: (data: {
     id: number;
@@ -436,6 +438,7 @@ export const layananApi = {
     namaOverride?: string | null;
     hargaLayananOverride?: number | null;
     durasiOverride?: number | null;
+    isPublish?: boolean;
   }) => apiClient.post('/layanan/update-layanan', data),
   updateMaster: (data: {
     id: number;
@@ -453,6 +456,7 @@ export const layananApi = {
     hargaLayananOverride?: number | null;
     durasiOverride?: number | null;
     status?: string;
+    isPublish?: boolean;
   }) => apiClient.post(`/layanan/${id}/layanan-cabang`, data),
   deleteLayananCabang: (id: number, cabangId: number) =>
     apiClient.delete(`/layanan/${id}/layanan-cabang/${cabangId}`),
@@ -1111,6 +1115,7 @@ export const bookingApi = {
   checkin: (id: number, latitude?: number, longitude?: number) =>
     apiClient.post(`/booking-service/${id}/checkin`, { latitude, longitude }),
   getDailySummary: (month: string) => apiClient.get<DailySummary[]>(`/booking-service/daily-summary?month=${month}`),
+  lookupByKode: (kode: string) => apiClient.get<import('@/types/booking').BookingLookupResult>(`/booking-service/lookup-by-kode?kode=${encodeURIComponent(kode)}`),
   delete: (id: number) => apiClient.delete(`/booking-service/${id}`),
 };
 
@@ -1131,7 +1136,7 @@ export const transaksiApi = {
   create: (data: {
     pelangganId: number;
     kendaraanId: number;
-    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikId: number; keterangan?: string }>;
+    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikIds: number[]; mekanikId?: number; keterangan?: string }>;
     barang: Array<{ barangId: number; jumlah: number }>;
     diskon?: number;
     diskonPersen?: number;
@@ -1148,7 +1153,7 @@ export const transaksiApi = {
     id: number;
     pelangganId: number;
     kendaraanId: number;
-    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikId: number; keterangan?: string }>;
+    layanan: Array<{ type?: string; layananId?: number; namaLayanan?: string; harga?: number; durasi?: number; mekanikIds: number[]; mekanikId?: number; keterangan?: string }>;
     barang: Array<{ barangId: number; jumlah: number }>;
     diskon?: number;
     diskonPersen?: number;
@@ -1224,6 +1229,8 @@ export const pembelianApi = {
     diskon?: number;
     statusPembelian: string;
     keterangan?: string;
+    metodeBayar?: string;
+    akunKasId?: number;
     jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
     cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; akunKasId?: number; keterangan?: string }>;
@@ -1234,6 +1241,8 @@ export const pembelianApi = {
     diskon?: number;
     statusPembelian: string;
     keterangan?: string;
+    metodeBayar?: string;
+    akunKasId?: number;
     jatuhTempo?: string;
     details: Array<{ barangId: number; jumlah: number }>;
     cicilan?: Array<{ tanggalCicil: string; nominal: number; metodePembayaran: string; akunKasId?: number; keterangan?: string }>;

@@ -20,6 +20,7 @@ interface DaftarKendaraan {
   id: number;
   merk: string;
   tipe: string;
+  status: string;
   createdAt: string | null;
 }
 
@@ -55,6 +56,7 @@ export default function DaftarKendaraanPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | '0' | '1'>('');
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -81,6 +83,7 @@ export default function DaftarKendaraanPage() {
         page,
         perPage: pagination.perPage,
         search: searchTerm || undefined,
+        status: statusFilter || undefined,
       });
       const resData = (res as any)?.data;
       const items: DaftarKendaraan[] = resData?.data ?? [];
@@ -99,7 +102,7 @@ export default function DaftarKendaraanPage() {
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchTerm, pagination.perPage]);
+  }, [searchTerm, statusFilter, pagination.perPage]);
 
   useEffect(() => {
     loadData(1);
@@ -168,8 +171,8 @@ export default function DaftarKendaraanPage() {
     if (deleteConfirmId === null) return;
     setIsDeleting(true);
     try {
-      await daftarKendaraanApi.delete(deleteConfirmId);
-      showSuccess('Kendaraan berhasil dihapus');
+      const res = await daftarKendaraanApi.delete(deleteConfirmId);
+      showSuccess((res as any)?.message || 'Kendaraan berhasil dihapus');
       setDeleteConfirmId(null);
       const newPage =
         list.length === 1 && pagination.currentPage > 1
@@ -212,9 +215,9 @@ export default function DaftarKendaraanPage() {
             )}
           </div>
 
-          {/* Search */}
-          <div className="card">
-            <div className="relative max-w-sm">
+          {/* Search & Filter */}
+          <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="relative md:col-span-2">
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
@@ -224,6 +227,15 @@ export default function DaftarKendaraanPage() {
                 onChange={e => setInputSearch(e.target.value)}
               />
             </div>
+            <select
+              className="input-field"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value as '' | '0' | '1')}
+            >
+              <option value="">Semua Status</option>
+              <option value="1">Aktif</option>
+              <option value="0">Non-aktif</option>
+            </select>
           </div>
 
           {/* Table */}
@@ -243,6 +255,7 @@ export default function DaftarKendaraanPage() {
                         <th className="table-header">No</th>
                         <th className="table-header">Merk</th>
                         <th className="table-header">Tipe</th>
+                        <th className="table-header">Status</th>
                         <th className="table-header">Dibuat</th>
                         <th className="table-header">Aksi</th>
                       </tr>
@@ -250,7 +263,7 @@ export default function DaftarKendaraanPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {list.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada kendaraan yang ditemukan' : 'Belum ada data kendaraan'}
                           </td>
                         </tr>
@@ -265,6 +278,17 @@ export default function DaftarKendaraanPage() {
                             </td>
                             <td className="table-cell text-sm text-gray-600">
                               {item.tipe}
+                            </td>
+                            <td className="table-cell">
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                  item.status === '1'
+                                    ? 'bg-green-100 text-green-700'
+                                    : 'bg-gray-100 text-gray-600'
+                                }`}
+                              >
+                                {item.status === '1' ? 'Aktif' : 'Non-aktif'}
+                              </span>
                             </td>
                             <td className="table-cell text-sm text-gray-500">
                               {formatDateTime(item.createdAt)}
@@ -311,6 +335,15 @@ export default function DaftarKendaraanPage() {
                           <div>
                             <div className="text-sm font-semibold text-gray-900">{item.merk}</div>
                             <div className="text-xs text-gray-500 mt-0.5">{item.tipe}</div>
+                            <span
+                              className={`inline-flex mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                item.status === '1'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-gray-100 text-gray-600'
+                              }`}
+                            >
+                              {item.status === '1' ? 'Aktif' : 'Non-aktif'}
+                            </span>
                           </div>
                           <div className="flex space-x-1">
                             {canUpdate && (
@@ -466,7 +499,9 @@ export default function DaftarKendaraanPage() {
             <div className="modal-content max-w-sm" onClick={e => e.stopPropagation()}>
               <h2 className="text-lg font-bold text-gray-900 mb-2">Konfirmasi Hapus</h2>
               <p className="text-gray-600 mb-6">
-                Apakah Anda yakin ingin menghapus kendaraan ini? Tindakan ini tidak dapat dibatalkan.
+                Apakah Anda yakin ingin menghapus kendaraan ini?
+                Jika sudah digunakan dalam transaksi servis, data akan <span className="font-semibold">dinonaktifkan</span> (bukan dihapus permanen).
+                Jika belum pernah dipakai, data akan dihapus permanen.
               </p>
               <div className="flex justify-end space-x-3">
                 <button

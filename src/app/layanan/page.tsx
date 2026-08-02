@@ -61,6 +61,7 @@ export default function LayananPage() {
     namaOverride: '',
     hargaLayananOverride: '',
     durasiOverride: '',
+    isPublish: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
@@ -111,14 +112,19 @@ export default function LayananPage() {
       namaOverride: '',
       hargaLayananOverride: '',
       durasiOverride: '',
+      isPublish: false,
     });
     setEditingLayanan(null);
     setShowModal(false);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    const { name, value, type } = e.target;
+    const checked = (e.target as HTMLInputElement).checked;
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value,
+    }));
   };
 
   const handleEdit = (item: Layanan) => {
@@ -131,6 +137,7 @@ export default function LayananPage() {
       namaOverride: item.namaOverride ?? '',
       hargaLayananOverride: item.hargaLayananOverride != null ? item.hargaLayananOverride.toString() : '',
       durasiOverride: item.durasiOverride != null ? item.durasiOverride.toString() : '',
+      isPublish: item.isPublish ?? false,
     });
     setShowModal(true);
   };
@@ -158,6 +165,7 @@ export default function LayananPage() {
         namaOverride: formData.namaOverride.trim() || null,
         hargaLayananOverride: formData.hargaLayananOverride ? parseFloat(formData.hargaLayananOverride) : null,
         durasiOverride: formData.durasiOverride ? parseInt(formData.durasiOverride, 10) : null,
+        isPublish: formData.isPublish,
       };
       if (editingLayanan) {
         await layananApi.update({ id: editingLayanan.id, ...payload });
@@ -306,6 +314,9 @@ export default function LayananPage() {
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${item.statusLayanan === '1' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
                                   Master: {item.statusLayanan === '1' ? 'Aktif' : 'Non-aktif'}
                                 </span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${item.isPublish ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
+                                  Booking: {item.isPublish ? 'Published' : 'Draft'}
+                                </span>
                               </div>
                             </td>
                             <td className="table-cell">
@@ -396,6 +407,11 @@ export default function LayananPage() {
                       value={formData.durasiOverride} onChange={handleChange} />
                   </FormField>
                 </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="isPublish" checked={formData.isPublish} onChange={handleChange}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  <span className="text-sm text-gray-700">Tampilkan di Booking (customer app)</span>
+                </label>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t">

@@ -11,6 +11,7 @@ export interface PrintItem {
 export interface PrintLayanan {
   nama_layanan: string;
   mekanik?: string;
+  mekanikList?: string[];
   harga: number;
 }
 
@@ -329,7 +330,12 @@ export function buildReceiptBytes(data: PrintData): Uint8Array {
       add(CMD.BOLD_ON());
       for (const ln of wrapText(l.nama_layanan.toUpperCase())) text(ln);
       add(CMD.BOLD_OFF());
-      if (l.mekanik) text(`  Mekanik: ${l.mekanik}`);
+      const mekanikLabel = (l.mekanikList && l.mekanikList.length > 0)
+        ? l.mekanikList.join(', ')
+        : (l.mekanik ?? '');
+      if (mekanikLabel) {
+        for (const ln of wrapText(`  Mekanik: ${mekanikLabel}`)) text(ln);
+      }
       text(padLine('', formatCurrency(l.harga)));
     }
     line();
@@ -691,7 +697,10 @@ export function printReceiptHTML(data: PrintData): void {
       <td colspan="2" style="font-weight:700;padding-top:6px">${l.nama_layanan.toUpperCase()}</td>
     </tr>
     <tr>
-      <td style="padding-left:8px;color:#555">${l.mekanik ? `Mekanik: ${l.mekanik}` : ''}</td>
+      <td style="padding-left:8px;color:#555">${(() => {
+        const label = (l.mekanikList && l.mekanikList.length > 0) ? l.mekanikList.join(', ') : (l.mekanik ?? '');
+        return label ? `Mekanik: ${label}` : '';
+      })()}</td>
       <td style="text-align:right">${fmt(l.harga)}</td>
     </tr>
   `).join('');

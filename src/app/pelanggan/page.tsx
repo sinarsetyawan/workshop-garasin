@@ -250,7 +250,7 @@ export default function PelangganPage() {
 
   const fetchDaftarKendaraan = async () => {
     try {
-      const response = await daftarKendaraanApi.getAll({ page: 1, perPage: 100 });
+      const response = await daftarKendaraanApi.getAll({ page: 1, perPage: 100, status: '1' });
       if (response.status && response.data) {
         setDaftarKendaraan(((response.data as any)?.data ?? []) as DaftarKendaraan[]);
       }

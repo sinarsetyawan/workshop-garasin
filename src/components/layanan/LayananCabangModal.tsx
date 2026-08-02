@@ -26,6 +26,7 @@ const emptyForm = {
   namaOverride: '',
   hargaLayananOverride: '',
   durasiOverride: '',
+  isPublish: false,
 };
 
 export default function LayananCabangModal({ open, onClose, layanan }: Props) {
@@ -56,6 +57,7 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
         hargaLayananOverride: r.hargaLayananOverride,
         durasiOverride: r.durasiOverride,
         status: r.status,
+        isPublish: r.isPublish,
       }));
       setRows(rowData);
 
@@ -87,6 +89,7 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
       namaOverride: r.namaOverride ?? '',
       hargaLayananOverride: r.hargaLayananOverride != null ? r.hargaLayananOverride.toString() : '',
       durasiOverride: r.durasiOverride != null ? r.durasiOverride.toString() : '',
+      isPublish: r.isPublish ?? false,
     });
   };
 
@@ -109,6 +112,7 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
         hargaLayananOverride: form.hargaLayananOverride ? parseFloat(form.hargaLayananOverride) : null,
         durasiOverride: form.durasiOverride ? parseInt(form.durasiOverride, 10) : null,
         status: 'AKTIF',
+        isPublish: form.isPublish,
       });
       showSuccess('Layanan cabang disimpan');
       resetForm();
@@ -161,13 +165,14 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
                     <th className="table-header">Harga Override</th>
                     <th className="table-header">Durasi Override</th>
                     <th className="table-header">Status</th>
+                    <th className="table-header">Booking</th>
                     <th className="table-header">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-100">
                   {rows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="table-cell text-center py-6 text-gray-500">
+                      <td colSpan={7} className="table-cell text-center py-6 text-gray-500">
                         Belum ada layanan di cabang manapun.
                       </td>
                     </tr>
@@ -188,6 +193,11 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
                         <td className="table-cell">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${r.status === 'AKTIF' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>
                             {r.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
+                          </span>
+                        </td>
+                        <td className="table-cell">
+                          <span className={`px-2 py-0.5 rounded-full text-xs ${r.isPublish ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
+                            {r.isPublish ? 'Published' : 'Draft'}
                           </span>
                         </td>
                         <td className="table-cell">
@@ -247,6 +257,12 @@ export default function LayananCabangModal({ open, onClose, layanan }: Props) {
                       onChange={e => setForm(prev => ({ ...prev, durasiOverride: e.target.value }))} />
                   </FormField>
                 </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={form.isPublish}
+                    onChange={e => setForm(prev => ({ ...prev, isPublish: e.target.checked }))}
+                    className="rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  <span className="text-sm text-gray-700">Tampilkan di Booking</span>
+                </label>
                 <div className="flex justify-end gap-2">
                   {editingCabangId != null && (
                     <button onClick={resetForm} className="btn-secondary" disabled={isSaving}>Batal</button>

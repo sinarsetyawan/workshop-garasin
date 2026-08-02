@@ -18,9 +18,13 @@ import {
     XMarkIcon,
     PrinterIcon,
     WhatsAppIcon,
+    PhoneIcon,
+    MapPinIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
+import Modal from '@/components/ui/Modal';
+import { formatNumber } from '@/lib/format';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
 import { buildTagihanMessage } from '@/lib/whatsapp';
@@ -176,6 +180,8 @@ export default function BeliPage() {
     const [reviewStatus, setReviewStatus] = useState('draft');
     const [formCicilan, setFormCicilan] = useState<CicilanItem[]>([]);
     const [akunBankList, setAkunBankList] = useState<AkunKas[]>([]);
+    const [metodeBayar, setMetodeBayar] = useState('cash');
+    const [akunKasId, setAkunKasId] = useState<number | null>(null);
     // Tanggal jatuh tempo (deadline pelunasan) — terpisah dari tanggal angsuran.
     const [jatuhTempoInput, setJatuhTempoInput] = useState('');
     const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -367,6 +373,8 @@ export default function BeliPage() {
         setKeterangan('');
         setFormCicilan([]);
         setJatuhTempoInput('');
+        setMetodeBayar('cash');
+        setAkunKasId(null);
         setEditingPembelian(null);
     };
 
@@ -491,6 +499,15 @@ export default function BeliPage() {
         // (boleh kosong / hutang penuh); nominal fleksibel — tidak divalidasi
         // harus sama dengan total pembelian.
         const isCicil = reviewStatus === 'cicil';
+        const isLunas = reviewStatus === 'lunas';
+        if (isLunas) {
+            if (!metodeBayar) {
+                showError('Metode bayar wajib dipilih untuk pembelian lunas'); return;
+            }
+            if ((metodeBayar === 'transfer' || metodeBayar === 'qris') && !akunKasId) {
+                showError('Pilih rekening tujuan untuk metode transfer/QRIS'); return;
+            }
+        }
         if (isCicil && !jatuhTempoInput) {
             showError('Tanggal jatuh tempo wajib diisi untuk pembelian tempo'); return;
         }
@@ -520,6 +537,8 @@ export default function BeliPage() {
                 diskon: calc.diskonAmount,
                 statusPembelian: reviewStatus,
                 keterangan,
+                metodeBayar: isLunas ? metodeBayar : undefined,
+                akunKasId: isLunas && metodeBayar !== 'cash' ? (akunKasId ?? undefined) : undefined,
                 jatuhTempo: isCicil && jatuhTempoInput ? `${jatuhTempoInput}T00:00:00` : undefined,
                 details: formBarang.map(b => ({ barangId: b.barangId, jumlah: b.jumlah })),
                 cicilan: isCicil && formCicilan.length > 0
@@ -671,167 +690,240 @@ export default function BeliPage() {
 
     // ─── Review Modal (didefinisikan sebagai const, dirender di list & form view) ───
     const reviewModal = reviewPembelian && (
-        <div className="modal-overlay animate-in fade-in duration-200" onClick={() => setReviewPembelian(null)}>
-            <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
-
-                {/* Header: Gradient + Code + Status */}
-                <div className="relative p-8 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
-                    <div className="absolute top-[-10%] right-[-10%] w-48 h-48 bg-white/10 rounded-full blur-3xl"></div>
-                    <div className="relative flex items-center justify-between">
+        <Modal
+            open
+            onClose={() => setReviewPembelian(null)}
+            overlayClassName="animate-in fade-in duration-200"
+            ariaLabel="Review Pembelian"
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl"
+        >
+                <div className="p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white">
+                    <div className="flex items-center justify-between">
                         <div>
-                            <h2 className="text-2xl font-black tracking-tight mb-1">Review Pembelian</h2>
-                            <p className="text-white/80 font-mono text-sm tracking-wider uppercase">{reviewPembelian.kodePembelian}</p>
+                            <h2 className="text-xl font-black tracking-tight mb-0.5">Review Pembelian</h2>
+                            <p className="text-white/90 font-mono text-sm tracking-wide uppercase">{reviewPembelian.kodePembelian}</p>
                         </div>
-                        <div className="flex flex-col items-end gap-2">
-                            <span className="px-4 py-1.5 bg-white/20 backdrop-blur-md text-white rounded-xl text-[10px] font-black uppercase tracking-[0.2em] border border-white/20">
-                                {reviewStatus.toUpperCase()}
-                            </span>
-                        </div>
+                        <span className="px-3 py-1 bg-white/20 text-white rounded-lg text-[10px] font-black uppercase tracking-widest border border-white/20">
+                            {reviewStatus.toUpperCase()}
+                        </span>
                     </div>
                 </div>
 
-                <div className="p-8 space-y-8 bg-slate-50/30">
-
-                    {/* Supplier Card */}
-                    <div className="relative group">
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 ml-1">Data Supplier</p>
-                        <div className="bg-white border border-gray-100 p-6 rounded-3xl shadow-sm group-hover:shadow-md transition-all">
-                            <div className="flex items-start gap-4">
-                                <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center border border-indigo-100 shrink-0">
-                                    <UserCircleIcon className="h-6 w-6 text-indigo-500" />
+                <div className="p-5 md:p-6 space-y-5 bg-gray-50/50">
+                    <div>
+                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Data Supplier</p>
+                        <div className="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
+                            <div className="flex items-start gap-3">
+                                <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
+                                    <UserCircleIcon className="h-5 w-5 text-indigo-500" />
                                 </div>
-                                <div className="flex-1">
-                                    <p className="text-lg font-black text-gray-900 uppercase tracking-tight leading-none mb-1">{reviewPembelian.supplierNama}</p>
-                                    <p className="text-sm font-bold text-indigo-600 mb-2">Tanggal: {formatDate(reviewPembelian.tanggalPembelian)}</p>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-base font-black text-gray-900 uppercase tracking-tight leading-tight">{reviewPembelian.supplierNama}</p>
+                                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                                        <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                                            Tanggal: {formatDate(reviewPembelian.tanggalPembelian)}
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* Item List: Goods */}
-                    <div className="space-y-4">
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-1 ml-1">Item Barang</p>
+                    <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Item Barang</p>
                         {reviewPembelian.details.map(b => (
-                            <div key={b.id} className="bg-white border border-gray-100 p-5 rounded-3xl flex justify-between items-center group hover:border-green-200 transition-all shadow-sm">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 bg-green-50 rounded-xl flex items-center justify-center border border-green-100 shrink-0">
-                                        <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                            <div key={b.id} className="bg-white border border-gray-100 p-4 rounded-xl flex justify-between items-center shadow-sm">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-9 h-9 bg-green-50 rounded-lg flex items-center justify-center border border-green-100 shrink-0">
+                                        <svg className="w-4 h-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                                     </div>
-                                    <div>
+                                    <div className="min-w-0">
                                         <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarangSnapshot}</p>
-                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{b.kodeBarang}</p>
-                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">@ {formatCurrency(b.hargaBarangSnapshot)}</p>
-                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Qty: {b.jumlah} {b.satuan}</p>
+                                        <div className="flex flex-wrap items-center gap-2 mt-1">
+                                            {b.kodeBarang && (
+                                                <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">{b.kodeBarang}</span>
+                                            )}
+                                            <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {b.jumlah} {b.satuan}</span>
+                                            <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(b.hargaBarangSnapshot)}</span>
+                                        </div>
                                     </div>
                                 </div>
-                                <span className="font-black text-green-600 text-base">{formatCurrency(b.subtotal)}</span>
+                                <span className="font-bold text-green-600 text-sm shrink-0 ml-3">{formatCurrency(b.subtotal)}</span>
                             </div>
                         ))}
                     </div>
 
-                    {/* Financial Summary */}
-                    <div className="bg-white border border-gray-100 rounded-[2.5rem] p-8 shadow-sm">
-                        <div className="space-y-4 mb-8">
-                            <div className="flex justify-between text-sm font-bold text-gray-400 italic">
+                    <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+                        <div className="space-y-2 mb-4">
+                            <div className="flex justify-between text-sm text-gray-600 font-medium">
                                 <span>Subtotal Barang</span>
-                                <span>{formatCurrency(reviewPembelian.subtotal)}</span>
+                                <span className="font-bold text-gray-800">{formatCurrency(reviewPembelian.subtotal)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-bold text-red-500">
+                            <div className="flex justify-between text-sm text-red-600 font-medium">
                                 <span>Diskon</span>
-                                <span className="font-black">- {formatCurrency(reviewPembelian.diskon)}</span>
+                                <span className="font-bold">- {formatCurrency(reviewPembelian.diskon)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-bold text-gray-500">
+                            <div className="flex justify-between text-sm text-gray-600 font-medium">
                                 <span>Pajak ({reviewPembelian.persentasePajak ?? 0}%)</span>
-                                <span className="font-black">{formatCurrency(reviewPembelian.nilaiPajak ?? 0)}</span>
+                                <span className="font-bold text-gray-800">{formatCurrency(reviewPembelian.nilaiPajak ?? 0)}</span>
                             </div>
-                            <div className="flex justify-between text-sm font-bold text-gray-500">
+                            <div className="flex justify-between text-sm text-gray-600 font-medium">
                                 <span>Total Pembelian</span>
-                                <span className="font-black">{formatCurrency(reviewPembelian.totalPembelian)}</span>
+                                <span className="font-bold text-gray-800">{formatCurrency(reviewPembelian.totalPembelian)}</span>
                             </div>
                             {(reviewPembelian.pembulatan ?? 0) !== 0 && (
-                                <div className="flex justify-between text-xs font-bold text-gray-400 italic pt-1 border-t border-gray-50">
+                                <div className="flex justify-between text-xs text-gray-500 font-medium pt-1 border-t border-gray-100">
                                     <span>Pembulatan</span>
-                                    <span>{formatCurrency(reviewPembelian.pembulatan)}</span>
+                                    <span className="font-bold text-gray-700">{formatCurrency(reviewPembelian.pembulatan)}</span>
                                 </div>
                             )}
                         </div>
-                        <div className="pt-6 border-t border-dashed border-gray-200 flex justify-between items-center">
-                            <p className="text-sm font-black text-gray-900 uppercase tracking-[0.2em]">Total Pembelian</p>
-                            <p className="text-4xl font-black text-green-500 tracking-tighter">
-                                <span className="text-xl mr-1">Rp</span>
-                                {formatCurrency(reviewPembelian.finalTotal).replace('Rp', '').trim()}
+                        <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center">
+                            <p className="text-xs font-black text-gray-900 uppercase tracking-widest">Total Pembelian</p>
+                            <p className="text-2xl font-black text-green-600 tracking-tight">
+                                {formatCurrency(reviewPembelian.finalTotal)}
                             </p>
                         </div>
                     </div>
 
-                    {/* Confirmation Container */}
-                    <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-8 shadow-lg shadow-indigo-500/5 space-y-6">
-                        <div className="flex items-center gap-3 mb-2">
-                            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
-                                <CheckCircleIcon className="h-6 w-6" />
+                    <div className="bg-white border border-indigo-100 rounded-2xl p-5 shadow-sm space-y-4">
+                        <div className="flex items-center gap-2">
+                            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
+                                <CheckCircleIcon className="h-5 w-5" />
                             </div>
-                            <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Status</h3>
+                            <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Pembelian</h3>
                         </div>
 
-                        <div className="space-y-4">
+                        <div className="space-y-3">
                             <div>
-                                <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Update Status</label>
-                                <select className="w-full px-4 py-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-4 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
-                                    value={reviewStatus} onChange={e => setReviewStatus(e.target.value)}>
+                                <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Update Status</label>
+                                <select
+                                    className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                    value={reviewStatus}
+                                    onChange={e => setReviewStatus(e.target.value)}
+                                >
                                     <option value="draft">⏳ Draft</option>
                                     <option value="lunas">✅ Lunas</option>
                                     <option value="cicil">🗓️ Tempo (Hutang Supplier)</option>
                                 </select>
                             </div>
 
-                            {reviewStatus === 'cicil' && (
-                                <div className="bg-indigo-50/40 border border-indigo-100 rounded-2xl p-4">
-                                    <label className="block text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-2">Tanggal Jatuh Tempo <span className="text-red-500">*</span></label>
-                                    <input type="date"
-                                        value={jatuhTempoInput}
-                                        onChange={e => setJatuhTempoInput(e.target.value)}
-                                        className="w-full px-4 py-3 bg-white border border-indigo-100 rounded-2xl text-sm font-bold text-indigo-900 focus:ring-4 focus:ring-indigo-100 transition-all" />
-                                    <p className="text-[11px] text-indigo-400/80 italic mt-2">Batas akhir pelunasan hutang ke supplier — terpisah dari tanggal pembayaran tempo di bawah.</p>
+                            {reviewStatus === 'lunas' && (
+                                <div className="bg-green-50/60 border border-green-100 rounded-xl p-4 space-y-3">
+                                    <p className="text-xs text-green-800 font-medium">
+                                        Pembayaran penuh {formatCurrency(reviewPembelian.finalTotal)} akan dicatat keluar dari kas/bank.
+                                    </p>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Metode Bayar</label>
+                                        <select
+                                            className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                            value={metodeBayar}
+                                            onChange={e => {
+                                                const m = e.target.value;
+                                                setMetodeBayar(m);
+                                                if (m === 'cash') setAkunKasId(null);
+                                            }}
+                                        >
+                                            <option value="cash">💵 Cash</option>
+                                            <option value="transfer">🏦 Transfer</option>
+                                            <option value="qris">📱 QRIS</option>
+                                        </select>
+                                    </div>
+                                    {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Rekening Sumber</label>
+                                            <select
+                                                className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                                value={akunKasId ?? ''}
+                                                onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}
+                                            >
+                                                <option value="">— Pilih rekening —</option>
+                                                {akunBankList.map(a => (
+                                                    <option key={a.id} value={a.id}>
+                                                        {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            {akunBankList.length === 0 && (
+                                                <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
                             {reviewStatus === 'cicil' && (
-                                <div className="bg-amber-50/60 border border-amber-100 rounded-2xl p-4 space-y-3">
+                                <div className="bg-indigo-50/40 border border-indigo-100 rounded-xl p-4">
+                                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">
+                                        Tanggal Jatuh Tempo <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={jatuhTempoInput}
+                                        onChange={e => setJatuhTempoInput(e.target.value)}
+                                        className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:ring-2 focus:ring-indigo-100 transition-all"
+                                    />
+                                    <p className="text-xs text-gray-600 mt-2">
+                                        Batas akhir pelunasan hutang ke supplier — terpisah dari tanggal pembayaran tempo di bawah.
+                                    </p>
+                                </div>
+                            )}
+
+                            {reviewStatus === 'cicil' && (
+                                <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-4 space-y-3">
                                     <div className="flex items-center justify-between">
-                                        <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest">Pembayaran Tempo (Opsional)</p>
-                                        <button type="button"
+                                        <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Pembayaran Tempo (Opsional)</p>
+                                        <button
+                                            type="button"
                                             onClick={() => setFormCicilan(prev => [...prev, { tanggalCicil: '', nominal: 0, metodePembayaran: 'TUNAI', akunKasId: null, keterangan: '' }])}
-                                            className="flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg uppercase tracking-widest transition-all active:scale-95">
+                                            className="flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg uppercase tracking-widest transition-all active:scale-95"
+                                        >
                                             <PlusIcon className="h-3.5 w-3.5" /> Tambah
                                         </button>
                                     </div>
 
                                     {formCicilan.length === 0 && (
-                                        <p className="text-xs text-amber-600/80 italic py-2">Belum ada angsuran. Boleh dikosongkan (hutang penuh) — angsuran dapat ditambahkan nanti di menu Hutang Supplier.</p>
+                                        <p className="text-xs text-amber-700 py-1">
+                                            Belum ada angsuran. Boleh dikosongkan (hutang penuh) — angsuran dapat ditambahkan nanti di menu Hutang Supplier.
+                                        </p>
                                     )}
 
                                     {formCicilan.map((c, idx) => (
                                         <div key={idx} className="bg-white border border-amber-100 rounded-xl p-3 space-y-2">
-                                            <label className="block text-[9px] font-black text-amber-500 uppercase tracking-widest">Tanggal Melakukan Tempo</label>
+                                            <label className="block text-[9px] font-bold text-amber-600 uppercase tracking-widest">Tanggal Melakukan Tempo</label>
                                             <div className="flex items-center gap-2">
-                                                <input type="date"
+                                                <input
+                                                    type="date"
                                                     value={c.tanggalCicil}
                                                     onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, tanggalCicil: e.target.value } : x))}
-                                                    className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-semibold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all" />
-                                                <input type="number" min="0" placeholder="Nominal"
-                                                    value={c.nominal || ''}
-                                                    onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, nominal: parseInt(e.target.value) || 0 } : x))}
-                                                    className="w-32 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 text-right focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all" />
-                                                <button type="button"
+                                                    className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-semibold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    placeholder="Nominal"
+                                                    value={c.nominal ? formatNumber(c.nominal) : ''}
+                                                    onChange={e => {
+                                                        const digits = e.target.value.replace(/\D/g, '');
+                                                        setFormCicilan(prev => prev.map((x, i) =>
+                                                            i === idx ? { ...x, nominal: digits ? parseInt(digits, 10) : 0 } : x
+                                                        ));
+                                                    }}
+                                                    className="w-32 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 text-right tabular-nums focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all"
+                                                />
+                                                <button
+                                                    type="button"
                                                     onClick={() => setFormCicilan(prev => prev.filter((_, i) => i !== idx))}
-                                                    className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-all">
+                                                    className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                                                >
                                                     <TrashIcon className="h-4 w-4" />
                                                 </button>
                                             </div>
                                             <select
                                                 value={c.metodePembayaran}
                                                 onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: e.target.value, akunKasId: e.target.value === 'TUNAI' ? null : x.akunKasId } : x))}
-                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer">
+                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer"
+                                            >
                                                 <option value="TUNAI">💵 Tunai</option>
                                                 <option value="TRANSFER">🏦 Transfer</option>
                                                 <option value="QRIS">📱 QRIS</option>
@@ -840,7 +932,8 @@ export default function BeliPage() {
                                                 <select
                                                     value={c.akunKasId ?? ''}
                                                     onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, akunKasId: e.target.value ? Number(e.target.value) : null } : x))}
-                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer">
+                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer"
+                                                >
                                                     <option value="">— Pilih rekening tujuan —</option>
                                                     {akunBankList.map(a => (
                                                         <option key={a.id} value={a.id}>
@@ -853,7 +946,8 @@ export default function BeliPage() {
                                                 value={c.keterangan}
                                                 onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, keterangan: e.target.value } : x))}
                                                 placeholder="Keterangan (opsional)"
-                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-700 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all resize-none" />
+                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-700 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all resize-none"
+                                            />
                                         </div>
                                     ))}
 
@@ -878,15 +972,19 @@ export default function BeliPage() {
                     </div>
                 </div>
 
-                {/* Footer Actions */}
-                <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-6 border-t border-gray-100 flex items-center justify-end gap-4">
-                    <button onClick={() => setReviewPembelian(null)}
-                        className="px-8 py-4 bg-slate-600 hover:bg-slate-700 text-white rounded-2xl font-black text-[11px] uppercase tracking-[0.2em] shadow-lg shadow-slate-200 transition-all active:scale-95 disabled:opacity-50"
-                        disabled={isUpdatingStatus}>
+                <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-5 border-t border-gray-100 flex items-center justify-end gap-3">
+                    <button
+                        onClick={() => setReviewPembelian(null)}
+                        className="px-6 py-3 bg-slate-600 hover:bg-slate-700 text-white rounded-xl font-black text-[11px] uppercase tracking-widest shadow-md transition-all active:scale-95 disabled:opacity-50"
+                        disabled={isUpdatingStatus}
+                    >
                         Nanti Saja
                     </button>
-                    <button onClick={handleConfirmStatus} disabled={isUpdatingStatus}
-                        className="px-8 py-4 rounded-2xl text-white font-black text-[11px] uppercase tracking-[0.2em] shadow-xl transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 shadow-blue-200">
+                    <button
+                        onClick={handleConfirmStatus}
+                        disabled={isUpdatingStatus}
+                        className="px-6 py-3 rounded-xl text-white font-black text-[11px] uppercase tracking-widest bg-blue-600 hover:bg-blue-700 shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
+                    >
                         {isUpdatingStatus ? (
                             <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Memperbarui...</>
                         ) : (
@@ -894,8 +992,7 @@ export default function BeliPage() {
                         )}
                     </button>
                 </div>
-            </div>
-        </div>
+        </Modal>
     );
 
     // ─── Render: List View ─────────────────────────────────────────────────────
@@ -1405,27 +1502,42 @@ export default function BeliPage() {
                                         </button>
                                     </div>
                                     {selectedSupplier ? (
-                                        <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 relative group transition-all hover:bg-blue-100/50">
-                                            <div className="flex justify-between items-start">
-                                                <div>
-                                                    <p className="font-bold text-blue-900 text-lg">{selectedSupplier.namaSupplier}</p>
-                                                    <div className="flex items-center gap-2 mt-1">
-                                                        <span className="text-sm text-blue-700 bg-blue-200/50 px-2 py-0.5 rounded text-xs font-medium">
-                                                            Nama : {selectedSupplier.namaKontak}
-                                                        </span>
-                                                        <span className="text-sm text-blue-700 bg-blue-200/50 px-2 py-0.5 rounded text-xs font-medium">
-                                                            Kontak: {selectedSupplier.noHp}
-                                                        </span>
-                                                        {selectedSupplier.alamat && (
-                                                            <span className="text-sm text-blue-700 bg-blue-200/50 px-2 py-0.5 rounded text-xs font-medium truncate max-w-[200px]">
-                                                                {selectedSupplier.alamat}
+                                        <div className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                                            <div className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center shrink-0">
+                                                    <span className="text-sm font-black text-gray-800">
+                                                        {selectedSupplier.namaSupplier?.charAt(0).toUpperCase()}
+                                                    </span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="font-black text-gray-900 text-sm uppercase tracking-wide truncate">
+                                                        {selectedSupplier.namaSupplier}
+                                                    </p>
+                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
+                                                        {selectedSupplier.namaKontak && (
+                                                            <span className="text-xs text-gray-800 font-semibold">{selectedSupplier.namaKontak}</span>
+                                                        )}
+                                                        {selectedSupplier.noHp && (
+                                                            <span className="flex items-center gap-1 text-xs text-gray-800 font-semibold">
+                                                                <PhoneIcon className="h-3 w-3 text-gray-500 shrink-0" />
+                                                                {selectedSupplier.noHp}
                                                             </span>
                                                         )}
                                                     </div>
+                                                    {selectedSupplier.alamat && (
+                                                        <div className="flex items-start gap-1.5 mt-1.5 pt-1.5 border-t border-gray-200">
+                                                            <MapPinIcon className="h-3 w-3 text-gray-500 shrink-0 mt-0.5" />
+                                                            <span className="text-xs text-gray-700 font-medium line-clamp-2 leading-snug">{selectedSupplier.alamat}</span>
+                                                        </div>
+                                                    )}
                                                 </div>
-                                                <button onClick={() => setSelectedSupplier(null)}
-                                                    className="p-1.5 text-blue-400 hover:text-red-500 hover:bg-white rounded-lg transition-colors shadow-sm">
-                                                    <TrashIcon className="h-5 w-5" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSelectedSupplier(null)}
+                                                    className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded-lg transition-colors shrink-0"
+                                                    title="Hapus pilihan"
+                                                >
+                                                    <XMarkIcon className="h-4 w-4" />
                                                 </button>
                                             </div>
                                         </div>
@@ -1648,68 +1760,115 @@ export default function BeliPage() {
 
                 {/* Supplier Modal */}
                 {showSupplierModal && (
-                    <div className="modal-overlay animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowSupplierModal(false)}>
-                        <div className="modal-content w-full max-w-lg rounded-[28px] shadow-2xl p-0 overflow-hidden bg-white mx-4" onClick={e => e.stopPropagation()}>
-                            {/* Header Section (Solid Blue) */}
-                            <div className="pt-8 pb-10 px-8 bg-[#3b60f5] text-white">
-                                <div className="flex justify-between items-start mb-2">
-                                    <h2 className="text-2xl font-bold">Pilih Supplier</h2>
+                    <Modal
+                        open
+                        onClose={() => setShowSupplierModal(false)}
+                        overlayClassName="animate-fade-in"
+                        ariaLabel="Pilih Supplier"
+                        contentClassName="max-w-lg p-0 rounded-2xl shadow-2xl overflow-hidden mx-4"
+                    >
+                        <div className="relative p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white overflow-hidden">
+                            <div className="absolute -top-6 -right-6 w-24 h-24 bg-white/10 rounded-full" />
+                            <div className="absolute -bottom-8 -left-4 w-20 h-20 bg-white/5 rounded-full" />
+                            <div className="relative flex items-start justify-between">
+                                <div>
+                                    <div className="flex items-center gap-2 mb-1">
+                                        <UserCircleIcon className="h-5 w-5 text-indigo-200" />
+                                        <p className="text-[10px] font-bold text-indigo-200 uppercase tracking-[0.2em]">Database Supplier</p>
+                                    </div>
+                                    <h2 className="text-xl font-black tracking-tight">Cari Supplier</h2>
                                 </div>
-                                <p className="text-blue-100 text-sm mb-6">Cari dan pilih supplier penyedia barang</p>
-                                <div className="relative">
-                                    <MagnifyingGlassIcon className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-gray-400" />
-                                    <input type="text" placeholder="Masukkan nama supplier..." className="w-full pl-12 pr-4 py-4 bg-white text-gray-700 border-none rounded-2xl text-base shadow-sm focus:ring-4 focus:ring-blue-400/30 transition-all font-medium"
-                                        value={supplierSearch} onChange={e => setSupplierSearch(e.target.value)} />
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSupplierModal(false)}
+                                    className="p-1.5 bg-white/10 hover:bg-white/20 rounded-lg transition-all"
+                                >
+                                    <XMarkIcon className="h-4 w-4" />
+                                </button>
                             </div>
-
-                            {/* List Section */}
-                            <div className="p-4 max-h-[400px] overflow-y-auto bg-white pt-2">
-                                {supplierLoading ? (
-                                    <div className="flex flex-col items-center justify-center py-12">
-                                        <div className="w-10 h-10 border-4 border-blue-100 border-t-[#3b60f5] rounded-full animate-spin mb-3" />
-                                        <p className="text-gray-500 text-sm font-medium">Mencari supplier...</p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-3 mt-2">
-                                        {filteredSupplier.map(s => (
-                                            <div key={s.id} onClick={() => { setSelectedSupplier(s); setShowSupplierModal(false); }}
-                                                className="group p-5 bg-white border border-gray-100 rounded-2xl hover:border-[#3b60f5] hover:shadow-lg hover:shadow-blue-50 transition-all cursor-pointer">
-                                                <div className="flex justify-between items-center mb-3">
-                                                    <p className="font-bold text-gray-900 text-base uppercase group-hover:text-[#3b60f5] transition-colors">{s.namaSupplier}</p>
-
-                                                    <div className="bg-gray-50 p-2 rounded-xl opacity-0 group-hover:opacity-100 transition-all group-hover:bg-blue-50 group-hover:text-[#3b60f5]">
-                                                        <PlusIcon className="h-5 w-5" />
-                                                    </div>
-                                                </div>
-                                                {/* <p className="font-normal text-gray-700">Nama : {s.namaKontak}</p> */}
-                                                <div className="flex flex-wrap gap-2">
-                                                    <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg font-bold tracking-wide">
-                                                        {s.namaKontak || '-'}
-                                                    </span>
-                                                    <span className="text-xs bg-gray-100 text-gray-600 px-3 py-1.5 rounded-lg font-bold tracking-wide">
-                                                        {s.noHp || '-'}
-                                                    </span>
-                                                    <span className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded-lg font-bold tracking-wide truncate max-w-[200px]">
-                                                        {s.alamat ? s.alamat.toUpperCase() : 'NO ADDRESS'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        ))}
-                                        {filteredSupplier.length === 0 && (
-                                            <div className="text-center py-12">
-                                                <div className="bg-gray-50 h-16 w-16 rounded-full flex items-center justify-center mx-auto mb-4">
-                                                    <MagnifyingGlassIcon className="h-8 w-8 text-gray-300" />
-                                                </div>
-                                                <p className="text-gray-600 text-base font-bold">Supplier tidak ditemukan</p>
-                                                <p className="text-gray-400 text-sm mt-1">Coba gunakan kata kunci pencarian yang lain.</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
+                            <div className="relative mt-4">
+                                <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Masukkan nama supplier..."
+                                    className="w-full pl-10 pr-4 py-3 bg-white text-gray-800 border-none rounded-xl text-sm font-medium shadow-lg placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-white/50"
+                                    value={supplierSearch}
+                                    onChange={e => setSupplierSearch(e.target.value)}
+                                    autoFocus
+                                />
                             </div>
                         </div>
-                    </div>
+
+                        {!supplierLoading && filteredSupplier.length > 0 && (
+                            <div className="px-4 pt-3 pb-1">
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                                    {filteredSupplier.length} supplier ditemukan
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="max-h-[380px] overflow-y-auto px-3 pb-4 pt-1">
+                            {supplierLoading ? (
+                                <div className="flex flex-col items-center justify-center py-14">
+                                    <div className="w-10 h-10 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-3" />
+                                    <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari data...</p>
+                                </div>
+                            ) : filteredSupplier.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center py-14">
+                                    <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center mb-3">
+                                        <UserCircleIcon className="h-8 w-8 text-gray-300" />
+                                    </div>
+                                    <p className="text-gray-500 font-bold text-sm">Tidak Ada Hasil</p>
+                                    <p className="text-gray-400 text-xs mt-1">Coba kata kunci yang berbeda</p>
+                                </div>
+                            ) : (
+                                <div className="space-y-2 mt-1">
+                                    {filteredSupplier.map(s => (
+                                        <div
+                                            key={s.id}
+                                            onClick={() => { setSelectedSupplier(s); setShowSupplierModal(false); }}
+                                            className="group relative p-4 bg-white border border-gray-100 rounded-xl hover:border-indigo-300 hover:shadow-lg hover:shadow-indigo-50 cursor-pointer transition-all duration-200"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-100 to-blue-100 flex items-center justify-center shrink-0 group-hover:from-indigo-200 group-hover:to-blue-200 transition-colors">
+                                                    <span className="text-sm font-black text-indigo-600">
+                                                        {s.namaSupplier?.charAt(0).toUpperCase()}
+                                                    </span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <p className="font-bold text-gray-900 group-hover:text-indigo-700 transition-colors text-sm leading-tight truncate uppercase">
+                                                        {s.namaSupplier}
+                                                    </p>
+                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                                                        {s.namaKontak && (
+                                                            <span className="text-[10px] text-gray-500 font-semibold">{s.namaKontak}</span>
+                                                        )}
+                                                        {s.noHp && (
+                                                            <span className="flex items-center gap-1 text-[10px] text-gray-500 font-semibold">
+                                                                <PhoneIcon className="h-3 w-3 text-indigo-400" />
+                                                                {s.noHp}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {s.alamat && (
+                                                        <div className="flex items-center gap-1 mt-1.5 pt-1.5 border-t border-gray-50">
+                                                            <MapPinIcon className="h-3 w-3 text-gray-300 shrink-0" />
+                                                            <span className="text-[10px] text-gray-400 line-clamp-1">{s.alamat}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="shrink-0 w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all group-hover:bg-indigo-100">
+                                                    <svg className="h-4 w-4 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                                                    </svg>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </Modal>
                 )}
 
                 {/* Barang Modal */}

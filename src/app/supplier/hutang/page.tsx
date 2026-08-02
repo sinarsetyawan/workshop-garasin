@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { pembelianApi, akunKasApi } from '@/lib/api';
 import type { AkunKas } from '@/types/kas';
 import { showSuccess, showError } from '@/lib/toast';
+import { formatNumber } from '@/lib/format';
 import { MagnifyingGlassIcon, EyeIcon, PlusIcon } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 
@@ -193,7 +194,7 @@ export default function HutangSupplierPage() {
     if (!angsuranForm.nominal || angsuranForm.nominal <= 0) { showError('Nominal angsuran harus lebih dari 0'); return; }
     if (!angsuranForm.metodePembayaran) { showError('Metode pembayaran wajib dipilih'); return; }
     if ((angsuranForm.metodePembayaran === 'TRANSFER' || angsuranForm.metodePembayaran === 'QRIS') && !angsuranForm.akunKasId) {
-      showError('Pilih rekening tujuan untuk metode transfer/QRIS'); return;
+      showError('Pilih rekening sumber untuk metode transfer/QRIS'); return;
     }
 
     setIsSubmitting(true);
@@ -205,7 +206,7 @@ export default function HutangSupplierPage() {
         akunKasId: angsuranForm.metodePembayaran === 'TUNAI' ? undefined : (angsuranForm.akunKasId ?? undefined),
         keterangan: angsuranForm.keterangan || undefined,
       });
-      showSuccess('Angsuran berhasil ditambahkan');
+      showSuccess('Angsuran tersimpan — mutasi kas tercatat');
       setBayarTarget(null);
       await loadHutang(pagination.currentPage);
     } catch (err: any) {
@@ -581,6 +582,10 @@ export default function HutangSupplierPage() {
                 <span className="font-bold text-red-600">{formatCurrency(bayarTarget.sisaHutang ?? bayarTarget.finalTotal)}</span>
               </div>
 
+              <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 mb-4 text-xs text-amber-800">
+                Pembayaran angsuran akan dicatat sebagai mutasi kas <span className="font-bold">KELUAR</span> di menu Kas &amp; Bank.
+              </div>
+
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Tanggal Angsuran <span className="text-red-500">*</span></label>
@@ -594,12 +599,15 @@ export default function HutangSupplierPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nominal <span className="text-red-500">*</span></label>
                   <input
-                    type="number"
-                    min="0"
-                    className="input-field"
+                    type="text"
+                    inputMode="numeric"
+                    className="input-field text-right tabular-nums font-bold"
                     placeholder="Nominal (fleksibel)"
-                    value={angsuranForm.nominal || ''}
-                    onChange={e => setAngsuranForm(prev => ({ ...prev, nominal: parseInt(e.target.value) || 0 }))}
+                    value={angsuranForm.nominal ? formatNumber(angsuranForm.nominal) : ''}
+                    onChange={e => {
+                      const digits = e.target.value.replace(/\D/g, '');
+                      setAngsuranForm(prev => ({ ...prev, nominal: digits ? parseInt(digits, 10) : 0 }));
+                    }}
                   />
                   <p className="text-[11px] text-gray-400 mt-1">Nominal bebas — tidak harus sama dengan sisa hutang.</p>
                 </div>
@@ -617,7 +625,7 @@ export default function HutangSupplierPage() {
                 </div>
                 {(angsuranForm.metodePembayaran === 'TRANSFER' || angsuranForm.metodePembayaran === 'QRIS') && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Rekening Tujuan <span className="text-red-500">*</span></label>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Rekening Sumber <span className="text-red-500">*</span></label>
                     <select
                       className="input-field"
                       value={angsuranForm.akunKasId ?? ''}
@@ -682,6 +690,7 @@ export default function HutangSupplierPage() {
               <div className="bg-red-50 border border-red-100 rounded-lg p-3 mb-4 text-xs text-red-700">
                 Angsuran akan ditandai <span className="font-bold">DIBATALKAN</span> dan tidak lagi dihitung ke total dibayar.
                 Riwayatnya tetap tersimpan. Bila hutang menjadi belum lunas, status pembelian kembali ke <span className="font-bold">cicil</span>.
+                Mutasi kas angsuran ini akan <span className="font-bold">dibalik</span> (reversal) dan saldo rekening dikembalikan.
               </div>
 
               <div>

@@ -16,6 +16,7 @@ export interface Layanan {
   statusLayanan: string; // master "0" / "1"
   statusCabang?: string | null; // AKTIF / NON_AKTIF
   aktifDiCabangIni?: boolean;
+  isPublish?: boolean;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -28,4 +29,5 @@ export interface LayananCabangRow {
   hargaLayananOverride?: number | null;
   durasiOverride?: number | null;
   status?: string;
+  isPublish?: boolean;
 }

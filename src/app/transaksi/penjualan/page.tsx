@@ -29,6 +29,8 @@ import {
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
+import Modal from '@/components/ui/Modal';
+import { formatNumber } from '@/lib/format';
 
 
 interface Penjualan {
@@ -461,21 +463,21 @@ export default function JualPage() {
 
   // ─── Klaim Promo (kode voucher) ──────────────────────────────────────────────
   // Backend resolve kode → promo & apply berdasarkan record tersimpan (sumber kebenaran).
-  const claimPromo = async (penjualanId: number) => {
+  const claimPromo = async (penjualanId: number, silent = false) => {
     const kode = kodePromo.trim();
     if (!kode) return;
     try {
       const res = await promoApi.applyPenjualanByKode(penjualanId, kode);
       const data = (res as any)?.data;
       if (data) setClaimedPromo({ nama: data.nama, discountAmount: Number(data.discountAmount) || 0 });
-      showSuccess('Promo berhasil diklaim');
+      if (!silent) showSuccess('Promo berhasil diklaim');
     } catch (err: any) {
       const msg = err?.message || '';
       if (msg.toLowerCase().includes('sudah diterapkan')) {
-        // promo sama sudah terpasang (kasus update) — perlakukan sebagai sukses
         return;
       }
       showError(msg || 'Gagal menerapkan promo');
+      throw err;
     }
   };
 
@@ -572,36 +574,63 @@ export default function JualPage() {
         keterangan: reviewPenjualan.keterangan,
       };
       const currentKode = kodePromo.trim();
+      const hasPromo = currentKode.length > 0;
+      const wantLunas = reviewStatusPembayaran === 'lunas';
+      // Promo harus diterapkan ke record draft dulu (backend tolak apply jika sudah lunas)
+      const deferLunas = wantLunas && hasPromo;
 
       if (isReviewFromUpdate && editingPenjualan) {
-        // ── Edit: 1x update; lepas/ganti promo bila berubah (kecuali penjualan lunas) ──
         const oldKode = editingPenjualan.promoKode ?? '';
         const hadPromo = !!editingPenjualan.promoId;
         const promoChanged = currentKode !== oldKode;
         const isLunas = editingPenjualan.statusPembayaran === 'lunas';
 
-        if (!isLunas && hadPromo && promoChanged) {
-          await promoApi.removeFromPenjualan(editingPenjualan.id);
-        }
-        await penjualanApi.update({
-          id: editingPenjualan.id,
-          ...payload,
-          nominalDiterima,
-          statusPembayaran: reviewStatusPembayaran,
-        });
-        if (!isLunas && currentKode.length > 0 && promoChanged) {
-          await claimPromo(editingPenjualan.id);
+        if (isLunas) {
+          await penjualanApi.update({
+            id: editingPenjualan.id,
+            ...payload,
+            nominalDiterima,
+            statusPembayaran: reviewStatusPembayaran,
+          });
+        } else {
+          if (hadPromo && promoChanged) {
+            await promoApi.removeFromPenjualan(editingPenjualan.id);
+          }
+          await penjualanApi.update({
+            id: editingPenjualan.id,
+            ...payload,
+            nominalDiterima: wantLunas && !deferLunas ? nominalDiterima : 0,
+            statusPembayaran: deferLunas ? editingPenjualan.statusPembayaran : reviewStatusPembayaran,
+          });
+          if (hasPromo && promoChanged) {
+            await claimPromo(editingPenjualan.id, true);
+          }
+          if (deferLunas) {
+            await penjualanApi.update({
+              id: editingPenjualan.id,
+              ...payload,
+              nominalDiterima,
+              statusPembayaran: 'lunas',
+            });
+          }
         }
       } else {
-        // ── Buat baru: 1x create (boleh langsung lunas) + apply promo ──
         const res = await penjualanApi.create({
           ...payload,
-          nominalDiterima,
-          statusPembayaran: reviewStatusPembayaran,
+          nominalDiterima: wantLunas && !deferLunas ? nominalDiterima : 0,
+          statusPembayaran: wantLunas && !deferLunas ? 'lunas' : 'draft',
         });
         const created = (res as any)?.data as Penjualan;
-        if (currentKode.length > 0 && created?.id) {
-          await claimPromo(created.id);
+        if (hasPromo && created?.id) {
+          await claimPromo(created.id, true);
+        }
+        if (deferLunas && created?.id) {
+          await penjualanApi.update({
+            id: created.id,
+            ...payload,
+            nominalDiterima,
+            statusPembayaran: 'lunas',
+          });
         }
       }
 
@@ -683,170 +712,242 @@ export default function JualPage() {
 
   // ─── Review Modal (dirender di list & form view) ───────────────────────────
   const reviewModal = reviewPenjualan && (
-    <div className="modal-overlay animate-fade-in" onClick={() => setReviewPenjualan(null)}>
-      <div className="modal-content max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl" onClick={e => e.stopPropagation()}>
-        <div className="p-6 bg-gradient-to-br from-blue-600 to-indigo-700 text-white sticky top-0 z-20">
+    <Modal
+      open
+      onClose={() => setReviewPenjualan(null)}
+      overlayClassName="animate-in fade-in duration-200"
+      ariaLabel="Review Penjualan"
+      contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl"
+    >
+        <div className="p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-bold">Review Penjualan</h2>
-              <p className="text-blue-100 text-xs font-mono mt-1">{reviewPenjualan.noFaktur}</p>
+              <h2 className="text-xl font-black tracking-tight mb-0.5">Review Penjualan</h2>
+              <p className="text-white/90 font-mono text-sm tracking-wide uppercase">{reviewPenjualan.noFaktur}</p>
             </div>
-            <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border border-white/20 bg-white/10`}>
+            <span className="px-3 py-1 bg-white/20 text-white rounded-lg text-[10px] font-black uppercase tracking-widest border border-white/20">
               {reviewStatusPembayaran.replace('_', ' ')}
             </span>
           </div>
         </div>
 
-        <div className="p-6 space-y-6">
-          <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="bg-white p-2 rounded-lg shadow-sm">
-                <UserCircleIcon className="h-5 w-5 text-blue-600" />
-              </div>
-              <p className="font-bold text-blue-900 uppercase tracking-tight text-lg">{reviewPenjualan.pelangganNama}</p>
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 border-t border-blue-100/50">
-              <div className="flex items-center text-blue-700">
-                <PhoneIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
-                <span className="text-xs font-bold tracking-tight">{reviewPenjualan.pelangganHp}</span>
-              </div>
-              {reviewPenjualan.pelangganEmail && (
-                <div className="flex items-center text-blue-700">
-                  <EnvelopeIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500" />
-                  <span className="text-xs font-medium">{reviewPenjualan.pelangganEmail}</span>
+        <div className="p-5 md:p-6 space-y-5 bg-gray-50/50">
+          <div>
+            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Data Pelanggan</p>
+            <div className="bg-white border border-gray-100 p-4 rounded-xl shadow-sm">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center border border-indigo-100 shrink-0">
+                  <UserCircleIcon className="h-5 w-5 text-indigo-500" />
                 </div>
-              )}
-              {reviewPenjualan.pelangganAlamat && (
-                <div className="flex items-center text-blue-700 w-full">
-                  <MapPinIcon className="h-3.5 w-3.5 mr-1.5 text-blue-500 flex-shrink-0" />
-                  <span className="text-xs font-medium line-clamp-1">{reviewPenjualan.pelangganAlamat}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-base font-black text-gray-900 uppercase tracking-tight leading-tight">{reviewPenjualan.pelangganNama}</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                    {reviewPenjualan.pelangganHp && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                        <PhoneIcon className="h-3 w-3 shrink-0" />
+                        {reviewPenjualan.pelangganHp}
+                      </span>
+                    )}
+                    {reviewPenjualan.pelangganEmail && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                        <EnvelopeIcon className="h-3 w-3 shrink-0" />
+                        {reviewPenjualan.pelangganEmail}
+                      </span>
+                    )}
+                    {reviewPenjualan.pelangganAlamat && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter max-w-full">
+                        <MapPinIcon className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{reviewPenjualan.pelangganAlamat}</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           </div>
 
           {reviewPenjualan.details.length > 0 && (
-            <div>
-              <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">Item Barang</h4>
-              <div className="space-y-2">
-                {reviewPenjualan.details.map(b => (
-                  <div key={b.id} className="flex justify-between items-center text-sm p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                    <div>
-                      <p className="font-bold text-gray-900 uppercase">{b.namaBarangSnapshot}</p>
-                      <p className="font-bold text-gray-600 font-medium text-xs lowercase">{b.kodeBarang}</p>
-                      <p className="text-xs text-gray-500 mt-0.5 font-medium">Qty: {b.jumlah}</p>
+            <div className="space-y-2">
+              <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 ml-1">Item Barang</p>
+              {reviewPenjualan.details.map(b => (
+                <div key={b.id} className="bg-white border border-gray-100 p-4 rounded-xl flex justify-between items-center shadow-sm">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 bg-green-50 rounded-lg flex items-center justify-center border border-green-100 shrink-0">
+                      <svg className="w-4 h-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                     </div>
-                    <span className="font-bold text-gray-700">{formatCurrency(b.totalHarga)}</span>
+                    <div className="min-w-0">
+                      <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarangSnapshot}</p>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        {b.kodeBarang && (
+                          <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">{b.kodeBarang}</span>
+                        )}
+                        <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {b.jumlah}</span>
+                        <span className="text-[10px] font-bold text-gray-600 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(b.hargaBarangSnapshot)}</span>
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <span className="font-bold text-green-600 text-sm shrink-0 ml-3">{formatCurrency(b.totalHarga)}</span>
+                </div>
+              ))}
             </div>
           )}
 
-          <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/30 space-y-2 text-sm">
-            <div className="flex justify-between text-gray-500 font-medium italic">
-              <span>Subtotal Barang</span><span>{formatCurrency(reviewPenjualan.subtotalPenjualan ?? reviewPenjualan.totalPenjualan)}</span>
-            </div>
-            <div className="flex justify-between text-red-500 font-bold">
-              <span>Diskon ({reviewPenjualan.diskonPersen ?? 0}%)</span><span>- {formatCurrency(reviewPenjualan.diskon)}</span>
-            </div>
-            {(reviewPenjualan.nominalPromo ?? 0) > 0 && (
-              <div className="flex justify-between text-green-600 font-bold">
-                <span>Promo{reviewPenjualan.promoNama ? ` (${reviewPenjualan.promoNama})` : ''}</span><span>- {formatCurrency(reviewPenjualan.nominalPromo ?? 0)}</span>
+          <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+            <div className="space-y-2 mb-4">
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
+                <span>Subtotal Barang</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewPenjualan.subtotalPenjualan ?? reviewPenjualan.totalPenjualan)}</span>
               </div>
-            )}
-            <div className="flex justify-between text-gray-500 font-medium">
-              <span>Pajak ({reviewPenjualan.pajakPersen ?? 0}%)</span><span>{formatCurrency(reviewPenjualan.nilaiPajak)}</span>
-            </div>
-            <div className="flex justify-between text-gray-500 font-medium">
-              <span>Fee Platform</span><span>{formatCurrency(reviewPenjualan.feePlatform)}</span>
-            </div>
-            <div className="flex justify-between text-gray-500 font-medium">
-              <span>Total Biaya</span><span>{formatCurrency(reviewPenjualan.totalPenjualan || 0)}</span>
-            </div>
-            {(reviewPenjualan.pembulatan ?? 0) !== 0 && (
-              <div className="flex justify-between text-gray-400 text-xs italic">
-                <span>Pembulatan</span><span>{formatCurrency(reviewPenjualan.pembulatan || 0)}</span>
+              <div className="flex justify-between text-sm text-red-600 font-medium">
+                <span>Diskon ({reviewPenjualan.diskonPersen ?? 0}%)</span>
+                <span className="font-bold">- {formatCurrency(reviewPenjualan.diskon)}</span>
               </div>
-            )}
-            <div className="pt-3 mt-1 border-t border-dashed border-gray-200 flex justify-between items-center">
-              <span className="font-bold text-gray-900 uppercase tracking-wider">Total Penjualan</span>
-              <span className="text-2xl font-black text-green-600">{formatCurrency(reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)}</span>
+              {(reviewPenjualan.nominalPromo ?? 0) > 0 && (
+                <div className="flex justify-between text-sm text-green-600 font-medium">
+                  <span>Promo{reviewPenjualan.promoNama ? ` (${reviewPenjualan.promoNama})` : ''}</span>
+                  <span className="font-bold">- {formatCurrency(reviewPenjualan.nominalPromo ?? 0)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
+                <span>Pajak ({reviewPenjualan.pajakPersen ?? 0}%)</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewPenjualan.nilaiPajak)}</span>
+              </div>
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
+                <span>Fee Platform</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewPenjualan.feePlatform)}</span>
+              </div>
+              <div className="flex justify-between text-sm text-gray-600 font-medium">
+                <span>Total Biaya</span>
+                <span className="font-bold text-gray-800">{formatCurrency(reviewPenjualan.totalPenjualan || 0)}</span>
+              </div>
+              {(reviewPenjualan.pembulatan ?? 0) !== 0 && (
+                <div className="flex justify-between text-xs text-gray-500 font-medium pt-1 border-t border-gray-100">
+                  <span>Pembulatan</span>
+                  <span className="font-bold text-gray-700">{formatCurrency(reviewPenjualan.pembulatan || 0)}</span>
+                </div>
+              )}
+            </div>
+            <div className="pt-4 border-t border-dashed border-gray-200 flex justify-between items-center">
+              <p className="text-xs font-black text-gray-900 uppercase tracking-widest">Total Penjualan</p>
+              <p className="text-2xl font-black text-green-600 tracking-tight">
+                {formatCurrency(reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)}
+              </p>
             </div>
           </div>
 
-          <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-5 space-y-4">
-            <h4 className="font-bold text-indigo-900 text-xs uppercase tracking-widest flex items-center gap-2">
-              <CheckCircleIcon className="h-4 w-4 text-indigo-600" /> Konfirmasi Penjualan
-            </h4>
-
-            <div>
-              <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Update Status</label>
-              <select className="input-field py-2.5 border-indigo-200 bg-white sm:max-w-xs font-bold" value={reviewStatusPembayaran} onChange={e => setReviewStatusPembayaran(e.target.value)}>
-                <option value="draft">⏳ draft</option>
-                <option value="lunas">✅ lunas</option>
-              </select>
+          <div className="bg-white border border-indigo-100 rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
+                <CheckCircleIcon className="h-5 w-5" />
+              </div>
+              <h3 className="font-black text-gray-900 uppercase tracking-widest text-sm">Konfirmasi Penjualan</h3>
             </div>
 
-            {reviewStatusPembayaran === 'lunas' && (
-              <>
-                <div className="grid grid-cols-2 gap-4 animate-fade-in">
+            <div className={reviewStatusPembayaran === 'lunas' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'flex flex-col gap-4'}>
+              <div>
+                <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Update Status</label>
+                <select
+                  className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                  value={reviewStatusPembayaran}
+                  onChange={e => setReviewStatusPembayaran(e.target.value)}
+                >
+                  <option value="draft">⏳ Draft</option>
+                  <option value="lunas">✅ Lunas</option>
+                </select>
+              </div>
+
+              {reviewStatusPembayaran === 'lunas' && (
+                <>
                   <div>
-                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold" value={metodeBayar} onChange={e => {
-                      const m = e.target.value;
-                      setMetodeBayar(m);
-                      if (m === 'cash') setAkunKasId(null);
-                    }}>
+                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Metode Bayar</label>
+                    <select
+                      className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
+                      value={metodeBayar}
+                      onChange={e => {
+                        const m = e.target.value;
+                        setMetodeBayar(m);
+                        if (m === 'cash') setAkunKasId(null);
+                      }}
+                    >
                       <option value="cash">💵 Cash</option>
                       <option value="transfer">🏦 Transfer</option>
                       <option value="qris">📱 QRIS</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
-                    <input type="number" min="0" className="input-field py-2.5 text-sm border-emerald-400 bg-white font-bold text-right focus:ring-emerald-500" value={nominalDiterima}
-                      onChange={e => setNominalDiterima(parseInt(e.target.value) || 0)} placeholder="Wajib diisi..." />
-                  </div>
-                </div>
 
-                {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
-                  <div className="animate-fade-in">
-                    <label className="block text-[10px] font-bold text-indigo-700 uppercase tracking-widest mb-1.5">Rekening Tujuan</label>
-                    <select className="input-field py-2.5 text-sm border-indigo-200 bg-white font-bold"
-                      value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
-                      <option value="">— Pilih rekening —</option>
-                      {akunBankList.map(a => (
-                        <option key={a.id} value={a.id}>
-                          {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {akunBankList.length === 0 && (
-                      <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
-                    )}
-                  </div>
-                )}
+                  {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Rekening Tujuan</label>
+                      <select
+                        className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
+                        value={akunKasId ?? ''}
+                        onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}
+                      >
+                        <option value="">— Pilih rekening —</option>
+                        {akunBankList.map(a => (
+                          <option key={a.id} value={a.id}>
+                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                      {akunBankList.length === 0 && (
+                        <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
+                      )}
+                    </div>
+                  )}
 
-                {nominalDiterima > 0 && (
-                  <div className={`p-4 rounded-xl border flex items-center justify-between animate-fade-in ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                    <span className="text-xs font-bold uppercase tracking-widest">{(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}</span>
-                    <span className="text-lg font-black">{formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}</span>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Nominal Diterima</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all tabular-nums"
+                      value={nominalDiterima ? formatNumber(nominalDiterima) : ''}
+                      onChange={e => {
+                        const digits = e.target.value.replace(/\D/g, '');
+                        setNominalDiterima(digits ? parseInt(digits, 10) : 0);
+                      }}
+                      placeholder="Masukkan nominal diterima"
+                    />
                   </div>
-                )}
-              </>
+                </>
+              )}
+            </div>
+
+            {reviewStatusPembayaran === 'lunas' && nominalDiterima > 0 && (
+              <div className={`p-4 rounded-xl flex items-center justify-between border ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                <span className={`text-xs font-black uppercase tracking-widest ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                  {(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'Kembalian' : 'Sisa Tagihan'}
+                </span>
+                <span className={`text-base font-black ${(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)) >= 0 ? 'text-green-700' : 'text-red-700'}`}>
+                  {formatCurrency(Math.abs(nominalDiterima - (reviewPenjualan.finalTotal || reviewPenjualan.totalPenjualan)))}
+                </span>
+              </div>
             )}
           </div>
         </div>
 
-        <div className="p-4 bg-gray-50 border-t border-gray-100 sticky bottom-0 z-20 flex justify-end gap-3 rounded-b-2xl">
-          <button onClick={() => setReviewPenjualan(null)} className="btn-secondary px-6" disabled={isUpdatingStatus}>Nanti Saja</button>
-          <button onClick={handleConfirmStatus} disabled={isUpdatingStatus} className="btn-primary px-8 bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-100 transform active:scale-95 transition-all">
-            {isUpdatingStatus ? 'Menyimpan...' : 'Simpan & Selesai'}
+        <div className="sticky bottom-0 bg-white/80 backdrop-blur-md p-5 border-t border-gray-100 flex items-center justify-end gap-3">
+          <button
+            onClick={() => setReviewPenjualan(null)}
+            className="px-6 py-3 bg-slate-600 hover:bg-slate-700 text-white rounded-xl font-black text-[11px] uppercase tracking-widest shadow-md transition-all active:scale-95 disabled:opacity-50"
+            disabled={isUpdatingStatus}
+          >
+            Nanti Saja
+          </button>
+          <button
+            onClick={handleConfirmStatus}
+            disabled={isUpdatingStatus}
+            className="px-6 py-3 rounded-xl text-white font-black text-[11px] uppercase tracking-widest bg-blue-600 hover:bg-blue-700 shadow-md transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2"
+          >
+            {isUpdatingStatus ? (
+              <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Menyimpan...</>
+            ) : (
+              <>Simpan & Selesai</>
+            )}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 
   // ─── Render ────────────────────────────────────────────────────────────────

@@ -6,8 +6,10 @@ export interface TransaksiLayananItem {
   namaLayanan: string;
   durasi?: number;
   hargaLayanan: number;
-  mekanikId: number;
-  namaMekanik: string;
+  mekanikId?: number;
+  namaMekanik?: string;
+  mekanikIds?: number[];
+  namaMekanikList?: string[];
   keterangan: string;
 }
 
