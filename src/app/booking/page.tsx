@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { bookingApi, pelangganApi, cabangApi } from '@/lib/api';
+import { bookingApi, pelangganApi, cabangApi, layananApi } from '@/lib/api';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   PlusIcon,
@@ -17,14 +17,17 @@ import {
   PhoneIcon,
   ClockIcon,
   PrinterIcon,
+  EyeIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import Pagination from '@/components/ui/Pagination';
 import Modal from '@/components/ui/Modal';
+import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import type { Booking, ChannelBooking, DailySummary } from '@/types/booking';
-import { toDateStr } from '@/lib/format';
+import type { Layanan } from '@/types/layanan';
+import { toDateStr, formatCurrency, formatDurasi } from '@/lib/format';
 import {
   BOOKING_STATUS_OPTIONS,
   MONTH_NAMES,
@@ -48,6 +51,14 @@ interface PaginationInfo {
   totalItems: number;
   hasNext: boolean;
   hasPrevious: boolean;
+}
+
+interface FormLayananItem {
+  layananId: number;
+  kodeLayanan?: string | null;
+  namaLayanan: string;
+  hargaLayanan: number;
+  durasi?: number | null;
 }
 
 const STATUS_OPTIONS = BOOKING_STATUS_OPTIONS;
@@ -157,6 +168,10 @@ function statusBadgeClass(status: string) {
   }
 }
 
+function hasBookingLayanan(booking: Booking) {
+  return (booking.layananItems?.length ?? 0) > 0;
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function BookingPage() {
@@ -197,6 +212,14 @@ export default function BookingPage() {
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [detailBooking, setDetailBooking] = useState<Booking | null>(null);
+
+  const [keluhan, setKeluhan] = useState('');
+  const [formLayanan, setFormLayanan] = useState<FormLayananItem[]>([]);
+  const [showLayananModal, setShowLayananModal] = useState(false);
+  const [layananSearch, setLayananSearch] = useState('');
+  const [layananOptions, setLayananOptions] = useState<Layanan[]>([]);
+  const [layananLoading, setLayananLoading] = useState(false);
 
   const [quotaWarning, setQuotaWarning] = useState<string | null>(null);
   const pendingPayloadRef = useRef<Parameters<typeof bookingApi.create>[0] | null>(null);
@@ -244,6 +267,25 @@ export default function BookingPage() {
     const t = setTimeout(() => loadPelanggan(pelangganSearch), 400);
     return () => clearTimeout(t);
   }, [pelangganSearch, loadPelanggan]);
+
+  const loadLayananOptions = useCallback(async (search = '') => {
+    try {
+      setLayananLoading(true);
+      const res = await layananApi.getAll({ search: search || undefined, perPage: 100, status: '1' });
+      const items = res.data?.data ?? [];
+      setLayananOptions(Array.isArray(items) ? items : []);
+    } catch {
+      setLayananOptions([]);
+    } finally {
+      setLayananLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showLayananModal) return;
+    const t = setTimeout(() => loadLayananOptions(layananSearch), 400);
+    return () => clearTimeout(t);
+  }, [showLayananModal, layananSearch, loadLayananOptions]);
 
   // ─── Load booking ───────────────────────────────────────────────────────────
 
@@ -300,8 +342,37 @@ export default function BookingPage() {
       channelBooking: 'ONLINE',
     });
     setPelangganSearch('');
+    setKeluhan('');
+    setFormLayanan([]);
+    setShowLayananModal(false);
+    setLayananSearch('');
+    setLayananOptions([]);
     setEditingBooking(null);
     setShowModal(false);
+  };
+
+  const buildLayananExtras = () => ({
+    keluhan: keluhan.trim() || undefined,
+    layananIds: formLayanan.map(l => l.layananId),
+  });
+
+  const subtotalLayanan = formLayanan.reduce((s, l) => s + (l.hargaLayanan || 0), 0);
+  const estimasiPengerjaan = formLayanan.reduce((s, l) => s + (l.durasi ?? 0), 0);
+
+  const handleAddLayanan = (l: Layanan) => {
+    if (formLayanan.some(fl => fl.layananId === l.id)) {
+      showError('Layanan sudah ditambahkan');
+      return;
+    }
+    setFormLayanan(prev => [...prev, {
+      layananId: l.id,
+      kodeLayanan: l.kodeLayanan,
+      namaLayanan: l.namaLayanan,
+      hargaLayanan: l.hargaLayanan,
+      durasi: l.durasi,
+    }]);
+    setShowLayananModal(false);
+    setLayananSearch('');
   };
 
   const handleEdit = (item: Booking) => {
@@ -314,6 +385,16 @@ export default function BookingPage() {
       statusBooking: item.statusBooking || 'BOOKED',
       channelBooking: (item.channelBooking ?? 'ONLINE') as ChannelBooking,
     });
+    setKeluhan(item.keluhan ?? '');
+    setFormLayanan((item.layananItems ?? []).map(l => ({
+      layananId: l.layananId,
+      kodeLayanan: l.kodeLayanan,
+      namaLayanan: l.namaLayanan,
+      hargaLayanan: l.hargaLayanan,
+      durasi: l.durasi,
+    })));
+    setShowLayananModal(false);
+    setLayananSearch('');
     setShowModal(true);
   };
 
@@ -344,6 +425,8 @@ export default function BookingPage() {
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
           channelBooking: formData.channelBooking,
+          keluhan: keluhan.trim(),
+          layananIds: formLayanan.map(l => l.layananId),
         });
         showSuccess('Booking berhasil diperbarui');
         resetForm();
@@ -356,6 +439,7 @@ export default function BookingPage() {
           waktuMulai: fromInputTime(formData.waktuMulai),
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
+          ...buildLayananExtras(),
         };
         await bookingApi.create(payload);
         const isWalkInToday = formData.channelBooking === 'WALK_IN'
@@ -376,6 +460,7 @@ export default function BookingPage() {
           waktuMulai: fromInputTime(formData.waktuMulai),
           waktuSelesai: fromInputTime(formData.waktuSelesai),
           statusBooking: formData.statusBooking,
+          ...buildLayananExtras(),
         };
         setQuotaWarning(msg.replace(/^422\s*/, ''));
       } else {
@@ -808,6 +893,15 @@ export default function BookingPage() {
                                 >
                                   <PrinterIcon className="h-4 w-4" />
                                 </button>
+                                {hasBookingLayanan(item) && (
+                                  <button
+                                    onClick={() => setDetailBooking(item)}
+                                    className="p-2 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                    title="Detail layanan"
+                                  >
+                                    <EyeIcon className="h-4 w-4" />
+                                  </button>
+                                )}
                                 {canUpdate && (
                                   <button
                                     onClick={() => handleEdit(item)}
@@ -867,6 +961,15 @@ export default function BookingPage() {
                             <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
                               <PrinterIcon className="h-4 w-4" />
                             </button>
+                            {hasBookingLayanan(item) && (
+                              <button
+                                onClick={() => setDetailBooking(item)}
+                                className="text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg p-2 transition-colors"
+                                title="Detail layanan"
+                              >
+                                <EyeIcon className="h-4 w-4" />
+                              </button>
+                            )}
                             {canUpdate && (
                               <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
                                 <PencilIcon className="h-4 w-4" />
@@ -1184,6 +1287,96 @@ export default function BookingPage() {
                     </div>
                   </div>
 
+                  {/* Keluhan */}
+                  <div>
+                    <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
+                      Keluhan
+                    </label>
+                    <AutoGrowTextarea
+                      className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all placeholder:text-gray-400"
+                      rows={2}
+                      placeholder="Keluhan yang dirasakan pelanggan..."
+                      value={keluhan}
+                      onChange={e => setKeluhan(e.target.value)}
+                    />
+                  </div>
+
+                  {/* Daftar Layanan */}
+                  <div className="border border-gray-100 rounded-xl p-4 bg-gray-50/30">
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <p className="text-xs font-black text-gray-800 tracking-widest uppercase">Daftar Layanan</p>
+                        <span className="text-[10px] font-bold bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full uppercase tracking-wider">
+                          {formLayanan.length} item
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLayananSearch('');
+                          setShowLayananModal(true);
+                          loadLayananOptions('');
+                        }}
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-95"
+                      >
+                        <PlusIcon className="h-4 w-4" /> Tambah Layanan
+                      </button>
+                    </div>
+                    {formLayanan.length === 0 ? (
+                      <div className="border-[1.5px] border-dashed border-gray-200 bg-white rounded-xl py-8 flex flex-col items-center">
+                        <p className="text-sm font-medium text-gray-400">Belum ada layanan yang ditambahkan</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {formLayanan.map((l, idx) => (
+                          <div
+                            key={`${l.layananId}-${idx}`}
+                            className="flex items-center justify-between p-3 bg-white border border-gray-100 rounded-xl shadow-sm group"
+                          >
+                            <div>
+                              <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                              <div className="flex flex-wrap gap-2 mt-1">
+                                {l.kodeLayanan && (
+                                  <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                                    {l.kodeLayanan}
+                                  </span>
+                                )}
+                                {!!l.durasi && (
+                                  <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                                    {formatDurasi(l.durasi)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <span className="font-bold text-indigo-600 text-sm">{formatCurrency(l.hargaLayanan)}</span>
+                              <button
+                                type="button"
+                                onClick={() => setFormLayanan(prev => prev.filter((_, i) => i !== idx))}
+                                className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                                title="Hapus layanan"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        <div className="pt-3 border-t border-dashed border-gray-200 space-y-2 px-1">
+                          {estimasiPengerjaan > 0 && (
+                            <div className="flex justify-between items-center">
+                              <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Estimasi Durasi</span>
+                              <span className="font-bold text-gray-600 text-sm">{formatDurasi(estimasiPengerjaan)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center">
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Subtotal Layanan</span>
+                            <span className="font-black text-indigo-600 text-base">{formatCurrency(subtotalLayanan)}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Status */}
                   <div>
                     <label className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 mb-2">
@@ -1250,6 +1443,87 @@ export default function BookingPage() {
           </Modal>
         )}
 
+        {/* ── Modal Picker Layanan ── */}
+        <Modal
+          open={showLayananModal}
+          onClose={() => { setShowLayananModal(false); setLayananSearch(''); }}
+          ariaLabel="Pilih Layanan"
+          contentClassName="max-w-lg max-h-[85vh] overflow-hidden flex flex-col p-0 rounded-2xl shadow-2xl"
+        >
+          <div className="p-4 border-b border-gray-100 bg-white sticky top-0 z-10">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-bold text-gray-900">Pilih Layanan</h3>
+              <button
+                type="button"
+                onClick={() => { setShowLayananModal(false); setLayananSearch(''); }}
+                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                aria-label="Tutup"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="relative">
+              <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Cari layanan..."
+                className="input-field pl-10 w-full"
+                value={layananSearch}
+                onChange={e => setLayananSearch(e.target.value)}
+                autoFocus
+              />
+            </div>
+          </div>
+          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+            {layananLoading ? (
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="w-8 h-8 border-4 border-indigo-100 border-t-indigo-500 rounded-full animate-spin mb-2" />
+                <p className="text-gray-400 text-[10px] font-bold uppercase tracking-widest">Mencari layanan...</p>
+              </div>
+            ) : layananOptions.length === 0 ? (
+              <p className="text-center py-8 text-gray-400 text-sm">Tidak ada layanan ditemukan</p>
+            ) : (
+              layananOptions.map(l => {
+                const alreadyAdded = formLayanan.some(fl => fl.layananId === l.id);
+                return (
+                  <div
+                    key={l.id}
+                    className={`p-4 border rounded-xl transition-all ${
+                      alreadyAdded ? 'border-green-200 bg-green-50' : 'border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/30'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start gap-3">
+                      <div>
+                        <p className="font-bold text-gray-900 text-sm">{l.namaLayanan}</p>
+                        {l.kodeLayanan && (
+                          <p className="text-[10px] font-mono text-gray-400">{l.kodeLayanan}</p>
+                        )}
+                        <p className="text-sm font-bold text-indigo-600 mt-0.5">{formatCurrency(l.hargaLayanan)}</p>
+                        {!!l.durasi && (
+                          <p className="text-[11px] font-medium text-gray-400 mt-0.5">{formatDurasi(l.durasi)}</p>
+                        )}
+                      </div>
+                      {alreadyAdded ? (
+                        <span className="text-[10px] font-bold text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase shrink-0">
+                          Ditambahkan
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleAddLayanan(l)}
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg shrink-0 transition-colors"
+                        >
+                          Tambah
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </Modal>
+
         {/* ── Modal Peringatan Kuota Walk-in ── */}
         <Modal
           open={quotaWarning !== null}
@@ -1312,6 +1586,137 @@ export default function BookingPage() {
             </button>
           </div>
         </Modal>
+
+        {/* ── Modal Detail Booking (Layanan) ── */}
+        {detailBooking && (
+          <Modal
+            open
+            onClose={() => setDetailBooking(null)}
+            overlayClassName="animate-fade-in"
+            ariaLabel="Detail Booking"
+            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-2xl shadow-2xl"
+          >
+            <div className="p-6 bg-gradient-to-br from-indigo-600 to-violet-700 text-white sticky top-0 z-20">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">Detail Booking</h2>
+                  <p className="text-indigo-200 text-xs font-mono mt-1 uppercase tracking-widest">
+                    {detailBooking.kodeBooking || detailBooking.nomorAntrian || `#${detailBooking.id}`}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setDetailBooking(null)}
+                  className="text-indigo-200 hover:text-white transition-colors bg-white/10 p-2 rounded-lg"
+                  aria-label="Tutup"
+                >
+                  <XMarkIcon className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-4">
+                <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${statusBadgeClass(detailBooking.statusBooking)}`}>
+                  {detailBooking.statusBooking}
+                </span>
+                {detailBooking.channelBooking && (
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${channelBadgeClass(detailBooking.channelBooking)}`}>
+                    {detailBooking.channelBooking}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="p-6 space-y-6">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Tanggal Booking</p>
+                    <p className="font-medium text-slate-800">{formatTanggal(detailBooking.tanggalBooking)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">No. Antrian</p>
+                    <p className="font-bold text-slate-800 tabular-nums">{detailBooking.nomorAntrian || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Waktu Mulai</p>
+                    <p className="font-medium text-slate-800 tabular-nums">{formatJam(detailBooking.waktuMulai)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Waktu Selesai</p>
+                    <p className="font-medium text-slate-800 tabular-nums">{formatJam(detailBooking.waktuSelesai)}</p>
+                  </div>
+                  {detailBooking.namaCabang && (
+                    <div className="sm:col-span-2">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Cabang</p>
+                      <p className="font-medium text-slate-800">{detailBooking.namaCabang}</p>
+                    </div>
+                  )}
+                </div>
+                {detailBooking.keluhan && (
+                  <div className="flex flex-col gap-1 pt-3 border-t border-slate-200/60">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Keluhan</p>
+                    <p className="text-sm text-slate-600 font-medium italic">&quot;{detailBooking.keluhan}&quot;</p>
+                  </div>
+                )}
+              </div>
+
+              {detailBooking.layananItems && detailBooking.layananItems.length > 0 && (
+                <div>
+                  <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                    <div className="w-8 h-[1px] bg-gray-200"></div> Layanan
+                  </h4>
+                  <div className="space-y-2">
+                    {detailBooking.layananItems.map((l, idx) => (
+                      <div
+                        key={`${l.layananId}-${idx}`}
+                        className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm"
+                      >
+                        <div>
+                          <p className="font-bold text-gray-900">{l.namaLayanan}</p>
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            {l.kodeLayanan && (
+                              <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                                {l.kodeLayanan}
+                              </span>
+                            )}
+                            {!!l.durasi && (
+                              <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">
+                                {formatDurasi(l.durasi)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-bold text-gray-700">{formatCurrency(l.hargaLayanan)}</span>
+                      </div>
+                    ))}
+                    {(() => {
+                      const totalHarga = detailBooking.layananItems!.reduce((sum, l) => sum + (l.hargaLayanan || 0), 0);
+                      const totalDurasi = detailBooking.layananItems!.reduce((sum, l) => sum + (l.durasi ?? 0), 0);
+                      return (
+                        <div className="border border-indigo-100 bg-indigo-50/50 rounded-xl p-4 space-y-2 mt-2">
+                          {totalDurasi > 0 && (
+                            <div className="flex justify-between items-center text-sm">
+                              <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Estimasi Durasi</span>
+                              <span className="font-bold text-indigo-700">{formatDurasi(totalDurasi)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between items-center text-sm">
+                            <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest">Total Estimasi Harga</span>
+                            <span className="font-bold text-indigo-700 text-base">{formatCurrency(totalHarga)}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="p-6 border-t border-gray-100 bg-gray-50/50 flex justify-end">
+              <button onClick={() => setDetailBooking(null)} className="btn-secondary px-8 shadow-sm">
+                Tutup
+              </button>
+            </div>
+          </Modal>
+        )}
       </Layout>
     </ProtectedRoute>
   );

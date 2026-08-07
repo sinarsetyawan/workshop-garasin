@@ -1102,6 +1102,8 @@ export const bookingApi = {
     waktuMulai?: string;
     waktuSelesai?: string;
     overrideWalkIn?: boolean;
+    keluhan?: string;
+    layananIds?: number[];
   }) => apiClient.post('/booking-service', data),
   update: (data: {
     id: number;
@@ -1111,6 +1113,8 @@ export const bookingApi = {
     channelBooking?: 'ONLINE' | 'WALK_IN' | 'FRONTDESK';
     waktuMulai?: string;
     waktuSelesai?: string;
+    keluhan?: string;
+    layananIds?: number[];
   }) => apiClient.post('/booking-service/update-booking', data),
   checkin: (id: number, latitude?: number, longitude?: number) =>
     apiClient.post(`/booking-service/${id}/checkin`, { latitude, longitude }),
