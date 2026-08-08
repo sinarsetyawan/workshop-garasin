@@ -251,7 +251,11 @@ export default function BookingPage() {
 
   const loadPelanggan = useCallback(async (search = '') => {
     try {
-      const res = await pelangganApi.getAll({ limit: '100', search: search || undefined });
+      const res = await pelangganApi.getAll({
+        limit: '100',
+        search: search || undefined,
+        status: '1',
+      });
       const items = (res as any)?.data?.data ?? (res as any)?.data ?? [];
       setPelangganList(Array.isArray(items) ? items : []);
     } catch {
