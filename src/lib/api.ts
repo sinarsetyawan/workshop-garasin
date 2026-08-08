@@ -398,6 +398,9 @@ export const kendaraanApi = {
 
   delete: (pelangganId: string | number, kendaraanId: string | number) =>
     apiClient.delete(`/pelanggan/${pelangganId}/kendaraan/${kendaraanId}`),
+
+  activate: (pelangganId: string | number, kendaraanId: string | number) =>
+    apiClient.patch(`/pelanggan/${pelangganId}/kendaraan/${kendaraanId}/activate`, {}),
 };
 
 // Layanan API
@@ -1019,6 +1022,8 @@ export const perusahaanApi = {
       apiClient.post(`/perusahaan/admin/${id}/activate`, data ?? {}),
   },
   getById: (id: number) => apiClient.get(`/perusahaan/${id}`),
+  generateKodeLangganan: (id: number) =>
+    apiClient.post(`/perusahaan/${id}/generate-kode-langganan`, {}),
 };
 
 export const cabangApi = {

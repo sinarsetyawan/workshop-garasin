@@ -34,6 +34,7 @@ const CabangMapPicker = dynamic(() => import('@/components/CabangMapPicker'), {
 
 // react-easy-crop butuh `window` → client-only.
 const LogoCropModal = dynamic(() => import('@/components/LogoCropModal'), { ssr: false });
+const CabangQrModal = dynamic(() => import('@/components/CabangQrModal'), { ssr: false });
 
 type Tab = 'akun' | 'perusahaan' | 'cabang';
 
@@ -159,6 +160,7 @@ export default function ProfilPage() {
   // ── Perusahaan state ─────────────────────────────────────────────────
   const [perusahaanLoading, setPerusahaanLoading] = useState(false);
   const [perusahaanSaving, setPerusahaanSaving] = useState(false);
+  const [generatingKode, setGeneratingKode] = useState(false);
   const [perusahaanForm, setPerusahaanForm] = useState({
     namaPerusahaan: '',
     alamat: '',
@@ -182,6 +184,7 @@ export default function ProfilPage() {
     longitude: number | null;
     radiusMeter: number | null;
   }>({ namaCabang: '', alamat: '', telepon: '', latitude: null, longitude: null, radiusMeter: 100 });
+  const [showCabangQrModal, setShowCabangQrModal] = useState(false);
 
   // ── Init profil ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -388,6 +391,20 @@ export default function ProfilPage() {
     reader.onload = () => setCropSrc(reader.result as string);
     reader.onerror = () => showError('Gagal membaca file');
     reader.readAsDataURL(file);
+  };
+
+  const handleGenerateKodeLangganan = async () => {
+    if (!user?.perusahaanId || !canEditPerusahaan) return;
+    setGeneratingKode(true);
+    try {
+      await perusahaanApi.generateKodeLangganan(user.perusahaanId);
+      showSuccess('Kode perusahaan berhasil dibuat');
+      loadPerusahaan(user.perusahaanId);
+    } catch (err: any) {
+      showError(err.message || 'Gagal membuat kode perusahaan');
+    } finally {
+      setGeneratingKode(false);
+    }
   };
 
   // ── Handler cabang ───────────────────────────────────────────────────
@@ -827,6 +844,51 @@ export default function ProfilPage() {
                 </div>
               )}
 
+              {user?.perusahaanId && !perusahaanLoading && (
+                <div className="px-6 pt-4">
+                  {(() => {
+                    const kodeLangganan = perusahaanDetail?.kode_langganan ?? perusahaanDetail?.kodeLangganan;
+                    return kodeLangganan ? (
+                    <div className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/50">
+                      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+                        Kode Perusahaan
+                      </p>
+                      <span className="inline-block font-mono font-bold text-lg text-indigo-700 bg-white px-4 py-2 rounded-lg border border-indigo-200 tracking-wider">
+                        {kodeLangganan}
+                      </span>
+                      <p className="text-xs text-gray-500 mt-2">
+                        Pelanggan memakai kode ini saat registrasi di aplikasi Garasin.
+                      </p>
+                    </div>
+                  ) : canEditPerusahaan ? (
+                    <div className="p-4 rounded-xl border-2 border-dashed border-amber-200 bg-amber-50/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-amber-900">Kode Perusahaan belum dibuat</p>
+                        <p className="text-xs text-amber-700 mt-0.5">
+                          Generate kode agar pelanggan dapat registrasi di aplikasi Garasin.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleGenerateKodeLangganan}
+                        disabled={generatingKode}
+                        className="shrink-0 px-4 py-2 text-sm font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {generatingKode && (
+                          <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                        )}
+                        Generate Kode Perusahaan
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 text-xs text-gray-500">
+                      Kode perusahaan belum dibuat. Hubungi Owner untuk generate kode.
+                    </div>
+                  );
+                  })()}
+                </div>
+              )}
+
               {perusahaanLoading ? (
                 <div className="flex items-center justify-center py-12">
                   <span className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
@@ -1091,6 +1153,32 @@ export default function ProfilPage() {
                     </div>
                   </div>
 
+                  {!cabangLoading && cabangDetail?.kode_cabang && (
+                    <div className="px-6 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setShowCabangQrModal(true)}
+                        className="w-full flex items-center gap-4 p-4 rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/50 hover:bg-indigo-50 hover:border-indigo-300 hover:shadow-sm transition-all text-left group"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-indigo-100 flex items-center justify-center flex-shrink-0 group-hover:bg-indigo-200 transition-colors">
+                          <svg className="w-6 h-6 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3.75 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 013.75 9.375v-4.5zM3.75 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5zM13.5 4.875c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5A1.125 1.125 0 0113.5 9.375v-4.5zM13.5 14.625c0-.621.504-1.125 1.125-1.125h4.5c.621 0 1.125.504 1.125 1.125v4.5c0 .621-.504 1.125-1.125 1.125h-4.5a1.125 1.125 0 01-1.125-1.125v-4.5z" />
+                          </svg>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-gray-900 text-sm">QR Code Check-in Cabang</p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            Kode: <span className="font-mono font-medium text-indigo-700">{cabangDetail.kode_cabang}</span>
+                            {' · '}Klik untuk lihat & cetak
+                          </p>
+                        </div>
+                        <svg className="w-5 h-5 text-indigo-400 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+
                   {cabangLoading ? (
                     <div className="flex items-center justify-center py-12">
                       <span className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
@@ -1287,6 +1375,19 @@ export default function ProfilPage() {
             }}
           />
         )}
+
+        <CabangQrModal
+          open={showCabangQrModal}
+          onClose={() => setShowCabangQrModal(false)}
+          data={{
+            kodeCabang: cabangDetail?.kode_cabang ?? '',
+            namaCabang: cabangDetail?.nama_cabang ?? '',
+            namaPerusahaan: cabangDetail?.nama_perusahaan ?? perusahaanDetail?.nama_perusahaan ?? perusahaanDetail?.namaPerusahaan,
+            alamat: cabangDetail?.alamat,
+            telepon: cabangDetail?.telepon,
+            logoUrl: perusahaanDetail?.logo ?? perusahaanForm.logo,
+          }}
+        />
       </Layout>
     </ProtectedRoute>
   );

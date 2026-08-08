@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { pelangganApi, daftarKendaraanApi, kendaraanApi } from '@/lib/api';
+import { isKendaraanNonaktif } from '@/lib/kendaraan-utils';
 import { showSuccess, showError } from '@/lib/toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
@@ -65,6 +66,8 @@ interface Kendaraan {
   daftar_kendaraan_id: number;
   merk?: string;
   tipe?: string;
+  status?: string;
+  counter_servis?: number;
 }
 
 interface MasterData {
@@ -554,6 +557,13 @@ export default function PelangganPage() {
     setKendaraanError('');
   };
 
+  const reloadKendaraanList = async (pelangganId: string | number) => {
+    const response = await pelangganApi.getById(Number(pelangganId));
+    if (response.status && response.data) {
+      setKendaraanList((response.data as any).kendaraan || []);
+    }
+  };
+
   const handleEditKendaraan = (kendaraan: Kendaraan) => {
     setEditingKendaraan(kendaraan);
     setKendaraanFormData({
@@ -626,21 +636,48 @@ export default function PelangganPage() {
 
   const handleDeleteKendaraan = async (kendaraan: Kendaraan) => {
     if (!selectedPelangganKendaraan) return;
-    if (!confirm(`Hapus kendaraan ${kendaraan.nomor_polisi}? Tindakan ini tidak dapat dibatalkan.`)) return;
+
+    const hasRiwayatServis = (kendaraan.counter_servis ?? 0) > 0;
+    const confirmMessage = hasRiwayatServis
+      ? `Nonaktifkan kendaraan ${kendaraan.nomor_polisi}? Kendaraan dengan riwayat servis akan dinonaktifkan, bukan dihapus permanen.`
+      : `Hapus kendaraan ${kendaraan.nomor_polisi}? Tindakan ini tidak dapat dibatalkan.`;
+    if (!confirm(confirmMessage)) return;
 
     setIsLoadingKendaraan(true);
     setKendaraanError('');
     try {
       const response = await kendaraanApi.delete(selectedPelangganKendaraan.id, kendaraan.id);
       if (response.status) {
-        setKendaraanSuccess('Kendaraan berhasil dihapus');
-        setKendaraanList(prev => prev.filter(k => k.id !== kendaraan.id));
+        setKendaraanSuccess((response as any).message || 'Kendaraan berhasil dihapus');
+        await reloadKendaraanList(selectedPelangganKendaraan.id);
         loadPelanggan();
       } else {
         setKendaraanError((response as any).message || 'Gagal menghapus kendaraan');
       }
     } catch (err: any) {
       setKendaraanError(err.message || 'Gagal menghapus kendaraan');
+    } finally {
+      setIsLoadingKendaraan(false);
+    }
+  };
+
+  const handleActivateKendaraan = async (kendaraan: Kendaraan) => {
+    if (!selectedPelangganKendaraan) return;
+    if (!confirm(`Aktifkan kembali kendaraan ${kendaraan.nomor_polisi}?`)) return;
+
+    setIsLoadingKendaraan(true);
+    setKendaraanError('');
+    try {
+      const response = await kendaraanApi.activate(selectedPelangganKendaraan.id, kendaraan.id);
+      if (response.status) {
+        setKendaraanSuccess((response as any).message || 'Kendaraan berhasil diaktifkan');
+        await reloadKendaraanList(selectedPelangganKendaraan.id);
+        loadPelanggan();
+      } else {
+        setKendaraanError((response as any).message || 'Gagal mengaktifkan kendaraan');
+      }
+    } catch (err: any) {
+      setKendaraanError(err.message || 'Gagal mengaktifkan kendaraan');
     } finally {
       setIsLoadingKendaraan(false);
     }
@@ -1610,18 +1647,30 @@ export default function PelangganPage() {
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {kendaraanList.map((kendaraan) => (
-                      <div key={kendaraan.id} className="border border-gray-200 rounded-xl p-4 bg-gray-50 hover:bg-gray-100 transition-colors">
+                    {kendaraanList.map((kendaraan) => {
+                      const nonaktif = isKendaraanNonaktif(kendaraan);
+                      return (
+                      <div key={kendaraan.id} className={`border rounded-xl p-4 transition-colors ${nonaktif ? 'border-amber-200 bg-amber-50/50 opacity-80' : 'border-gray-200 bg-gray-50 hover:bg-gray-100'}`}>
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-2">
-                              <span className="inline-block bg-blue-600 text-white font-mono text-sm font-bold px-3 py-1 rounded-lg tracking-wide">
+                            <div className="flex items-center gap-3 mb-2 flex-wrap">
+                              <span className={`inline-block font-mono text-sm font-bold px-3 py-1 rounded-lg tracking-wide ${nonaktif ? 'bg-gray-400 text-white' : 'bg-blue-600 text-white'}`}>
                                 {kendaraan.nomor_polisi || '-'}
                               </span>
-                              <span className="text-gray-700 font-semibold">
+                              {nonaktif && (
+                                <span className="inline-block bg-amber-100 text-amber-800 text-xs font-semibold px-2 py-0.5 rounded-full border border-amber-200">
+                                  Nonaktif
+                                </span>
+                              )}
+                              <span className={`font-semibold ${nonaktif ? 'text-gray-500' : 'text-gray-700'}`}>
                                 {kendaraan.merk || ''} {kendaraan.tipe || ''} {kendaraan.tahun}
                               </span>
                             </div>
+                            {nonaktif && (
+                              <p className="text-xs text-amber-700 mb-2">
+                                Kendaraan dinonaktifkan karena memiliki riwayat servis ({kendaraan.counter_servis}x).
+                              </p>
+                            )}
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-xs text-gray-600">
                               {kendaraan.warna && (
                                 <div><span className="text-gray-400">Warna:</span> {kendaraan.warna}</div>
@@ -1636,29 +1685,56 @@ export default function PelangganPage() {
                             </div>
                           </div>
                           <div className="flex gap-1 ml-3">
-                            {canUpdate && (
-                              <button
-                                onClick={() => handleEditKendaraan(kendaraan)}
-                                className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
-                                title="Edit Kendaraan"
-                              >
-                                <PencilIcon className="w-4 h-4" />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                onClick={() => handleDeleteKendaraan(kendaraan)}
-                                disabled={isLoadingKendaraan}
-                                className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
-                                title="Hapus Kendaraan"
-                              >
-                                <TrashIcon className="w-4 h-4" />
-                              </button>
+                            {nonaktif ? (
+                              canUpdate && (
+                                <button
+                                  onClick={() => handleActivateKendaraan(kendaraan)}
+                                  disabled={isLoadingKendaraan}
+                                  className="px-3 py-1.5 text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 rounded-lg transition-colors disabled:opacity-50"
+                                  title="Aktifkan Kembali"
+                                >
+                                  Aktifkan Kembali
+                                </button>
+                              )
+                            ) : (
+                              <>
+                                {canUpdate && (
+                                  <button
+                                    onClick={() => handleEditKendaraan(kendaraan)}
+                                    className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
+                                    title="Edit Kendaraan"
+                                  >
+                                    <PencilIcon className="w-4 h-4" />
+                                  </button>
+                                )}
+                                {canDelete && (
+                                  <button
+                                    onClick={() => handleDeleteKendaraan(kendaraan)}
+                                    disabled={isLoadingKendaraan}
+                                    className="p-2 text-red-600 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+                                    title={((kendaraan.counter_servis ?? 0) > 0) ? 'Nonaktifkan Kendaraan' : 'Hapus Kendaraan'}
+                                  >
+                                    <TrashIcon className="w-4 h-4" />
+                                  </button>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>
                       </div>
-                    ))}
+                    );})}
+                  </div>
+                )}
+
+                {kendaraanList.some(isKendaraanNonaktif) && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800 flex items-start gap-2">
+                    <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>
+                      {kendaraanList.filter(isKendaraanNonaktif).length} kendaraan dinonaktifkan karena memiliki riwayat servis.
+                      Kendaraan nonaktif tidak muncul saat membuat transaksi, tetapi dapat diaktifkan kembali.
+                    </span>
                   </div>
                 )}
 

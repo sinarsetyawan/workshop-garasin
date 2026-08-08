@@ -5,6 +5,7 @@ import { showSuccess, showError } from '@/lib/toast';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { transaksiApi, pelangganApi, layananApi, barangApi, mekanikApi, promoApi, masterDataApi, cabangApi, perusahaanApi, akunKasApi, bookingApi } from '@/lib/api';
+import { isKendaraanAktif } from '@/lib/kendaraan-utils';
 import { useAuth } from '@/contexts/AuthContext';
 import type { PromoValid } from '@/types/promo';
 import type { AkunKas } from '@/types/kas';
@@ -71,6 +72,8 @@ interface Kendaraan {
   tipe: string;
   tahun: string;
   kilometer_terakhir?: number;
+  status?: string;
+  counter_servis?: number;
 }
 
 interface BarangData {
@@ -1703,19 +1706,28 @@ export default function TransaksiPage() {
                         <div className="flex-1">
                           <p className="font-bold text-indigo-900 text-lg uppercase tracking-wide">{selectedPelanggan.nama_pelanggan}</p>
                           <p className="text-sm text-indigo-600 mt-1 font-medium">{selectedPelanggan.no_hp}</p>
-                          {selectedPelanggan.kendaraan && selectedPelanggan.kendaraan.length > 0 && (
+                          {selectedPelanggan.kendaraan && selectedPelanggan.kendaraan.length > 0 && (() => {
+                            const kendaraanAktif = selectedPelanggan.kendaraan.filter(isKendaraanAktif);
+                            return (
                             <div className="mt-4 pt-4 border-t border-indigo-100/50">
                               <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-3">Pilih Kendaraan</p>
-                              <div className="flex flex-wrap gap-2">
-                                {selectedPelanggan.kendaraan.map(k => (
-                                  <button key={k.id} onClick={() => setSelectedKendaraan(k)}
-                                    className={`text-xs px-4 py-2 rounded-lg font-bold border transition-all ${selectedKendaraan?.id === k.id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-200 ring-2 ring-indigo-200 ring-offset-1' : 'bg-white text-indigo-700 border-indigo-200 hover:border-indigo-400'}`}>
-                                    {k.nomor_polisi?.toUpperCase()} · {k.merk} {k.tipe}
-                                  </button>
-                                ))}
-                              </div>
+                              {kendaraanAktif.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {kendaraanAktif.map(k => (
+                                    <button key={k.id} onClick={() => setSelectedKendaraan(k)}
+                                      className={`text-xs px-4 py-2 rounded-lg font-bold border transition-all ${selectedKendaraan?.id === k.id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-200 ring-2 ring-indigo-200 ring-offset-1' : 'bg-white text-indigo-700 border-indigo-200 hover:border-indigo-400'}`}>
+                                      {k.nomor_polisi?.toUpperCase()} · {k.merk} {k.tipe}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                  Semua kendaraan pelanggan ini nonaktif. Aktifkan kembali di halaman Pelanggan.
+                                </p>
+                              )}
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                         <button onClick={() => { setSelectedPelanggan(null); setSelectedKendaraan(null); }}
                           className="p-2 text-indigo-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all" title="Hapus Pemilihan">
