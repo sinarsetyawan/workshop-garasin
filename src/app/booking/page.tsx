@@ -661,7 +661,7 @@ export default function BookingPage() {
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Cari berdasarkan nomor antrian..."
+                placeholder="Cari kode booking (BK...) atau nomor antrian..."
                 className="input-field pl-10"
                 value={inputSearch}
                 onChange={e => setInputSearch(e.target.value)}
@@ -833,6 +833,7 @@ export default function BookingPage() {
                     <thead className="bg-gray-50">
                       <tr>
                         <th className="table-header">No. Antrian</th>
+                        <th className="table-header">Kode Booking</th>
                         <th className="table-header">Tanggal Booking</th>
                         <th className="table-header">Channel</th>
                         <th className="table-header">Waktu Mulai</th>
@@ -844,7 +845,7 @@ export default function BookingPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {bookingList.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada booking yang ditemukan' : 'Belum ada data booking'}
                           </td>
                         </tr>
@@ -854,6 +855,11 @@ export default function BookingPage() {
                             <td className="table-cell">
                               <span className="text-lg font-bold text-gray-800 tabular-nums">
                                 {item.nomorAntrian || '-'}
+                              </span>
+                            </td>
+                            <td className="table-cell">
+                              <span className="text-xs font-mono font-semibold text-indigo-700 uppercase tracking-wide">
+                                {item.kodeBooking || '-'}
                               </span>
                             </td>
                             <td className="table-cell text-sm text-gray-600">
@@ -944,7 +950,11 @@ export default function BookingPage() {
                               {item.nomorAntrian || '-'}
                             </span>
                             <div>
-                              <div className="text-xs text-gray-500">Tanggal Booking</div>
+                              <div className="text-xs text-gray-500">Kode Booking</div>
+                              <div className="text-xs font-mono font-semibold text-indigo-700 uppercase tracking-wide">
+                                {item.kodeBooking || '-'}
+                              </div>
+                              <div className="text-xs text-gray-500 mt-1">Tanggal Booking</div>
                               <div className="text-sm font-medium text-gray-900">{formatTanggal(item.tanggalBooking)}</div>
                             </div>
                           </div>
