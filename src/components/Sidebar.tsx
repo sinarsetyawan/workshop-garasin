@@ -89,14 +89,6 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
     if (isSuperAdmin) loadPerusahaan();
   }, [isSuperAdmin, loadPerusahaan]);
 
-  // Owner: kunci scope ke perusahaannya sendiri. Pre-select perusahaan owner
-  // agar override (perusahaanId) aktif & cabang miliknya termuat otomatis.
-  useEffect(() => {
-    if (isOwner && user?.perusahaanId && !selectedPerusahaan) {
-      selectPerusahaan({ id: user.perusahaanId, namaPerusahaan: user.namaPerusahaan ?? '' });
-    }
-  }, [isOwner, user?.perusahaanId, user?.namaPerusahaan, selectedPerusahaan, selectPerusahaan]);
-
   useEffect(() => {
     if (selectedPerusahaan) {
       loadCabang(selectedPerusahaan.id);
@@ -573,8 +565,8 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
               <p className="text-[10px] font-bold uppercase tracking-widest text-blue-100">Tampilan Cabang</p>
             </div>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-white truncate" title={selectedPerusahaan?.namaPerusahaan ?? user?.namaPerusahaan ?? ''}>
-                {selectedPerusahaan?.namaPerusahaan ?? user?.namaPerusahaan ?? '—'}
+              <p className="text-xs font-medium text-white truncate" title={user?.namaPerusahaan ?? selectedPerusahaan?.namaPerusahaan ?? ''}>
+                {user?.namaPerusahaan ?? selectedPerusahaan?.namaPerusahaan ?? '—'}
               </p>
               <select
                 value={selectedCabang?.id ?? ''}

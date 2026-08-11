@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authApi, type TenantOption } from '@/lib/api';
+import { authApi, clearSuperAdminTenantPersistence, type TenantOption } from '@/lib/api';
 import { signIn, signOut, useSession } from 'next-auth/react';
 
 interface User {
@@ -249,6 +249,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
 
     setUser(null);
+    clearSuperAdminTenantPersistence();
     if (typeof window !== 'undefined') {
       window.location.href = '/login';
     }

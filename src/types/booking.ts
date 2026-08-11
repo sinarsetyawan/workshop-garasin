@@ -20,6 +20,8 @@ export interface Booking {
   teleponCabang: string | null;
   kodeBooking?: string | null;
   keluhan?: string | null;
+  namaPelanggan?: string | null;
+  emailPelanggan?: string | null;
   layananItems?: BookingLayananItem[];
 }
 

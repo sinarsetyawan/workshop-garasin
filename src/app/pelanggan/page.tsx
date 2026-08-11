@@ -147,10 +147,20 @@ interface HistoriServiceDetail {
   subtotal_layanan: number | null;
   subtotal_barang: number | null;
   diskon: number | null;
+  diskon_persen: number | null;
+  promo_id: number | null;
+  promo_kode: string | null;
+  promo_nama: string | null;
+  nominal_promo: number | null;
+  fee_platform: number | null;
+  pajak_persen: number | null;
   nilai_pajak: number | null;
   total_biaya: number | null;
   final_total_biaya: number | null;
+  pembulatan: number | null;
   metode_bayar: string | null;
+  nominal_diterima: number | null;
+  kembalian: number | null;
   status_servis: string | null;
   status_pembayaran: string | null;
   transaksi_layanan: TransaksiLayananDetail[];
@@ -434,19 +444,34 @@ export default function PelangganPage() {
     setShowModal(true);
   };
 
-  const handleDelete = async (id: string | number) => {
-    if (confirm('Apakah Anda yakin ingin menghapus pelanggan ini?')) {
+  const handleDelete = async (id: string | number, nama?: string) => {
+    if (confirm(`Nonaktifkan pelanggan${nama ? ` "${nama}"` : ''}? Pelanggan nonaktif tidak muncul saat transaksi baru, tetapi dapat diaktifkan kembali.`)) {
       try {
         const response = await pelangganApi.delete(id);
         if (response.status) {
-          showSuccess('Pelanggan berhasil dihapus');
+          showSuccess('Pelanggan berhasil dinonaktifkan');
           loadPelanggan(); // Reload data
         } else {
-          showError(response.message || 'Gagal menghapus pelanggan');
+          showError(response.message || 'Gagal menonaktifkan pelanggan');
         }
       } catch (error: any) {
-        showError(error.message || 'Gagal menghapus pelanggan');
+        showError(error.message || 'Gagal menonaktifkan pelanggan');
       }
+    }
+  };
+
+  const handleActivatePelanggan = async (item: Pelanggan) => {
+    if (!confirm(`Aktifkan kembali pelanggan "${item.nama_pelanggan}"?`)) return;
+    try {
+      const response = await pelangganApi.activate(item.id);
+      if (response.status) {
+        showSuccess('Pelanggan berhasil diaktifkan');
+        loadPelanggan();
+      } else {
+        showError(response.message || 'Gagal mengaktifkan pelanggan');
+      }
+    } catch (error: any) {
+      showError(error.message || 'Gagal mengaktifkan pelanggan');
     }
   };
 
@@ -853,6 +878,12 @@ export default function PelangganPage() {
               </div>
             </div>
 
+            {membershipFilter === '0' && (
+              <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                Pelanggan nonaktif tidak muncul saat membuat transaksi atau booking baru, tetapi dapat diaktifkan kembali.
+              </div>
+            )}
+
             {/* Search Info */}
             {searchInfo?.is_search && (
               <div className="mt-3 text-sm text-gray-600">
@@ -916,7 +947,7 @@ export default function PelangganPage() {
                         >
                           <DocumentTextIcon className="h-4 w-4" />
                         </button>
-                        {canUpdate && (
+                        {canUpdate && item.membership_status !== '0' && (
                           <button
                             onClick={() => handleEdit(item)}
                             className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -925,11 +956,20 @@ export default function PelangganPage() {
                             <PencilIcon className="h-4 w-4" />
                           </button>
                         )}
-                        {canDelete && (
+                        {canUpdate && item.membership_status === '0' && (
                           <button
-                            onClick={() => handleDelete(item.id)}
+                            onClick={() => handleActivatePelanggan(item)}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 rounded-lg transition-colors"
+                            title="Aktifkan Kembali"
+                          >
+                            Aktifkan
+                          </button>
+                        )}
+                        {canDelete && item.membership_status !== '0' && (
+                          <button
+                            onClick={() => handleDelete(item.id, item.nama_pelanggan)}
                             className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            title="Hapus"
+                            title="Nonaktifkan"
                           >
                             <TrashIcon className="h-4 w-4" />
                           </button>
@@ -2242,24 +2282,72 @@ export default function PelangganPage() {
                         <span className="text-gray-600">Subtotal Barang</span>
                         <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.subtotal_barang ?? 0))}</span>
                       </div>
-                      {Number(detailData.diskon ?? 0) > 0 && (
+                      {(Number(detailData.diskon ?? 0) > 0 || Number(detailData.diskon_persen ?? 0) > 0) && (
                         <div className="flex justify-between text-sm">
-                          <span className="text-gray-600">Diskon</span>
+                          <span className="text-gray-600">Diskon ({detailData.diskon_persen ?? 0}%)</span>
                           <span className="font-mono text-red-600">- {formatCurrency(Number(detailData.diskon ?? 0))}</span>
                         </div>
                       )}
-                      {Number(detailData.nilai_pajak ?? 0) > 0 && (
+                      {Number(detailData.nominal_promo ?? 0) > 0 && (
                         <div className="flex justify-between text-sm">
-                          <span className="text-gray-600">Pajak</span>
+                          <span className="text-gray-600 flex flex-col">
+                            <span>Promo</span>
+                            {detailData.promo_nama && (
+                              <span className="text-[11px] text-emerald-600">
+                                {detailData.promo_nama}{detailData.promo_kode ? ` · ${detailData.promo_kode}` : ''}
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono text-emerald-600">- {formatCurrency(Number(detailData.nominal_promo ?? 0))}</span>
+                        </div>
+                      )}
+                      {(Number(detailData.nilai_pajak ?? 0) > 0 || Number(detailData.pajak_persen ?? 0) > 0) && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Pajak ({detailData.pajak_persen ?? 0}%)</span>
                           <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.nilai_pajak ?? 0))}</span>
                         </div>
                       )}
+                      {Number(detailData.fee_platform ?? 0) > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-600">Fee Platform</span>
+                          <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.fee_platform ?? 0))}</span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-sm">
+                        <span className="text-gray-600">Total Biaya</span>
+                        <span className="font-mono text-gray-800">{formatCurrency(Number(detailData.total_biaya ?? 0))}</span>
+                      </div>
+                      {Number(detailData.pembulatan ?? 0) !== 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-gray-500 italic">Pembulatan</span>
+                          <span className="font-mono text-gray-500 italic">{formatCurrency(Number(detailData.pembulatan ?? 0))}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between pt-2 mt-1 border-t border-gray-300">
-                        <span className="text-gray-900 font-semibold">Total Biaya</span>
+                        <span className="text-gray-900 font-semibold">Grand Total</span>
                         <span className="font-mono text-gray-900 font-bold">{formatCurrency(Number(detailData.final_total_biaya ?? detailData.total_biaya ?? 0))}</span>
                       </div>
-                      {detailData.metode_bayar && (
-                        <p className="text-[11px] text-gray-500 mt-1">Metode bayar: <span className="font-semibold text-gray-700">{detailData.metode_bayar}</span></p>
+                      {(detailData.metode_bayar || Number(detailData.nominal_diterima ?? 0) > 0 || Number(detailData.kembalian ?? 0) > 0) && (
+                        <div className="pt-2 mt-1 border-t border-gray-200 space-y-1">
+                          {detailData.metode_bayar && (
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-500">Metode Bayar</span>
+                              <span className="font-semibold text-gray-700 uppercase">{detailData.metode_bayar}</span>
+                            </div>
+                          )}
+                          {Number(detailData.nominal_diterima ?? 0) > 0 && (
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-500">Nominal Diterima</span>
+                              <span className="font-mono font-semibold text-gray-700">{formatCurrency(Number(detailData.nominal_diterima ?? 0))}</span>
+                            </div>
+                          )}
+                          {Number(detailData.kembalian ?? 0) > 0 && (
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-500">Kembalian</span>
+                              <span className="font-mono font-semibold text-gray-700">{formatCurrency(Number(detailData.kembalian ?? 0))}</span>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
 import { setSuperAdminTenantOverride } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface PerusahaanOption {
   id: number;
@@ -67,6 +68,9 @@ export const useSuperAdmin = () => {
 };
 
 export const SuperAdminProvider = ({ children }: { children: ReactNode }) => {
+  const { user, isSuperAdmin } = useAuth();
+  const isOwner = (user?.roleNama ?? '').toLowerCase() === 'owner';
+
   const [selectedPerusahaan, setSelectedPerusahaan] = useState<PerusahaanOption | null>(
     () => readPersistedSelection().perusahaan,
   );
@@ -93,6 +97,18 @@ export const SuperAdminProvider = ({ children }: { children: ReactNode }) => {
     setSuperAdminTenantOverride(null, null);
     writePersistedSelection({ perusahaan: null, cabang: null });
   }, []);
+
+  // Owner multi-tenant: kunci selectedPerusahaan ke tenant aktif JWT.
+  // localStorage bisa stale setelah ganti perusahaan via Header CompanySwitcher.
+  useEffect(() => {
+    if (!isOwner || isSuperAdmin || !user?.perusahaanId) return;
+    if (!selectedPerusahaan || selectedPerusahaan.id !== user.perusahaanId) {
+      selectPerusahaan({
+        id: user.perusahaanId,
+        namaPerusahaan: user.namaPerusahaan ?? '',
+      });
+    }
+  }, [isOwner, isSuperAdmin, user?.perusahaanId, user?.namaPerusahaan, selectedPerusahaan, selectPerusahaan]);
 
   return (
     <SuperAdminContext.Provider value={{ selectedPerusahaan, selectedCabang, selectPerusahaan, selectCabang, clearSelection }}>

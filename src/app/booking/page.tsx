@@ -578,6 +578,7 @@ export default function BookingPage() {
   <div class="center nomor">${item.nomorAntrian || '-'}</div>
   <hr />
   <div class="row"><span>Tanggal Booking</span><span class="bold">${formatTanggal(item.tanggalBooking)}</span></div>
+  ${item.namaPelanggan ? `<div class="row"><span>Pelanggan</span><span>${item.namaPelanggan}</span></div>` : ''}
   ${item.waktuMulai ? `<div class="row"><span>Jam Mulai</span><span>${formatJam(item.waktuMulai)}</span></div>` : ''}
   ${item.waktuSelesai ? `<div class="row"><span>Jam Selesai</span><span>${formatJam(item.waktuSelesai)}</span></div>` : ''}
   <div class="row"><span>Status</span><span>${item.statusBooking}</span></div>
@@ -665,7 +666,7 @@ export default function BookingPage() {
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Cari kode booking (BK...) atau nomor antrian..."
+                placeholder="Cari kode booking, nomor antrian, atau nama pelanggan..."
                 className="input-field pl-10"
                 value={inputSearch}
                 onChange={e => setInputSearch(e.target.value)}
@@ -838,6 +839,8 @@ export default function BookingPage() {
                       <tr>
                         <th className="table-header">No. Antrian</th>
                         <th className="table-header">Kode Booking</th>
+                        <th className="table-header">Nama</th>
+                        <th className="table-header">Email</th>
                         <th className="table-header">Tanggal Booking</th>
                         <th className="table-header">Channel</th>
                         <th className="table-header">Waktu Mulai</th>
@@ -849,7 +852,7 @@ export default function BookingPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {bookingList.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={10} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada booking yang ditemukan' : 'Belum ada data booking'}
                           </td>
                         </tr>
@@ -865,6 +868,12 @@ export default function BookingPage() {
                               <span className="text-xs font-mono font-semibold text-indigo-700 uppercase tracking-wide">
                                 {item.kodeBooking || '-'}
                               </span>
+                            </td>
+                            <td className="table-cell text-sm font-medium text-gray-900">
+                              {item.namaPelanggan || '-'}
+                            </td>
+                            <td className="table-cell text-sm text-gray-600">
+                              {item.emailPelanggan || '-'}
                             </td>
                             <td className="table-cell text-sm text-gray-600">
                               {formatTanggal(item.tanggalBooking)}
@@ -958,6 +967,11 @@ export default function BookingPage() {
                               <div className="text-xs font-mono font-semibold text-indigo-700 uppercase tracking-wide">
                                 {item.kodeBooking || '-'}
                               </div>
+                              <div className="text-xs text-gray-500 mt-1">Pelanggan</div>
+                              <div className="text-sm font-medium text-gray-900">{item.namaPelanggan || '-'}</div>
+                              {item.emailPelanggan && (
+                                <div className="text-xs text-gray-500 mt-0.5">{item.emailPelanggan}</div>
+                              )}
                               <div className="text-xs text-gray-500 mt-1">Tanggal Booking</div>
                               <div className="text-sm font-medium text-gray-900">{formatTanggal(item.tanggalBooking)}</div>
                             </div>
@@ -1085,6 +1099,28 @@ export default function BookingPage() {
                         </div>
                       </div>
                       <ClockIcon className="h-7 w-7 text-indigo-300" />
+                    </div>
+                  )}
+
+                  {/* Info pelanggan (edit mode — read-only) */}
+                  {editingBooking && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-2">
+                        Pelanggan
+                      </div>
+                      <div className="flex items-start gap-3">
+                        <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center font-bold text-sm shrink-0">
+                          {editingBooking.namaPelanggan?.charAt(0).toUpperCase() || '?'}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-gray-900 truncate">
+                            {editingBooking.namaPelanggan || '-'}
+                          </div>
+                          <div className="text-xs text-gray-500 mt-0.5 truncate">
+                            {editingBooking.emailPelanggan || '-'}
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -1641,6 +1677,14 @@ export default function BookingPage() {
             <div className="p-6 space-y-6">
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Pelanggan</p>
+                    <p className="font-medium text-slate-800">{detailBooking.namaPelanggan || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email</p>
+                    <p className="font-medium text-slate-800 break-all">{detailBooking.emailPelanggan || '-'}</p>
+                  </div>
                   <div>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Tanggal Booking</p>
                     <p className="font-medium text-slate-800">{formatTanggal(detailBooking.tanggalBooking)}</p>

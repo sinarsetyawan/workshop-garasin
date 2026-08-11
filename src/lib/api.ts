@@ -208,6 +208,18 @@ export function setSuperAdminTenantOverride(
   }
 }
 
+const SA_SELECTION_KEY = 'superadmin_tenant_selection';
+
+/** Hapus semua persistensi tenant switcher (dipakai saat logout). */
+export function clearSuperAdminTenantPersistence() {
+  setSuperAdminTenantOverride(null, null);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(SA_SELECTION_KEY);
+    } catch { /* localStorage unavailable — abaikan */ }
+  }
+}
+
 /** Tambahkan ?perusahaanId=X[&cabangId=Y] ke URL bila SuperAdmin override aktif. */
 export function appendSuperAdminParams(url: string): string {
   if (!_superAdminPerusahaanId) return url;
@@ -345,6 +357,7 @@ export const pelangganApi = {
   create: (data: any) => apiClient.post('/pelanggan', data),
   update: (id: string | number, data: any) => apiClient.put(`/pelanggan/${id}`, data),
   delete: (id: string | number) => apiClient.delete(`/pelanggan/${id}`),
+  activate: (id: string | number) => apiClient.patch(`/pelanggan/${id}/activate`, {}),
   // Deteksi identitas pelanggan global (lintas perusahaan) berdasarkan email/no_hp
   lookup: (params: { email?: string; noHp?: string }) => {
     const queryParams = new URLSearchParams();
