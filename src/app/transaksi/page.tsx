@@ -628,7 +628,36 @@ export default function TransaksiPage() {
         namaMekanikList: [],
         keterangan: '',
       })));
-      showSuccess('Data booking berhasil ditarik. Silakan pilih mekanik untuk setiap layanan.');
+
+      if (data.pelangganId) {
+        try {
+          const pelRes = await pelangganApi.getById(data.pelangganId);
+          if (pelRes.status && pelRes.data) {
+            setSelectedPelanggan(pelRes.data as Pelanggan);
+            setSelectedKendaraan(null);
+          } else {
+            setSelectedPelanggan({
+              id: data.pelangganId,
+              nama_pelanggan: data.namaPelanggan || '',
+              email: data.emailPelanggan || '',
+              alamat: '',
+              no_hp: data.noHpPelanggan || '',
+            });
+            setSelectedKendaraan(null);
+          }
+        } catch {
+          setSelectedPelanggan({
+            id: data.pelangganId,
+            nama_pelanggan: data.namaPelanggan || '',
+            email: data.emailPelanggan || '',
+            alamat: '',
+            no_hp: data.noHpPelanggan || '',
+          });
+          setSelectedKendaraan(null);
+        }
+      }
+
+      showSuccess('Data booking & pelanggan berhasil ditarik. Silakan pilih mekanik untuk setiap layanan.');
     } catch (err: any) {
       showError(err?.message || 'Gagal mencari booking');
     } finally {
@@ -1706,6 +1735,12 @@ export default function TransaksiPage() {
                         <div className="flex-1">
                           <p className="font-bold text-indigo-900 text-lg uppercase tracking-wide">{selectedPelanggan.nama_pelanggan}</p>
                           <p className="text-sm text-indigo-600 mt-1 font-medium">{selectedPelanggan.no_hp}</p>
+                          {selectedPelanggan.email && (
+                            <p className="text-sm text-indigo-500 mt-0.5 flex items-center gap-1">
+                              <EnvelopeIcon className="h-3.5 w-3.5" />
+                              {selectedPelanggan.email}
+                            </p>
+                          )}
                           {selectedPelanggan.kendaraan && selectedPelanggan.kendaraan.length > 0 && (() => {
                             const kendaraanAktif = selectedPelanggan.kendaraan.filter(isKendaraanAktif);
                             return (

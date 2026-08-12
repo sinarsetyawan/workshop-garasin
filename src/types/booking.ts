@@ -38,6 +38,10 @@ export interface BookingLookupResult {
   kodeBooking: string;
   keluhan?: string | null;
   layananItems: BookingLayananItem[];
+  pelangganId?: number | null;
+  namaPelanggan?: string | null;
+  emailPelanggan?: string | null;
+  noHpPelanggan?: string | null;
 }
 
 export interface DailySummary {

@@ -8,6 +8,7 @@ import { barangApi, masterDataApi, kategoriBarangApi, supplierApi } from '@/lib/
 import { showSuccess, showError } from '@/lib/toast';
 import { formatCurrency } from '@/lib/format';
 import Modal from '@/components/ui/Modal';
+import SupplierSearchSelect from '@/components/SupplierSearchSelect';
 import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
 import PrintLabelModal from '@/components/barang/PrintLabelModal';
@@ -772,19 +773,12 @@ export default function MasterBarangPage() {
                 </FormField>
               </div>
 
-              <FormField label="Supplier" htmlFor="supplierId" hint="(Opsional)">
-                <select
-                  id="supplierId"
-                  name="supplierId"
-                  className="input-field"
+              <FormField label="Supplier" hint="(Opsional)">
+                <SupplierSearchSelect
                   value={formData.supplierId}
-                  onChange={handleChange}
-                >
-                  <option value="">Pilih Supplier</option>
-                  {supplierList.map((sup) => (
-                    <option key={sup.id} value={sup.id}>{sup.namaSupplier}</option>
-                  ))}
-                </select>
+                  onChange={(id) => setFormData(prev => ({ ...prev, supplierId: id }))}
+                  selectedLabel={editingBarang?.supplierNama ?? undefined}
+                />
               </FormField>
 
               <FormField
