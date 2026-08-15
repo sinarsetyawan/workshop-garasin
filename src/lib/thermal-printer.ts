@@ -460,6 +460,7 @@ export interface AntrianTicketData {
   noHpPelanggan?: string;
   tanggal?: string;       // ISO string
   statusLabel?: string;   // label status siap-tampil
+  extraRows?: { label: string; value: string }[];
   footer_lines?: string[];
 }
 
@@ -499,6 +500,11 @@ export function buildAntrianTicketBytes(data: AntrianTicketData): Uint8Array {
   if (data.noHpPelanggan) text(padLine('No. HP:', data.noHpPelanggan));
   if (data.tanggal) text(padLine('Tanggal:', formatDate(data.tanggal).substring(0, 36)));
   if (data.statusLabel) text(padLine('Status:', data.statusLabel));
+  if (data.extraRows) {
+    for (const row of data.extraRows) {
+      text(padLine(row.label, row.value.substring(0, 36)));
+    }
+  }
   line();
 
   // Footer
@@ -516,20 +522,27 @@ export function buildAntrianTicketBytes(data: AntrianTicketData): Uint8Array {
 
 // ─── Send raw bytes via BLE in chunks ─────────────────────────────────────────
 
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
 async function sendBytesViaBle(
   characteristic: BluetoothRemoteGATTCharacteristic,
   data: Uint8Array,
   chunkSize = 100,
 ): Promise<void> {
-  const useWithoutResponse = characteristic.properties.writeWithoutResponse;
+  // Prefer writeWithResponse when both are available — more reliable on cold BLE connect.
+  const useWithResponse = characteristic.properties.write;
+  const useWithoutResponse = !useWithResponse && characteristic.properties.writeWithoutResponse;
   for (let i = 0; i < data.length; i += chunkSize) {
     const chunk = data.slice(i, i + chunkSize);
-    if (useWithoutResponse) {
+    if (useWithResponse) {
+      await characteristic.writeValueWithResponse(chunk);
+    } else if (useWithoutResponse) {
       await characteristic.writeValueWithoutResponse(chunk);
     } else {
-      await characteristic.writeValueWithResponse(chunk);
+      throw new Error('Characteristic tidak mendukung write.');
     }
-    await new Promise(r => setTimeout(r, 30));
+    if (i === 0) await sleep(150);
+    await sleep(40);
   }
 }
 
@@ -653,9 +666,15 @@ export async function printRawBluetooth(receiptBytes: Uint8Array, device?: Bluet
     );
   }
 
-  // STEP 4 – Send bytes
+  // STEP 4 – Stabilize, warm-up, send bytes, flush before disconnect
   try {
+    // Let the BLE radio/printer wake from idle before the first payload.
+    await sleep(800);
+    await sendBytesViaBle(writeChar, CMD.INIT());
+    await sleep(200);
     await sendBytesViaBle(writeChar, receiptBytes);
+    // Allow footer + cut command to finish printing before tearing down GATT.
+    await sleep(800);
   } finally {
     targetDevice.gatt.disconnect();
   }

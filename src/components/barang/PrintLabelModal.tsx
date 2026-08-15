@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Modal from '@/components/ui/Modal';
 import FormField from '@/components/ui/FormField';
 import { showSuccess, showError } from '@/lib/toast';
@@ -8,6 +8,7 @@ import {
   printBarangLabels,
   buildLabelRasterBytes,
   DEFAULT_LABEL_OPTIONS,
+  LABEL_MARGIN_STORAGE_KEY,
   type LabelType,
   type LabelOptions,
   type LabelItem,
@@ -32,6 +33,25 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   const [showNama, setShowNama] = useState(true);
   const [showHarga, setShowHarga] = useState(true);
   const [codeSource, setCodeSource] = useState<'internal' | 'barcode'>('internal');
+  const [marginTopMm, setMarginTopMm] = useState(DEFAULT_LABEL_OPTIONS.marginTopMm);
+  const [marginRightMm, setMarginRightMm] = useState(DEFAULT_LABEL_OPTIONS.marginRightMm);
+  const [marginBottomMm, setMarginBottomMm] = useState(DEFAULT_LABEL_OPTIONS.marginBottomMm);
+  const [marginLeftMm, setMarginLeftMm] = useState(DEFAULT_LABEL_OPTIONS.marginLeftMm);
+
+  const clampMargin = (value: number) => Math.min(10, Math.max(0, value));
+
+  useEffect(() => {
+    if (!open) return;
+    try {
+      const saved = localStorage.getItem(LABEL_MARGIN_STORAGE_KEY);
+      if (!saved) return;
+      const cfg = JSON.parse(saved) as Partial<LabelOptions>;
+      if (typeof cfg.marginTopMm === 'number') setMarginTopMm(clampMargin(cfg.marginTopMm));
+      if (typeof cfg.marginRightMm === 'number') setMarginRightMm(clampMargin(cfg.marginRightMm));
+      if (typeof cfg.marginBottomMm === 'number') setMarginBottomMm(clampMargin(cfg.marginBottomMm));
+      if (typeof cfg.marginLeftMm === 'number') setMarginLeftMm(clampMargin(cfg.marginLeftMm));
+    } catch { /* ignore */ }
+  }, [open]);
 
   const hasAnyBarcode = items.some(it => (it.barcodes?.length ?? 0) > 0);
 
@@ -46,10 +66,21 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
     columns,
     labelWidthMm,
     labelHeightMm,
+    marginTopMm,
+    marginRightMm,
+    marginBottomMm,
+    marginLeftMm,
     showKode,
     showNama,
     showHarga,
   });
+
+  const saveMarginConfig = () => {
+    localStorage.setItem(
+      LABEL_MARGIN_STORAGE_KEY,
+      JSON.stringify({ marginTopMm, marginRightMm, marginBottomMm, marginLeftMm }),
+    );
+  };
 
   const toLabelItems = (): LabelItem[] =>
     items.map(it => ({
@@ -76,6 +107,7 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
         { successMessage: 'Label dicetak' },
       );
       if (done) {
+        saveMarginConfig();
         showSuccess(`Menyiapkan ${totalLabels} label untuk dicetak`);
         onClose();
       }
@@ -192,6 +224,66 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
               />
             </FormField>
           </div>
+
+          <FormField label="Margin Antar Label (mm)" htmlFor="marginTop">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="marginTop" className="text-[10px] text-gray-500">Atas</label>
+                <input
+                  type="number"
+                  id="marginTop"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  className="input-field mt-0.5"
+                  value={marginTopMm}
+                  onChange={e => setMarginTopMm(clampMargin(parseFloat(e.target.value) || 0))}
+                />
+              </div>
+              <div>
+                <label htmlFor="marginRight" className="text-[10px] text-gray-500">Kanan</label>
+                <input
+                  type="number"
+                  id="marginRight"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  className="input-field mt-0.5"
+                  value={marginRightMm}
+                  onChange={e => setMarginRightMm(clampMargin(parseFloat(e.target.value) || 0))}
+                />
+              </div>
+              <div>
+                <label htmlFor="marginBottom" className="text-[10px] text-gray-500">Bawah</label>
+                <input
+                  type="number"
+                  id="marginBottom"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  className="input-field mt-0.5"
+                  value={marginBottomMm}
+                  onChange={e => setMarginBottomMm(clampMargin(parseFloat(e.target.value) || 0))}
+                />
+              </div>
+              <div>
+                <label htmlFor="marginLeft" className="text-[10px] text-gray-500">Kiri</label>
+                <input
+                  type="number"
+                  id="marginLeft"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  className="input-field mt-0.5"
+                  value={marginLeftMm}
+                  onChange={e => setMarginLeftMm(clampMargin(parseFloat(e.target.value) || 0))}
+                />
+              </div>
+            </div>
+            <p className="mt-1 text-[11px] text-gray-400">
+              Jarak/spasi antar label di grid cetak. Setting disimpan otomatis saat cetak.
+            </p>
+          </FormField>
 
           {/* Isi label */}
           <FormField label="Isi Label" htmlFor="labelContent">

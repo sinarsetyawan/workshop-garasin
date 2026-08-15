@@ -24,6 +24,8 @@ import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
 import { buildTagihanMessage } from '@/lib/whatsapp';
 import WhatsAppModal from '@/components/WhatsAppModal';
+import Modal from '@/components/ui/Modal';
+import AppSelect from '@/components/ui/AppSelect';
 
 const formatCurrency = (n: number) =>
     new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
@@ -540,6 +542,44 @@ export default function RefundPage() {
         setEditingRefund(null);
         setIsFirstRefund(true);
         setPromoInfo(null);
+    };
+
+    const sidebarSelectClass =
+        'px-4 py-3 bg-gray-50 border-gray-200 text-gray-700 focus:ring-indigo-100';
+
+    const reviewStatusOptions = useMemo(
+        () => [
+            { value: 'draft', label: '⏳ Draft / Tertunda' },
+            { value: 'lunas', label: '✅ Lunas / Selesai' },
+        ],
+        [],
+    );
+
+    const metodePengembalianOptions = useMemo(
+        () => [
+            { value: 'cash', label: '💵 Cash / Tunai' },
+            { value: 'transfer', label: '🏦 Transfer' },
+            { value: 'qris', label: '📱 QRIS' },
+        ],
+        [],
+    );
+
+    const rekeningOptions = useMemo(
+        () => [
+            { value: '', label: '— Pilih rekening —' },
+            ...akunBankList.map((a) => ({
+                value: String(a.id),
+                label: `${a.nama}${a.nomorRekening ? ` — ${a.nomorRekening}` : ''}${a.atasNama ? ` (a.n. ${a.atasNama})` : ''}`,
+            })),
+        ],
+        [akunBankList],
+    );
+
+    const closeReviewModal = () => {
+        setReviewRefund(null);
+        resetForm();
+        setView('list');
+        loadRefunds(1);
     };
 
     // ─── LIST VIEW ─────────────────────────────────────────────────────────────
@@ -1078,29 +1118,27 @@ export default function RefundPage() {
                                     </div>
                                     <div>
                                         <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Metode Pengembalian</label>
-                                        <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
-                                            value={metodePengembalian} onChange={e => {
-                                                const m = e.target.value;
+                                        <AppSelect
+                                            value={metodePengembalian}
+                                            onChange={(m) => {
                                                 setMetodePengembalian(m);
                                                 if (m === 'cash') setAkunKasId(null);
-                                            }}>
-                                            <option value="cash">💵 Cash / Tunai</option>
-                                            <option value="transfer">🏦 Transfer</option>
-                                            <option value="qris">📱 QRIS</option>
-                                        </select>
+                                            }}
+                                            options={metodePengembalianOptions}
+                                            className={sidebarSelectClass}
+                                            aria-label="Metode pengembalian"
+                                        />
                                     </div>
                                     {(metodePengembalian === 'transfer' || metodePengembalian === 'qris') && (
                                         <div>
                                             <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Rekening Sumber Dana</label>
-                                            <select className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 focus:bg-white outline-none focus:ring-2 focus:ring-indigo-100"
-                                                value={akunKasId ?? ''} onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}>
-                                                <option value="">— Pilih rekening —</option>
-                                                {akunBankList.map(a => (
-                                                    <option key={a.id} value={a.id}>
-                                                        {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <AppSelect
+                                                value={akunKasId != null ? String(akunKasId) : ''}
+                                                onChange={(v) => setAkunKasId(v ? Number(v) : null)}
+                                                options={rekeningOptions}
+                                                className={sidebarSelectClass}
+                                                aria-label="Rekening sumber dana"
+                                            />
                                             {akunBankList.length === 0 && (
                                                 <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
                                             )}
@@ -1143,8 +1181,13 @@ export default function RefundPage() {
 
                     {/* Review Modal (after create / edit) */}
                     {reviewRefund && (
-                        <div className="modal-overlay">
-                            <div className="modal-content max-w-xl shadow-2xl p-0 overflow-hidden rounded-[2rem] max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+                        <Modal
+                            open
+                            onClose={closeReviewModal}
+                            ariaLabel="Review Refund"
+                            scrollableBody
+                            contentClassName="max-w-xl max-h-[90vh] p-0 rounded-[2rem] shadow-2xl"
+                        >
                                 <div className="bg-gradient-to-br from-indigo-600 to-purple-700 p-7 text-white relative overflow-hidden">
                                     <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl"></div>
                                     <div className="flex items-start justify-between">
@@ -1241,11 +1284,13 @@ export default function RefundPage() {
                                     {/* Status Selector */}
                                     <div className="bg-white border border-indigo-100 rounded-2xl p-4">
                                         <p className="text-[10px] font-black uppercase text-indigo-400 tracking-widest mb-3">Tentukan Status Akhir</p>
-                                        <select className="w-full px-4 py-3 bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-xl font-bold focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
-                                            value={reviewStatus} onChange={(e) => setReviewStatus(e.target.value)}>
-                                            <option value="draft">⏳ Draft / Tertunda</option>
-                                            <option value="lunas">✅ Lunas / Selesai</option>
-                                        </select>
+                                        <AppSelect
+                                            value={reviewStatus}
+                                            onChange={setReviewStatus}
+                                            options={reviewStatusOptions}
+                                            className="px-4 py-3 bg-indigo-50 border-indigo-100 text-indigo-900 focus:ring-4 focus:ring-indigo-100"
+                                            aria-label="Tentukan status akhir refund"
+                                        />
                                         {reviewStatus === 'lunas' && (
                                             <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-xl">
                                                 <p className="text-xs text-green-700 font-bold uppercase">Status diset ke Lunas</p>
@@ -1256,18 +1301,17 @@ export default function RefundPage() {
 
                                     {/* Buttons */}
                                     <div className="flex gap-3">
-                                        <button onClick={() => { setReviewRefund(null); resetForm(); setView('list'); loadRefunds(1); }}
+                                        <button type="button" onClick={closeReviewModal}
                                             className="w-1/3 py-4 bg-gray-100 text-gray-600 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-gray-200 transition-all active:scale-95">
                                             Nanti
                                         </button>
-                                        <button onClick={handleReviewConfirm} disabled={isSubmitting}
+                                        <button type="button" onClick={handleReviewConfirm} disabled={isSubmitting}
                                             className="w-2/3 py-4 bg-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all active:scale-95 disabled:opacity-50">
                                             {isSubmitting ? 'Memproses...' : 'Konfirmasi Status'}
                                         </button>
                                     </div>
                                 </div>
-                            </div>
-                        </div>
+                        </Modal>
                     )}
 
                     {/* Modal Pencarian Referensi */}

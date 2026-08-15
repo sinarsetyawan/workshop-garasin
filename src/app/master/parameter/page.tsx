@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { masterDataApi } from '@/lib/api';
+import { masterDataApi, perusahaanApi } from '@/lib/api';
 import {
   PlusIcon,
   PencilIcon,
@@ -18,12 +18,18 @@ import { showSuccess, showError } from '@/lib/toast';
 
 interface MasterData {
   id: number;
+  perusahaanId: number | null;
   key: string;
   value: string;
   description: string | null;
   is_active: number;
   createdAt: string | null;
   updatedAt: string | null;
+}
+
+interface PerusahaanOption {
+  id: number;
+  nama_perusahaan: string;
 }
 
 interface PaginationInfo {
@@ -43,6 +49,8 @@ const formatDateTime = (s: string | null) =>
         day: '2-digit',
         month: 'short',
         year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
       })
     : '-';
 
@@ -61,6 +69,7 @@ export default function MasterParameterPage() {
 
   const [list, setList] = useState<MasterData[]>([]);
   const [keys, setKeys] = useState<string[]>([]);
+  const [perusahaanList, setPerusahaanList] = useState<PerusahaanOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [inputSearch, setInputSearch] = useState('');
@@ -84,6 +93,7 @@ export default function MasterParameterPage() {
     value: '',
     description: '',
     isActive: '1',
+    perusahaanId: '',
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -106,6 +116,29 @@ export default function MasterParameterPage() {
     loadKeys();
   }, [loadKeys]);
 
+  const loadPerusahaan = useCallback(async () => {
+    try {
+      const res = await perusahaanApi.admin.getAll({ perPage: 100 });
+      const items = ((res as any)?.data?.data ?? []) as PerusahaanOption[];
+      setPerusahaanList(Array.isArray(items) ? items : []);
+    } catch {
+      // silently ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPerusahaan();
+  }, [loadPerusahaan]);
+
+  const perusahaanLabel = (id: number | null | undefined) => {
+    if (id == null) return 'Global';
+    const p = perusahaanList.find(x => x.id === id);
+    return p ? `#${id} — ${p.nama_perusahaan}` : `#${id}`;
+  };
+
+  const parsePerusahaanId = (value: string): number | null =>
+    value === '' ? null : Number(value);
+
   // ─── Load Data ──────────────────────────────────────────────────────────────
 
   const loadData = useCallback(async (page = 1) => {
@@ -119,7 +152,11 @@ export default function MasterParameterPage() {
         status: filterStatus !== '' ? Number(filterStatus) : undefined,
       });
       const resData = (res as any)?.data;
-      const items: MasterData[] = resData?.data ?? [];
+      const rawItems = resData?.data ?? [];
+      const items: MasterData[] = rawItems.map((row: MasterData) => ({
+        ...row,
+        perusahaanId: row.perusahaanId ?? null,
+      }));
       setList(items);
       setPagination({
         currentPage: resData?.currentPage ?? page,
@@ -150,7 +187,7 @@ export default function MasterParameterPage() {
   // ─── Form ────────────────────────────────────────────────────────────────────
 
   const resetForm = () => {
-    setFormData({ key: '', value: '', description: '', isActive: '1' });
+    setFormData({ key: '', value: '', description: '', isActive: '1', perusahaanId: '' });
     setEditingItem(null);
     setShowModal(false);
   };
@@ -162,6 +199,7 @@ export default function MasterParameterPage() {
       value: '',
       description: '',
       isActive: '1',
+      perusahaanId: '',
     });
     setShowModal(true);
   };
@@ -173,6 +211,7 @@ export default function MasterParameterPage() {
       value: item.value,
       description: item.description || '',
       isActive: String(item.is_active ?? 1),
+      perusahaanId: item.perusahaanId != null ? String(item.perusahaanId) : '',
     });
     setShowModal(true);
   };
@@ -191,22 +230,21 @@ export default function MasterParameterPage() {
     setIsSubmitting(true);
 
     try {
+      const payload = {
+        key: formData.key.trim(),
+        value: formData.value.trim(),
+        description: formData.description.trim() || undefined,
+        isActive: Number(formData.isActive),
+        perusahaanId: parsePerusahaanId(formData.perusahaanId),
+      };
       if (editingItem) {
         await masterDataApi.update({
           id: editingItem.id,
-          key: formData.key.trim(),
-          value: formData.value.trim(),
-          description: formData.description.trim() || undefined,
-          isActive: Number(formData.isActive),
+          ...payload,
         });
         showSuccess('Master data berhasil diperbarui');
       } else {
-        await masterDataApi.create({
-          key: formData.key.trim(),
-          value: formData.value.trim(),
-          description: formData.description.trim() || undefined,
-          isActive: Number(formData.isActive),
-        });
+        await masterDataApi.create(payload);
         showSuccess('Master data berhasil ditambahkan');
       }
       resetForm();
@@ -326,15 +364,17 @@ export default function MasterParameterPage() {
                         <th className="table-header">Key</th>
                         <th className="table-header">Value</th>
                         <th className="table-header">Deskripsi</th>
+                        <th className="table-header">Perusahaan</th>
                         <th className="table-header">Status</th>
                         <th className="table-header">Dibuat</th>
+                        <th className="table-header">Diperbarui</th>
                         <th className="table-header">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {list.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={9} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm || filterKey || filterStatus
                               ? 'Tidak ada parameter yang cocok dengan filter'
                               : 'Belum ada data master'}
@@ -355,13 +395,19 @@ export default function MasterParameterPage() {
                             <td className="table-cell text-sm text-gray-600 max-w-xs truncate">
                               {item.description || '-'}
                             </td>
+                            <td className="table-cell text-sm text-gray-600">
+                              {perusahaanLabel(item.perusahaanId)}
+                            </td>
                             <td className="table-cell">
                               <span className={statusBadge(item.is_active)}>
                                 {item.is_active === 1 ? 'Aktif' : 'Nonaktif'}
                               </span>
                             </td>
-                            <td className="table-cell text-sm text-gray-500">
+                            <td className="table-cell text-sm text-gray-500 whitespace-nowrap">
                               {formatDateTime(item.createdAt)}
+                            </td>
+                            <td className="table-cell text-sm text-gray-500 whitespace-nowrap">
+                              {formatDateTime(item.updatedAt)}
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
@@ -432,11 +478,21 @@ export default function MasterParameterPage() {
                             )}
                           </div>
                         </div>
-                        <div className="pt-2 border-t border-gray-50 flex items-center justify-between">
-                          <span className={statusBadge(item.is_active)}>
-                            {item.is_active === 1 ? 'Aktif' : 'Nonaktif'}
-                          </span>
-                          <span className="text-xs text-gray-500">{formatDateTime(item.createdAt)}</span>
+                        <div className="pt-2 border-t border-gray-50 space-y-1">
+                          <div className="text-xs text-gray-500">
+                            Perusahaan: {perusahaanLabel(item.perusahaanId)}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className={statusBadge(item.is_active)}>
+                              {item.is_active === 1 ? 'Aktif' : 'Nonaktif'}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Dibuat: {formatDateTime(item.createdAt)}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            Diperbarui: {formatDateTime(item.updatedAt)}
+                          </div>
                         </div>
                       </div>
                     ))
@@ -554,6 +610,27 @@ export default function MasterParameterPage() {
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-1">
+                      Perusahaan
+                    </label>
+                    <select
+                      className="input-field"
+                      value={formData.perusahaanId}
+                      onChange={e => setFormData(prev => ({ ...prev, perusahaanId: e.target.value }))}
+                    >
+                      <option value="">Global (semua perusahaan)</option>
+                      {perusahaanList.map(p => (
+                        <option key={p.id} value={String(p.id)}>
+                          #{p.id} — {p.nama_perusahaan}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      Kosongkan ke Global untuk parameter yang berlaku semua tenant
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-1">
                       Status
                     </label>
                     <select
@@ -565,6 +642,13 @@ export default function MasterParameterPage() {
                       <option value="0">Nonaktif</option>
                     </select>
                   </div>
+
+                  {editingItem && (
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-500 space-y-1">
+                      <div>Dibuat: {formatDateTime(editingItem.createdAt)}</div>
+                      <div>Diperbarui: {formatDateTime(editingItem.updatedAt)}</div>
+                    </div>
+                  )}
                 </form>
               </div>
 

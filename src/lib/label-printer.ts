@@ -29,6 +29,10 @@ export interface LabelOptions {
   columns: number;        // jumlah kolom label per baris (default 2)
   labelWidthMm: number;   // lebar tiap label (default 40)
   labelHeightMm: number;  // tinggi tiap label — bisa diatur user (default 20)
+  marginTopMm: number;    // jarak/spasi antar label (atas)
+  marginRightMm: number;
+  marginBottomMm: number;
+  marginLeftMm: number;
   showKode: boolean;
   showNama: boolean;
   showHarga: boolean;
@@ -40,15 +44,25 @@ export const DEFAULT_LABEL_OPTIONS: LabelOptions = {
   columns: 2,
   labelWidthMm: 40,
   labelHeightMm: 20,
+  marginTopMm: 0,
+  marginRightMm: 0,
+  marginBottomMm: 0,
+  marginLeftMm: 0,
   showKode: true,
   showNama: true,
   showHarga: true,
 };
 
+export const LABEL_MARGIN_STORAGE_KEY = 'label_print_margin_config';
+
 // Lebar cetak printer thermal 80mm ~ 576 dot @ 203dpi (8 dot/mm). Sebagian printer
 // hanya 512 dot — sesuaikan bila hasil cetak terpotong.
 export const PRINTER_DOTS_80MM = 576;
 const DOTS_PER_MM = 8;
+
+function mmToDots(mm: number): number {
+  return Math.max(0, Math.round(mm * DOTS_PER_MM));
+}
 
 /** Render kode menjadi data URL barcode (CODE128) lewat canvas browser. */
 function barcodeDataUrl(kode: string): string {
@@ -132,10 +146,27 @@ export async function buildLabelRasterBytes(
   const columns = Math.max(1, opts.columns);
   const rows = Math.ceil(labels.length / columns);
 
-  const cellW = Math.floor(PRINTER_DOTS_80MM / columns);
-  const cellH = Math.max(8, Math.round(opts.labelHeightMm * DOTS_PER_MM));
-  const totalW = PRINTER_DOTS_80MM;
-  const totalH = rows * cellH;
+  const marginTopDots = mmToDots(opts.marginTopMm);
+  const marginRightDots = mmToDots(opts.marginRightMm);
+  const marginBottomDots = mmToDots(opts.marginBottomMm);
+  const marginLeftDots = mmToDots(opts.marginLeftMm);
+  const maxPitchWdots = Math.floor(PRINTER_DOTS_80MM / columns);
+  let labelWdots = mmToDots(opts.labelWidthMm);
+  let pitchWdots = labelWdots + marginLeftDots + marginRightDots;
+  if (pitchWdots > maxPitchWdots) {
+    labelWdots = Math.max(8, maxPitchWdots - marginLeftDots - marginRightDots);
+    pitchWdots = labelWdots + marginLeftDots + marginRightDots;
+  }
+  const labelHdots = Math.max(8, mmToDots(opts.labelHeightMm));
+  const pitchHdots = labelHdots + marginTopDots + marginBottomDots;
+
+  if (pitchWdots <= 0 || pitchHdots <= 0 || labelWdots <= 0) {
+    throw new Error('Pitch label tidak valid. Periksa lebar/tinggi dan margin label.');
+  }
+
+  const totalW = columns * pitchWdots;
+
+  const totalH = rows * pitchHdots;
 
   const canvas = document.createElement('canvas');
   canvas.width = totalW;
@@ -148,13 +179,15 @@ export async function buildLabelRasterBytes(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
 
-  const pad = 6;
+  const pad = 2;
   labels.forEach((it, idx) => {
     const col = idx % columns;
     const row = Math.floor(idx / columns);
-    const x0 = col * cellW;
-    const y0 = row * cellH;
-    const cx = x0 + cellW / 2;
+    const x0 = col * pitchWdots;
+    const y0 = row * pitchHdots;
+    const contentX = x0 + marginLeftDots;
+    const contentY = y0 + marginTopDots;
+    const cx = contentX + labelWdots / 2;
 
     const img = imgEl.get(labelCode(it))!;
     // Baris teks (kode/nama/harga) diletakkan di bawah kode visual.
@@ -165,19 +198,19 @@ export async function buildLabelRasterBytes(
       lines.push({ text: formatCurrency(it.hargaJual), font: 'bold 18px sans-serif' });
 
     const textH = lines.length * 22;
-    const availImgH = cellH - textH - pad * 2;
+    const availImgH = labelHdots - textH - pad * 2;
 
     // QR = kotak; barcode = lebar mengikuti sel.
     let iw: number, ih: number;
     if (opts.type === 'qr') {
-      ih = Math.max(8, Math.min(availImgH, cellW - pad * 2));
+      ih = Math.max(8, Math.min(availImgH, labelWdots - pad * 2));
       iw = ih;
     } else {
-      iw = cellW - pad * 2;
+      iw = labelWdots - pad * 2;
       ih = Math.max(8, availImgH);
     }
     const ix = cx - iw / 2;
-    const iy = y0 + pad;
+    const iy = contentY + pad;
     ctx.drawImage(img, ix, iy, iw, ih);
 
     let ty = iy + ih + 2;
@@ -185,7 +218,7 @@ export async function buildLabelRasterBytes(
       ctx.font = ln.font;
       // Potong teks agar muat lebar sel.
       let t = ln.text;
-      while (t.length > 0 && ctx.measureText(t).width > cellW - pad) t = t.slice(0, -1);
+      while (t.length > 0 && ctx.measureText(t).width > labelWdots - pad * 2) t = t.slice(0, -1);
       ctx.fillText(t, cx, ty);
       ty += 22;
     }
@@ -220,14 +253,18 @@ export async function printBarangLabels(
     const img = imgByKode.get(code)!;
     return `
       <div class="label">
-        <img class="${imgClass}" src="${img}" alt="${escapeHtml(code)}" />
-        ${opts.showKode ? `<div class="kode">${escapeHtml(code)}</div>` : ''}
-        ${opts.showNama ? `<div class="nama">${escapeHtml(it.namaBarang || '')}</div>` : ''}
-        ${opts.showHarga && it.hargaJual != null ? `<div class="harga">${escapeHtml(formatCurrency(it.hargaJual))}</div>` : ''}
+        <div class="label-body">
+          <img class="${imgClass}" src="${img}" alt="${escapeHtml(code)}" />
+          ${opts.showKode ? `<div class="kode">${escapeHtml(code)}</div>` : ''}
+          ${opts.showNama ? `<div class="nama">${escapeHtml(it.namaBarang || '')}</div>` : ''}
+          ${opts.showHarga && it.hargaJual != null ? `<div class="harga">${escapeHtml(formatCurrency(it.hargaJual))}</div>` : ''}
+        </div>
       </div>`;
   });
 
-  const sheetW = opts.labelWidthMm * opts.columns;
+  const pitchW = opts.labelWidthMm + opts.marginLeftMm + opts.marginRightMm;
+  const pitchH = opts.labelHeightMm + opts.marginTopMm + opts.marginBottomMm;
+  const sheetW = pitchW * opts.columns;
   const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -239,17 +276,26 @@ export async function printBarangLabels(
     body {
       font-family: 'Share Tech Mono', 'Courier New', monospace;
       background: #f0f0f0;
-      padding: 8px;
+      padding: 0;
     }
     .sheet {
       width: ${sheetW}mm;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(${opts.columns}, ${opts.labelWidthMm}mm);
+      grid-template-columns: repeat(${opts.columns}, ${pitchW}mm);
+      grid-auto-rows: ${pitchH}mm;
     }
     .label {
-      width: ${opts.labelWidthMm}mm;
-      height: ${opts.labelHeightMm}mm;
+      box-sizing: border-box;
+      width: ${pitchW}mm;
+      height: ${pitchH}mm;
+      padding: ${opts.marginTopMm}mm ${opts.marginRightMm}mm ${opts.marginBottomMm}mm ${opts.marginLeftMm}mm;
+      background: transparent;
+    }
+    .label-body {
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
       background: #fff;
       padding: 1mm;
       text-align: center;
@@ -268,7 +314,7 @@ export async function printBarangLabels(
     @page { size: ${sheetW}mm auto; margin: 0; }
     @media print {
       body { background: transparent; padding: 0; }
-      .label { box-shadow: none; }
+      .label-body { box-shadow: none; }
     }
   </style>
 </head>

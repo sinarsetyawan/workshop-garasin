@@ -1342,9 +1342,9 @@ export const masterDataApi = {
   // Legacy: list by key (active only) — dipakai utk dropdown sederhana
   getByKey: (key: string) => apiClient.get(`/master-data?key=${encodeURIComponent(key)}`),
   getSatuan: () => apiClient.get<Satuan[]>('/master-data/satuan'),
-  create: (data: { key: string; value: string; description?: string; isActive?: number }) =>
+  create: (data: { key: string; value: string; description?: string; isActive?: number; perusahaanId?: number | null }) =>
     apiClient.post('/master-data', data),
-  update: (data: { id: number; key: string; value: string; description?: string; isActive?: number }) =>
+  update: (data: { id: number; key: string; value: string; description?: string; isActive?: number; perusahaanId?: number | null }) =>
     apiClient.post('/master-data/update-master-data', data),
   delete: (id: number) => apiClient.delete(`/master-data/${id}`),
   getTarifConfig: () => apiClient.get('/master-data/tarif-config'),

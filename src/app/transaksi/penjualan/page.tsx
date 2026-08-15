@@ -30,6 +30,7 @@ import {
 import DateRangePicker from '@/components/DateRangePicker';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import Modal from '@/components/ui/Modal';
+import AppSelect from '@/components/ui/AppSelect';
 import { formatNumber } from '@/lib/format';
 
 
@@ -708,7 +709,33 @@ export default function JualPage() {
     batal: 'bg-red-100 text-red-700',
   };
 
+  const reviewStatusOptions = useMemo(
+    () => [
+      { value: 'draft', label: '⏳ Draft' },
+      { value: 'lunas', label: '✅ Lunas' },
+    ],
+    [],
+  );
 
+  const metodeBayarOptions = useMemo(
+    () => [
+      { value: 'cash', label: '💵 Cash' },
+      { value: 'transfer', label: '🏦 Transfer' },
+      { value: 'qris', label: '📱 QRIS' },
+    ],
+    [],
+  );
+
+  const rekeningOptions = useMemo(
+    () => [
+      { value: '', label: '— Pilih rekening —' },
+      ...akunBankList.map((a) => ({
+        value: String(a.id),
+        label: `${a.nama}${a.nomorRekening ? ` — ${a.nomorRekening}` : ''}${a.atasNama ? ` (a.n. ${a.atasNama})` : ''}`,
+      })),
+    ],
+    [akunBankList],
+  );
 
   // ─── Review Modal (dirender di list & form view) ───────────────────────────
   const reviewModal = reviewPenjualan && (
@@ -717,7 +744,8 @@ export default function JualPage() {
       onClose={() => setReviewPenjualan(null)}
       overlayClassName="animate-in fade-in duration-200"
       ariaLabel="Review Penjualan"
-      contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl"
+      scrollableBody
+      contentClassName="max-w-2xl max-h-[90vh] p-0 rounded-[2rem] shadow-2xl"
     >
         <div className="p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white">
           <div className="flex items-center justify-between">
@@ -846,50 +874,38 @@ export default function JualPage() {
             <div className={reviewStatusPembayaran === 'lunas' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : 'flex flex-col gap-4'}>
               <div>
                 <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Update Status</label>
-                <select
-                  className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                <AppSelect
                   value={reviewStatusPembayaran}
-                  onChange={e => setReviewStatusPembayaran(e.target.value)}
-                >
-                  <option value="draft">⏳ Draft</option>
-                  <option value="lunas">✅ Lunas</option>
-                </select>
+                  onChange={setReviewStatusPembayaran}
+                  options={reviewStatusOptions}
+                  aria-label="Update status penjualan"
+                />
               </div>
 
               {reviewStatusPembayaran === 'lunas' && (
                 <>
                   <div>
                     <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                    <select
-                      className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
+                    <AppSelect
                       value={metodeBayar}
-                      onChange={e => {
-                        const m = e.target.value;
+                      onChange={(m) => {
                         setMetodeBayar(m);
                         if (m === 'cash') setAkunKasId(null);
                       }}
-                    >
-                      <option value="cash">💵 Cash</option>
-                      <option value="transfer">🏦 Transfer</option>
-                      <option value="qris">📱 QRIS</option>
-                    </select>
+                      options={metodeBayarOptions}
+                      aria-label="Metode bayar"
+                    />
                   </div>
 
                   {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
                     <div className="sm:col-span-2">
                       <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Rekening Tujuan</label>
-                      <select
-                        className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all"
-                        value={akunKasId ?? ''}
-                        onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}
-                      >
-                        <option value="">— Pilih rekening —</option>
-                        {akunBankList.map(a => (
-                          <option key={a.id} value={a.id}>
-                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                          </option>
-                        ))}
-                      </select>
+                      <AppSelect
+                        value={akunKasId != null ? String(akunKasId) : ''}
+                        onChange={(v) => setAkunKasId(v ? Number(v) : null)}
+                        options={rekeningOptions}
+                        aria-label="Rekening tujuan"
+                      />
                       {akunBankList.length === 0 && (
                         <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
                       )}

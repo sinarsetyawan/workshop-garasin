@@ -35,6 +35,8 @@ import {
   CHANNEL_BADGE_CONFIG,
   CHANNEL_OPTIONS as SHARED_CHANNEL_OPTIONS,
 } from '@/lib/constants';
+import { buildAntrianTicketBytes, type AntrianTicketData } from '@/lib/thermal-printer';
+import { useThermalPrinter } from '@/lib/useThermalPrinter';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -179,6 +181,7 @@ export default function BookingPage() {
   const canCreate = hasPermission('BOOKING_CREATE');
   const canUpdate = hasPermission('BOOKING_UPDATE');
   const canDelete = hasPermission('BOOKING_DELETE');
+  const printer = useThermalPrinter();
 
   const [bookingList, setBookingList] = useState<Booking[]>([]);
   const [pelangganList, setPelangganList] = useState<Pelanggan[]>([]);
@@ -526,7 +529,28 @@ export default function BookingPage() {
 
   // ─── Print ──────────────────────────────────────────────────────────────────
 
-  const handlePrint = (item: Booking) => {
+  const buildTicketData = (item: Booking): AntrianTicketData => ({
+    nomorAntrian: item.nomorAntrian || '-',
+    merchant: {
+      nama: item.namaCabang || 'Booking Service',
+      alamat: item.alamatCabang || undefined,
+      telepon: item.teleponCabang || undefined,
+    },
+    namaPelanggan: item.namaPelanggan || undefined,
+    tanggal: item.tanggalBooking || undefined,
+    statusLabel: item.statusBooking,
+    extraRows: [
+      ...(item.waktuMulai ? [{ label: 'Jam Mulai:', value: formatJam(item.waktuMulai) }] : []),
+      ...(item.waktuSelesai ? [{ label: 'Jam Selesai:', value: formatJam(item.waktuSelesai) }] : []),
+    ],
+    footer_lines: [
+      'Mohon hadir sesuai jadwal',
+      'booking yang telah ditentukan.',
+      'Terima kasih',
+    ],
+  });
+
+  const printBookingHTML = (item: Booking) => {
     const w = window.open('', '_blank', 'width=400,height=600');
     if (!w) {
       showError('Pop-up diblokir browser. Izinkan pop-up untuk mencetak.');
@@ -598,6 +622,18 @@ export default function BookingPage() {
     w.document.open();
     w.document.write(html);
     w.document.close();
+  };
+
+  const handlePrint = (item: Booking) => {
+    if (!printer.defaultPrinter) {
+      showError('Printer belum diatur. Buka menu Pengaturan Printer di sidebar.');
+      return;
+    }
+    printer.executePrint(
+      async () => buildAntrianTicketBytes(buildTicketData(item)),
+      () => printBookingHTML(item),
+      { successMessage: 'Tiket booking dicetak' },
+    );
   };
 
   // ─── Delete ─────────────────────────────────────────────────────────────────

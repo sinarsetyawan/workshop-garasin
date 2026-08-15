@@ -9,9 +9,17 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
+e2e
+.env.e2e.example
+.env.e2e.local
+scripts
+playwright.config.ts
 
 # testing
 /coverage
+/playwright-report/
+/test-results/
+/playwright/.auth/
 
 # next.js
 /.next/

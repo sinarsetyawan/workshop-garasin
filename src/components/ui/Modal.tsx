@@ -15,6 +15,10 @@ interface ModalProps {
   bare?: boolean;
   /** Tambahan class untuk overlay (mis. kelas animasi). */
   overlayClassName?: string;
+  /** Bungkus children di wrapper scroll internal (overflow di dialog, bukan di dialog langsung). */
+  scrollableBody?: boolean;
+  /** Class tambahan untuk wrapper scroll saat scrollableBody=true. */
+  scrollableBodyClassName?: string;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -34,6 +38,8 @@ export default function Modal({
   contentClassName,
   bare = false,
   overlayClassName,
+  scrollableBody = false,
+  scrollableBodyClassName,
   footer,
   children,
 }: ModalProps) {
@@ -99,7 +105,11 @@ export default function Modal({
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-label={!title ? ariaLabel : undefined}
-        className={cn(!bare && 'modal-content', contentClassName)}
+        className={cn(
+          !bare && 'modal-content',
+          scrollableBody && 'flex flex-col overflow-hidden',
+          contentClassName,
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         {title && (
@@ -121,7 +131,13 @@ export default function Modal({
             </div>
           </div>
         )}
-        {children}
+        {scrollableBody ? (
+          <div className={cn('flex-1 overflow-y-auto overscroll-contain min-h-0', scrollableBodyClassName)}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
         {footer}
       </div>
     </div>

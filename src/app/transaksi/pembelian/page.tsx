@@ -24,6 +24,7 @@ import {
 import DateRangePicker from '@/components/DateRangePicker';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import Modal from '@/components/ui/Modal';
+import AppSelect from '@/components/ui/AppSelect';
 import { formatNumber } from '@/lib/format';
 import { PrintData } from '@/lib/thermal-printer';
 import { useThermalPrinter } from '@/lib/useThermalPrinter';
@@ -688,6 +689,58 @@ export default function BeliPage() {
         batal: 'bg-red-100 text-red-700'
     };
 
+    const reviewStatusOptions = useMemo(
+        () => [
+            { value: 'draft', label: '⏳ Draft' },
+            { value: 'lunas', label: '✅ Lunas' },
+            { value: 'cicil', label: '🗓️ Tempo (Hutang Supplier)' },
+        ],
+        [],
+    );
+
+    const metodeBayarOptions = useMemo(
+        () => [
+            { value: 'cash', label: '💵 Cash' },
+            { value: 'transfer', label: '🏦 Transfer' },
+            { value: 'qris', label: '📱 QRIS' },
+        ],
+        [],
+    );
+
+    const rekeningOptions = useMemo(
+        () => [
+            { value: '', label: '— Pilih rekening —' },
+            ...akunBankList.map((a) => ({
+                value: String(a.id),
+                label: `${a.nama}${a.nomorRekening ? ` — ${a.nomorRekening}` : ''}${a.atasNama ? ` (a.n. ${a.atasNama})` : ''}`,
+            })),
+        ],
+        [akunBankList],
+    );
+
+    const cicilanMetodeOptions = useMemo(
+        () => [
+            { value: 'TUNAI', label: '💵 Tunai' },
+            { value: 'TRANSFER', label: '🏦 Transfer' },
+            { value: 'QRIS', label: '📱 QRIS' },
+        ],
+        [],
+    );
+
+    const cicilanRekeningOptions = useMemo(
+        () => [
+            { value: '', label: '— Pilih rekening tujuan —' },
+            ...akunBankList.map((a) => ({
+                value: String(a.id),
+                label: `${a.nama}${a.nomorRekening ? ` — ${a.nomorRekening}` : ''}${a.atasNama ? ` (a.n. ${a.atasNama})` : ''}`,
+            })),
+        ],
+        [akunBankList],
+    );
+
+    const cicilanSelectClass =
+        'px-3 py-2 bg-gray-50 border-gray-200 rounded-lg text-gray-800 focus:ring-amber-200';
+
     // ─── Review Modal (didefinisikan sebagai const, dirender di list & form view) ───
     const reviewModal = reviewPembelian && (
         <Modal
@@ -695,7 +748,8 @@ export default function BeliPage() {
             onClose={() => setReviewPembelian(null)}
             overlayClassName="animate-in fade-in duration-200"
             ariaLabel="Review Pembelian"
-            contentClassName="max-w-2xl max-h-[90vh] overflow-y-auto p-0 rounded-[2rem] shadow-2xl"
+            scrollableBody
+            contentClassName="max-w-2xl max-h-[90vh] p-0 rounded-[2rem] shadow-2xl"
         >
                 <div className="p-6 bg-gradient-to-br from-indigo-600 to-blue-500 text-white">
                     <div className="flex items-center justify-between">
@@ -797,15 +851,12 @@ export default function BeliPage() {
                         <div className="space-y-3">
                             <div>
                                 <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Update Status</label>
-                                <select
-                                    className="w-full px-4 py-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                <AppSelect
                                     value={reviewStatus}
-                                    onChange={e => setReviewStatus(e.target.value)}
-                                >
-                                    <option value="draft">⏳ Draft</option>
-                                    <option value="lunas">✅ Lunas</option>
-                                    <option value="cicil">🗓️ Tempo (Hutang Supplier)</option>
-                                </select>
+                                    onChange={setReviewStatus}
+                                    options={reviewStatusOptions}
+                                    aria-label="Update status pembelian"
+                                />
                             </div>
 
                             {reviewStatus === 'lunas' && (
@@ -815,35 +866,27 @@ export default function BeliPage() {
                                     </p>
                                     <div>
                                         <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Metode Bayar</label>
-                                        <select
-                                            className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
+                                        <AppSelect
                                             value={metodeBayar}
-                                            onChange={e => {
-                                                const m = e.target.value;
+                                            onChange={(m) => {
                                                 setMetodeBayar(m);
                                                 if (m === 'cash') setAkunKasId(null);
                                             }}
-                                        >
-                                            <option value="cash">💵 Cash</option>
-                                            <option value="transfer">🏦 Transfer</option>
-                                            <option value="qris">📱 QRIS</option>
-                                        </select>
+                                            options={metodeBayarOptions}
+                                            className="bg-white"
+                                            aria-label="Metode bayar"
+                                        />
                                     </div>
                                     {(metodeBayar === 'transfer' || metodeBayar === 'qris') && (
                                         <div>
                                             <label className="block text-[10px] font-bold text-indigo-600 uppercase tracking-widest mb-1.5">Rekening Sumber</label>
-                                            <select
-                                                className="w-full px-4 py-2.5 bg-white border border-indigo-100 rounded-xl text-sm font-bold text-indigo-900 focus:bg-white focus:ring-2 focus:ring-indigo-100 transition-all appearance-none cursor-pointer"
-                                                value={akunKasId ?? ''}
-                                                onChange={e => setAkunKasId(e.target.value ? Number(e.target.value) : null)}
-                                            >
-                                                <option value="">— Pilih rekening —</option>
-                                                {akunBankList.map(a => (
-                                                    <option key={a.id} value={a.id}>
-                                                        {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            <AppSelect
+                                                value={akunKasId != null ? String(akunKasId) : ''}
+                                                onChange={(v) => setAkunKasId(v ? Number(v) : null)}
+                                                options={rekeningOptions}
+                                                className="bg-white"
+                                                aria-label="Rekening sumber"
+                                            />
                                             {akunBankList.length === 0 && (
                                                 <p className="mt-1 text-[10px] text-red-500 font-bold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
                                             )}
@@ -919,28 +962,21 @@ export default function BeliPage() {
                                                     <TrashIcon className="h-4 w-4" />
                                                 </button>
                                             </div>
-                                            <select
+                                            <AppSelect
                                                 value={c.metodePembayaran}
-                                                onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: e.target.value, akunKasId: e.target.value === 'TUNAI' ? null : x.akunKasId } : x))}
-                                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer"
-                                            >
-                                                <option value="TUNAI">💵 Tunai</option>
-                                                <option value="TRANSFER">🏦 Transfer</option>
-                                                <option value="QRIS">📱 QRIS</option>
-                                            </select>
+                                                onChange={(v) => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, metodePembayaran: v, akunKasId: v === 'TUNAI' ? null : x.akunKasId } : x))}
+                                                options={cicilanMetodeOptions}
+                                                className={cicilanSelectClass}
+                                                aria-label="Metode pembayaran tempo"
+                                            />
                                             {(c.metodePembayaran === 'TRANSFER' || c.metodePembayaran === 'QRIS') && (
-                                                <select
-                                                    value={c.akunKasId ?? ''}
-                                                    onChange={e => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, akunKasId: e.target.value ? Number(e.target.value) : null } : x))}
-                                                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm font-bold text-gray-800 focus:bg-white focus:ring-2 focus:ring-amber-200 transition-all appearance-none cursor-pointer"
-                                                >
-                                                    <option value="">— Pilih rekening tujuan —</option>
-                                                    {akunBankList.map(a => (
-                                                        <option key={a.id} value={a.id}>
-                                                            {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                <AppSelect
+                                                    value={c.akunKasId != null ? String(c.akunKasId) : ''}
+                                                    onChange={(v) => setFormCicilan(prev => prev.map((x, i) => i === idx ? { ...x, akunKasId: v ? Number(v) : null } : x))}
+                                                    options={cicilanRekeningOptions}
+                                                    className={cicilanSelectClass}
+                                                    aria-label="Rekening tujuan tempo"
+                                                />
                                             )}
                                             <AutoGrowTextarea
                                                 value={c.keterangan}
