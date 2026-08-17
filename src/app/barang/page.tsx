@@ -9,6 +9,7 @@ import { showSuccess, showError } from '@/lib/toast';
 import { formatCurrency } from '@/lib/format';
 import Modal from '@/components/ui/Modal';
 import SupplierSearchSelect from '@/components/SupplierSearchSelect';
+import KategoriSearchSelect from '@/components/KategoriSearchSelect';
 import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
 import PrintLabelModal from '@/components/barang/PrintLabelModal';
@@ -288,6 +289,7 @@ export default function BarangPage() {
     e.preventDefault();
     const errors: Record<string, string> = {};
     if (!formData.namaBarang.trim()) errors.namaBarang = 'Nama barang wajib diisi';
+    if (!formData.kategoriId) errors.kategoriId = 'Kategori wajib dipilih';
     if (!formData.satuanId) errors.satuanId = 'Satuan wajib dipilih';
     if (Object.keys(errors).length > 0) {
       setFormErrors(errors);
@@ -651,26 +653,26 @@ export default function BarangPage() {
                       const stockStatus = getStokStatus(item.stok, item.stokMinimum);
                       return (
                         <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center">
+                          <div className="flex items-start justify-between mb-3 gap-2">
+                            <div className="flex items-center min-w-0 flex-1">
                               <input
                                 type="checkbox"
-                                className="h-4 w-4 rounded border-gray-300 mr-3"
+                                className="h-4 w-4 rounded border-gray-300 mr-3 shrink-0"
                                 checked={selectedIds.has(item.id)}
                                 onChange={() => toggleSelect(item.id)}
                                 aria-label={`Pilih ${item.namaBarang}`}
                               />
-                              <CubeIcon className="h-10 w-10 text-gray-400 mr-3" />
-                              <div>
-                                <h4 className="text-sm font-medium text-gray-900">
+                              <CubeIcon className="h-10 w-10 text-gray-400 mr-3 shrink-0" />
+                              <div className="min-w-0">
+                                <h4 className="text-sm font-medium text-gray-900 truncate">
                                   {item.namaBarang}
                                 </h4>
-                                <p className="text-xs font-mono text-gray-500">
+                                <p className="text-xs font-mono text-gray-500 truncate">
                                   {item.kodeBarang}
                                 </p>
                               </div>
                             </div>
-                            <div className="flex space-x-2">
+                            <div className="flex shrink-0 space-x-1">
                               <button
                                 onClick={() => openPrintModal([item])}
                                 className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
@@ -802,19 +804,14 @@ export default function BarangPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Kategori" htmlFor="kategoriId" required error={formErrors.kategoriId}>
-                  <select
-                    id="kategoriId"
-                    name="kategoriId"
-                    className="input-field"
-                    required
+                  <KategoriSearchSelect
                     value={formData.kategoriId}
-                    onChange={handleChange}
-                  >
-                    <option value="">Pilih Kategori</option>
-                    {kategoriList.map((kat) => (
-                      <option key={kat.id} value={kat.id}>{kat.nama}</option>
-                    ))}
-                  </select>
+                    onChange={(id) => {
+                      setFormData(prev => ({ ...prev, kategoriId: id }));
+                      setFormErrors(prev => (prev.kategoriId ? { ...prev, kategoriId: '' } : prev));
+                    }}
+                    selectedLabel={editingBarang?.kategoriNama ?? undefined}
+                  />
                 </FormField>
 
                 <FormField label="Satuan" htmlFor="satuanId" required error={formErrors.satuanId}>

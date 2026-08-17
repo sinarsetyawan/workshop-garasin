@@ -1234,15 +1234,15 @@ export default function BeliPage() {
                                         </h4>
                                         <div className="space-y-2">
                                             {detailPembelian.details?.map(d => (
-                                                <div key={d.id} className="flex justify-between items-center p-4 bg-white border border-gray-100 rounded-xl shadow-sm">
-                                                    <div>
-                                                        <p className="font-bold text-gray-900 uppercase">{d.namaBarangSnapshot}</p>
-                                                        <div className="flex gap-2 mt-1">
-                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">Qty: {d.jumlah}</span>
-                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter">@ {formatCurrency(d.hargaBeli)}</span>
+                                                <div key={d.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-4 bg-white border border-gray-100 rounded-xl shadow-sm">
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="font-bold text-gray-900 uppercase truncate">{d.namaBarangSnapshot}</p>
+                                                        <div className="flex flex-wrap gap-2 mt-1">
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter shrink-0">Qty: {d.jumlah}</span>
+                                                            <span className="text-[10px] font-bold text-gray-400 bg-gray-100 px-2 py-0.5 rounded tracking-tighter shrink-0">@ {formatCurrency(d.hargaBeli)}</span>
                                                         </div>
                                                     </div>
-                                                    <span className="font-bold text-gray-700">{formatCurrency(d.subtotal)}</span>
+                                                    <span className="font-bold text-gray-700 shrink-0 self-end sm:self-auto border-t border-gray-100 pt-2 sm:border-t-0 sm:pt-0">{formatCurrency(d.subtotal)}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -1604,13 +1604,13 @@ export default function BeliPage() {
 
                             {/* Barang */}
                             <div className="card shadow-sm border border-gray-100 bg-white">
-                                <div className="flex items-center justify-between mb-4">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
                                     <div className="flex items-center gap-3">
                                         <p className="text-xs font-black text-gray-800 tracking-widest uppercase">Daftar Barang</p>
                                         <span className="text-[10px] font-bold bg-green-100 text-green-700 px-3 py-1 rounded-full uppercase tracking-wider">{formBarang.length} item</span>
                                     </div>
                                     <button onClick={() => setShowBarangModal(true)}
-                                        className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-95">
+                                        className="self-start sm:self-auto px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg flex items-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-95">
                                         <PlusIcon className="h-4 w-4" /> Tambah Barang
                                     </button>
                                 </div>
@@ -1622,18 +1622,18 @@ export default function BeliPage() {
                                 ) : (
                                     <div className="space-y-3">
                                         {formBarang.map((b, idx) => (
-                                            <div key={idx} className="flex items-center justify-between p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow group">
-                                                <div className="flex items-start gap-4">
+                                            <div key={idx} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 bg-white border border-gray-100 rounded-xl shadow-sm hover:shadow-md transition-shadow group">
+                                                <div className="flex items-start gap-4 min-w-0 flex-1">
                                                     <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center shrink-0 border border-green-100">
                                                         <svg className="w-5 h-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                                                     </div>
-                                                    <div>
-                                                        <p className="font-bold text-gray-900 text-sm uppercase tracking-wide">{b.namaBarang}</p>
-                                                        <p className="text-[11px] font-medium text-gray-500">{b.kodeBarang}</p>
+                                                    <div className="min-w-0">
+                                                        <p className="font-bold text-gray-900 text-sm uppercase tracking-wide truncate">{b.namaBarang}</p>
+                                                        <p className="text-[11px] font-medium text-gray-500 truncate">{b.kodeBarang}</p>
                                                         <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaBeli)} {b.satuan ? `/ ${b.satuan}` : '/ pcs'}</p>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-6">
+                                                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-gray-100 pt-3 pl-[52px] sm:border-t-0 sm:pt-0 sm:pl-0">
                                                     <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
                                                         <button
                                                             onClick={() => {
@@ -1656,9 +1656,9 @@ export default function BeliPage() {
                                                             className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
                                                         >+</button>
                                                     </div>
-                                                    <span className="font-black text-green-600 text-base w-28 text-right">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
+                                                    <span className="font-black text-green-600 text-base min-w-[5rem] text-right">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
                                                     <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
-                                                        className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-0 group-hover:opacity-100">
+                                                        className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                                                         <TrashIcon className="h-5 w-5" />
                                                     </button>
                                                 </div>
