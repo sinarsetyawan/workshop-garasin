@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -41,6 +43,7 @@ export default function MasterBarangPage() {
   const [supplierList, setSupplierList] = useState<Supplier[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'AKTIF' | 'NON_AKTIF'>('');
@@ -168,6 +171,49 @@ export default function MasterBarangPage() {
     }
     return '-';
   };
+
+  // ─── Export Excel ───────────────────────────────────────────────────────────
+
+  const handleExportExcel = useCallback(async () => {
+    try {
+      setIsExporting(true);
+      const all: Barang[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const res = await barangApi.getAllMaster({
+          page, perPage: 500, search: searchTerm, status: statusFilter,
+        });
+        const resData = res.data;
+        const items: Barang[] = resData?.data ?? [];
+        all.push(...items);
+        hasNext = resData?.hasNext ?? false;
+        page += 1;
+      }
+
+      const rows = all.map(item => ({
+        'Kode Barang': item.kodeBarang,
+        'Nama Barang': item.namaBarangMaster ?? item.namaBarang,
+        Kategori: decodeKategori(item.kategoriId, item.kategoriNama),
+        'Harga Beli Master': item.hargaBeliMaster ?? item.hargaBeli,
+        'Harga Jual Master': item.hargaJualMaster ?? item.hargaJual,
+        Supplier: decodeSupplier(item.supplierId, item.supplierNama),
+        'Status Master': item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif',
+        'Status Cabang': item.statusCabang === 'AKTIF' ? 'Aktif' : item.statusCabang === 'NON_AKTIF' ? 'Non-aktif' : 'Belum ada di cabang',
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Master Barang');
+      const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([buffer], { type: 'application/octet-stream' });
+      saveAs(blob, 'master-barang.xlsx');
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengekspor data');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [searchTerm, statusFilter]);
 
   // ─── Form ───────────────────────────────────────────────────────────────────
 
@@ -389,6 +435,14 @@ export default function MasterBarangPage() {
                   Cetak Label ({selectedIds.size})
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting || isLoading}
+                className="btn-secondary flex items-center"
+              >
+                {isExporting ? 'Mengekspor...' : 'Export Excel'}
+              </button>
               {canCreate && (
                 <button
                   onClick={() => {

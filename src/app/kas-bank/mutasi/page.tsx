@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { akunKasApi, mutasiKasApi } from '@/lib/api';
@@ -20,6 +22,7 @@ export default function MutasiKasPage() {
   const [summary, setSummary] = useState<ArusKasSummary | null>(null);
   const [akunList, setAkunList] = useState<AkunKas[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [akunFilter, setAkunFilter] = useState('');
   const [arahFilter, setArahFilter] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -71,13 +74,70 @@ export default function MutasiKasPage() {
   const arahBadge = (a: string) => ARAH_KAS_BADGE_CONFIG[a] ?? { label: a, className: 'bg-gray-100 text-gray-700' };
   const statusBadge = (s: string) => MUTASI_STATUS_BADGE_CONFIG[s] ?? { label: s, className: 'bg-gray-100 text-gray-700' };
 
+  const handleExportExcel = useCallback(async () => {
+    try {
+      setIsExporting(true);
+      const all: MutasiKas[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const res = await mutasiKasApi.getAll({
+          page, perPage: 500,
+          akunKasId: akunFilter ? Number(akunFilter) : undefined,
+          arah: arahFilter || undefined,
+          startDate: startDate || undefined, endDate: endDate || undefined,
+        });
+        const d = (res as any)?.data;
+        const items: MutasiKas[] = d?.data ?? [];
+        all.push(...items);
+        hasNext = d?.hasNext ?? false;
+        page += 1;
+      }
+
+      const rows = all.map(m => ({
+        Tanggal: formatDateTime(m.tanggal),
+        Akun: m.akunKasNama || '-',
+        Kategori: m.kategoriKasNama || '-',
+        Referensi: m.referensiTipe || '-',
+        Keterangan: m.keterangan || '-',
+        Arah: arahBadge(m.arah).label,
+        Nominal: m.arah === 'KELUAR' ? -m.nominal : m.nominal,
+        'Saldo Sesudah': m.saldoSesudah,
+        Oleh: m.createdByNama || (m.createdBy ? `User #${m.createdBy}` : '-'),
+        Status: statusBadge(m.status).label,
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Mutasi Kas');
+      const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([buffer], { type: 'application/octet-stream' });
+      const period = startDate || endDate ? `${startDate || 'awal'}_${endDate || 'akhir'}` : 'semua';
+      saveAs(blob, `mutasi-kas_${period}.xlsx`);
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengekspor data');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [akunFilter, arahFilter, startDate, endDate]);
+
   return (
     <ProtectedRoute>
       <Layout>
         <div className="space-y-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Mutasi &amp; Arus Kas</h1>
-            <p className="text-gray-600">Ledger seluruh perubahan saldo kas & bank.</p>
+          <div className="flex items-start justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Mutasi &amp; Arus Kas</h1>
+              <p className="text-gray-600">Ledger seluruh perubahan saldo kas & bank.</p>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={isExporting || isLoading}
+              onClick={handleExportExcel}
+            >
+              {isExporting ? 'Mengekspor...' : 'Export Excel'}
+            </button>
           </div>
 
           {/* Summary cards */}

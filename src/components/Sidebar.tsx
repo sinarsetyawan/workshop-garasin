@@ -60,7 +60,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         id: p.id,
         namaPerusahaan: p.nama_perusahaan ?? p.namaPerusahaan ?? '',
       })));
-    } catch { /* silent */ } finally {
+    } catch (err) {
+      console.error('Gagal memuat daftar perusahaan untuk switcher:', err);
+    } finally {
       setLoadingPerusahaan(false);
     }
   }, [isSuperAdmin]);
@@ -80,7 +82,9 @@ const Sidebar = ({ isOpen, onClose, isMinimized, onToggleMinimize }: SidebarProp
         namaCabang: c.nama_cabang ?? c.namaCabang ?? '',
         kodeCabang: c.kode_cabang ?? c.kodeCabang,
       })));
-    } catch { /* silent */ } finally {
+    } catch (err) {
+      console.error('Gagal memuat daftar cabang untuk switcher:', err);
+    } finally {
       setLoadingCabang(false);
     }
   }, [isOwner]);

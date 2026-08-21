@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -37,6 +39,7 @@ export default function MasterLayananPage() {
 
   const [layananList, setLayananList] = useState<Layanan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [inputSearch, setInputSearch] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | '1' | '0'>('');
@@ -102,6 +105,45 @@ export default function MasterLayananPage() {
     setShowModal(false);
   };
 
+  const handleExportExcel = useCallback(async () => {
+    try {
+      setIsExporting(true);
+      const all: Layanan[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const res = await layananApi.getAllMaster({
+          page, perPage: 500, search: searchTerm, status: statusFilter,
+        });
+        const resData = res.data;
+        const items: Layanan[] = resData?.data ?? [];
+        all.push(...items);
+        hasNext = resData?.hasNext ?? false;
+        page += 1;
+      }
+
+      const rows = all.map(item => ({
+        'Kode Layanan': item.kodeLayanan,
+        'Nama Layanan': item.namaLayananMaster ?? item.namaLayanan,
+        'Durasi Master (menit)': item.durasiMaster ?? item.durasi,
+        'Harga Master': item.hargaLayananMaster ?? item.hargaLayanan,
+        'Status Master': item.statusLayanan === '1' ? 'Aktif' : 'Non-aktif',
+        'Status Cabang': item.statusCabang === 'AKTIF' ? 'Aktif' : item.statusCabang === 'NON_AKTIF' ? 'Non-aktif' : 'Belum ada',
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Master Layanan');
+      const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([buffer], { type: 'application/octet-stream' });
+      saveAs(blob, 'master-layanan.xlsx');
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengekspor data');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [searchTerm, statusFilter]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -164,12 +206,22 @@ export default function MasterLayananPage() {
               <h1 className="text-2xl font-bold text-gray-900">Master Layanan</h1>
               <p className="text-gray-600">Kelola katalog layanan master (kode SV) lintas cabang</p>
             </div>
-            {canCreate && (
-              <button onClick={() => setShowModal(true)} className="btn-primary flex items-center">
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Master
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting || isLoading}
+                className="btn-secondary flex items-center"
+              >
+                {isExporting ? 'Mengekspor...' : 'Export Excel'}
               </button>
-            )}
+              {canCreate && (
+                <button onClick={() => setShowModal(true)} className="btn-primary flex items-center">
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Tambah Master
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">

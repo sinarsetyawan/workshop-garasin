@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from 'react';
+import * as XLSX from 'xlsx';
+import { saveAs } from 'file-saver';
 import { transaksiBarangApi } from '@/lib/api';
 import Breadcrumb from '@/components/Breadcrumbs/Breadcrumb';
 import Layout from '@/components/Layout';
@@ -36,6 +38,7 @@ interface PaginationInfo {
 const TransaksiBarangPage = () => {
   const [items, setItems] = useState<TransaksiBarang[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [pagination, setPagination] = useState<PaginationInfo>({
     currentPage: 1,
     perPage: 10,
@@ -137,6 +140,51 @@ const TransaksiBarangPage = () => {
     });
   };
 
+  const handleExportExcel = useCallback(async () => {
+    try {
+      setIsExporting(true);
+      const all: TransaksiBarang[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const res = await transaksiBarangApi.getAll({
+          page, perPage: 500,
+          search: searchTerm || undefined,
+          startDate: tanggalDari || undefined,
+          endDate: tanggalSampai || undefined,
+        });
+        const resData = (res as any)?.data;
+        const list: TransaksiBarang[] = resData?.data ?? [];
+        all.push(...list);
+        hasNext = resData?.hasNext ?? false;
+        page += 1;
+      }
+
+      const rows = all.map(item => ({
+        Tanggal: formatDate(item.tanggalKeluar),
+        'Kode Barang': item.kodeBarang,
+        'Nama Barang': item.namaBarang,
+        Jumlah: item.jumlah,
+        Satuan: item.satuan,
+        'Harga Satuan': item.hargaJual ?? item.hargaSatuan ?? 0,
+        'Total Harga': item.totalHarga,
+        'Kode Transaksi': item.kodeTransaksi,
+        Keterangan: item.keterangan || '-',
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Transaksi Barang');
+      const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([buffer], { type: 'application/octet-stream' });
+      saveAs(blob, 'transaksi-barang.xlsx');
+    } catch (err: any) {
+      showError(err.message || 'Gagal mengekspor data');
+    } finally {
+      setIsExporting(false);
+    }
+  }, [searchTerm, tanggalDari, tanggalSampai]);
+
   return (
     <ProtectedRoute>
       <Layout>
@@ -203,6 +251,14 @@ const TransaksiBarangPage = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                 </svg>
                 Muat ulang
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting || loading}
+                className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isExporting ? 'Mengekspor...' : 'Export Excel'}
               </button>
             </div>
           </div>
