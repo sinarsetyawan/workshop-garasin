@@ -1633,8 +1633,8 @@ export default function BeliPage() {
                                                         <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaBeli)} {b.satuan ? `/ ${b.satuan}` : '/ pcs'}</p>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-gray-100 pt-3 pl-[52px] sm:border-t-0 sm:pt-0 sm:pl-0">
-                                                    <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
+                                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3 shrink-0 border-t border-gray-100 pt-3 pl-[52px] sm:border-t-0 sm:pt-0 sm:pl-0">
+                                                    <div className="flex items-center self-start bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
                                                         <button
                                                             onClick={() => {
                                                                 const newVal = Math.max(1, b.jumlah - 1);
@@ -1656,11 +1656,13 @@ export default function BeliPage() {
                                                             className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
                                                         >+</button>
                                                     </div>
-                                                    <span className="font-black text-green-600 text-base min-w-[5rem] text-right">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
-                                                    <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
-                                                        className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                                                        <TrashIcon className="h-5 w-5" />
-                                                    </button>
+                                                    <div className="flex items-center justify-end gap-3">
+                                                        <span className="font-black text-green-600 text-base sm:min-w-[5rem] text-right">{formatCurrency(b.hargaBeli * b.jumlah)}</span>
+                                                        <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
+                                                            className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                                                            <TrashIcon className="h-5 w-5" />
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))}

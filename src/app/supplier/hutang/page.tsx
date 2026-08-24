@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Layout from '@/components/Layout';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,6 +10,13 @@ import { showSuccess, showError } from '@/lib/toast';
 import { formatNumber } from '@/lib/format';
 import { MagnifyingGlassIcon, EyeIcon, PlusIcon } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import AppSelect from '@/components/ui/AppSelect';
+
+const METODE_PEMBAYARAN_OPTIONS = [
+  { value: 'TUNAI', label: '💵 Tunai' },
+  { value: 'TRANSFER', label: '🏦 Transfer' },
+  { value: 'QRIS', label: '📱 QRIS' },
+];
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -174,6 +181,17 @@ export default function HutangSupplierPage() {
       })
       .catch(() => { /* fallback: dropdown rekening kosong */ });
   }, []);
+
+  const rekeningOptions = useMemo(
+    () => [
+      { value: '', label: '— Pilih rekening —' },
+      ...akunBankList.map(a => ({
+        value: String(a.id),
+        label: `${a.nama}${a.nomorRekening ? ` — ${a.nomorRekening}` : ''}${a.atasNama ? ` (a.n. ${a.atasNama})` : ''}`,
+      })),
+    ],
+    [akunBankList],
+  );
 
   // ─── Angsuran ────────────────────────────────────────────────────────────────
 
@@ -613,31 +631,22 @@ export default function HutangSupplierPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Metode Pembayaran <span className="text-red-500">*</span></label>
-                  <select
-                    className="input-field"
+                  <AppSelect
                     value={angsuranForm.metodePembayaran}
-                    onChange={e => setAngsuranForm(prev => ({ ...prev, metodePembayaran: e.target.value, akunKasId: e.target.value === 'TUNAI' ? null : prev.akunKasId }))}
-                  >
-                    <option value="TUNAI">💵 Tunai</option>
-                    <option value="TRANSFER">🏦 Transfer</option>
-                    <option value="QRIS">📱 QRIS</option>
-                  </select>
+                    onChange={(v) => setAngsuranForm(prev => ({ ...prev, metodePembayaran: v, akunKasId: v === 'TUNAI' ? null : prev.akunKasId }))}
+                    options={METODE_PEMBAYARAN_OPTIONS}
+                    aria-label="Metode pembayaran"
+                  />
                 </div>
                 {(angsuranForm.metodePembayaran === 'TRANSFER' || angsuranForm.metodePembayaran === 'QRIS') && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Rekening Sumber <span className="text-red-500">*</span></label>
-                    <select
-                      className="input-field"
-                      value={angsuranForm.akunKasId ?? ''}
-                      onChange={e => setAngsuranForm(prev => ({ ...prev, akunKasId: e.target.value ? Number(e.target.value) : null }))}
-                    >
-                      <option value="">— Pilih rekening —</option>
-                      {akunBankList.map(a => (
-                        <option key={a.id} value={a.id}>
-                          {a.nama}{a.nomorRekening ? ` — ${a.nomorRekening}` : ''}{a.atasNama ? ` (a.n. ${a.atasNama})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    <AppSelect
+                      value={angsuranForm.akunKasId != null ? String(angsuranForm.akunKasId) : ''}
+                      onChange={(v) => setAngsuranForm(prev => ({ ...prev, akunKasId: v ? Number(v) : null }))}
+                      options={rekeningOptions}
+                      aria-label="Rekening sumber"
+                    />
                     {akunBankList.length === 0 && (
                       <p className="text-[11px] text-red-500 mt-1 font-semibold">Belum ada rekening (akun BANK) aktif. Tambahkan di menu Kas &amp; Bank.</p>
                     )}

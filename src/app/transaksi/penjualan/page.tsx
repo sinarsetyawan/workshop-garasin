@@ -311,13 +311,30 @@ export default function JualPage() {
     const items = formBarang.map(b => ({ targetType: 'PRODUCT', refId: b.barangId, qty: b.jumlah, harga: b.hargaJual }));
     if (items.length === 0) {
       setClaimablePromos([]);
+      if (claimedPromo) {
+        clearPromo();
+        showError('Promo dihapus karena keranjang kosong');
+      }
       return;
     }
     const pelangganId = editingPenjualan?.pelangganId ?? selectedPelanggan?.id ?? null;
     setIsLoadingClaimable(true);
     try {
       const res = await promoApi.evaluasi({ pelangganId, items });
-      setClaimablePromos(((res as any)?.data ?? []) as PromoValid[]);
+      const list = ((res as any)?.data ?? []) as PromoValid[];
+      setClaimablePromos(list);
+      // Re-sinkronkan nominal promo yang sedang aktif dengan hasil evaluasi
+      // keranjang terbaru — supaya nominal tidak "nyangkut" di nilai lama
+      // saat qty barang berubah.
+      if (claimedPromo) {
+        const match = list.find(p => (kodePromo ? p.kode === kodePromo : p.nama === claimedPromo.nama));
+        if (match) {
+          setClaimedPromo({ nama: match.nama, discountAmount: Number(match.discountAmount) || 0 });
+        } else {
+          clearPromo();
+          showError('Promo tidak lagi berlaku untuk keranjang saat ini dan telah dihapus');
+        }
+      }
     } catch (err: any) {
       showError(err.message || 'Gagal memuat promo');
       setClaimablePromos([]);
@@ -348,6 +365,17 @@ export default function JualPage() {
     const t = setTimeout(() => setSearchTerm(inputSearch), 500);
     return () => clearTimeout(t);
   }, [inputSearch]);
+
+  // Recalculation promo saat qty/item keranjang berubah — evaluasi ulang ke
+  // backend supaya nominal promo tidak "nyangkut" di nilai lama.
+  // claimedPromo/kodePromo sengaja tidak masuk deps agar tidak infinite loop
+  // (effect ini sendiri yang men-set claimedPromo lewat loadClaimablePromos).
+  useEffect(() => {
+    if (!claimedPromo) return;
+    const t = setTimeout(() => { loadClaimablePromos(); }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formBarang]);
 
   // ─── Load Master Data ──────────────────────────────────────────────────────
 
@@ -1391,8 +1419,8 @@ export default function JualPage() {
                             <p className="text-[11px] font-medium text-gray-500 mt-1">{formatCurrency(b.hargaJual)} / {b.satuan}</p>
                           </div>
                         </div>
-                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 border-t border-gray-100 pt-3 pl-[52px] sm:border-t-0 sm:pt-0 sm:pl-0">
-                          <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-3 shrink-0 border-t border-gray-100 pt-3 pl-[52px] sm:border-t-0 sm:pt-0 sm:pl-0">
+                          <div className="flex items-center self-start bg-gray-50 border border-gray-200 rounded-lg p-0.5 shadow-sm">
                             <button
                               onClick={() => {
                                 const newVal = Math.max(1, b.jumlah - 1);
@@ -1416,11 +1444,13 @@ export default function JualPage() {
                               className="w-7 h-7 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:bg-gray-200 rounded-md transition-colors"
                             >+</button>
                           </div>
-                          <span className="font-black text-green-600 text-base min-w-[5rem] text-right">{formatCurrency(b.hargaJual * b.jumlah)}</span>
-                          <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
-                            className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
-                            <TrashIcon className="h-5 w-5" />
-                          </button>
+                          <div className="flex items-center justify-end gap-3">
+                            <span className="font-black text-green-600 text-base sm:min-w-[5rem] text-right">{formatCurrency(b.hargaJual * b.jumlah)}</span>
+                            <button onClick={() => setFormBarang(prev => prev.filter((_, i) => i !== idx))}
+                              className="p-1.5 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
+                              <TrashIcon className="h-5 w-5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ))}

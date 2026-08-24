@@ -24,6 +24,8 @@ import {
   MagnifyingGlassIcon,
   MegaphoneIcon,
 } from '@/components/Icons';
+import LayananSearchSelect from '@/components/LayananSearchSelect';
+import BarangSearchSelect from '@/components/BarangSearchSelect';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -47,6 +49,7 @@ const endOfDay = (d: string) => (d ? `${d}T23:59:59` : '');
 interface Option {
   id: number;
   label: string;
+  kode?: string;
 }
 
 interface FormState {
@@ -170,8 +173,8 @@ export default function PromoPage() {
       const layItems = (layRes as any)?.data?.data ?? [];
       const brgItems = (brgRes as any)?.data?.data ?? [];
       const cabItems = (cabRes as any)?.data?.data ?? [];
-      setLayananOptions(layItems.map((l: any) => ({ id: l.id, label: l.namaLayanan })));
-      setBarangOptions(brgItems.map((b: any) => ({ id: b.id, label: b.namaBarang })));
+      setLayananOptions(layItems.map((l: any) => ({ id: l.id, label: l.namaLayanan, kode: l.kodeLayanan })));
+      setBarangOptions(brgItems.map((b: any) => ({ id: b.id, label: b.namaBarang, kode: b.kodeBarang })));
       setCabangOptions(cabItems.map((c: any) => ({ id: c.id, label: c.nama_cabang })));
     } catch (err: any) {
       console.error('Error loading options:', err);
@@ -698,28 +701,28 @@ export default function PromoPage() {
                             ))}
                           </select>
                           {t.targetType === 'SERVICE' && (
-                            <select
-                              className="input-field flex-1"
-                              value={t.targetId ?? ''}
-                              onChange={e => updateTarget(i, { targetId: e.target.value ? Number(e.target.value) : null })}
-                            >
-                              <option value="">Pilih layanan...</option>
-                              {layananOptions.map(o => (
-                                <option key={o.id} value={o.id}>{o.label}</option>
-                              ))}
-                            </select>
+                            <div className="flex-1 min-w-0">
+                              <LayananSearchSelect
+                                value={t.targetId ? String(t.targetId) : ''}
+                                onChange={(id) => updateTarget(i, { targetId: id ? Number(id) : null })}
+                                selectedLabel={(() => {
+                                  const opt = layananOptions.find(o => o.id === t.targetId);
+                                  return opt ? `${opt.label}${opt.kode ? ` · ${opt.kode}` : ''}` : undefined;
+                                })()}
+                              />
+                            </div>
                           )}
                           {t.targetType === 'PRODUCT' && (
-                            <select
-                              className="input-field flex-1"
-                              value={t.targetId ?? ''}
-                              onChange={e => updateTarget(i, { targetId: e.target.value ? Number(e.target.value) : null })}
-                            >
-                              <option value="">Pilih barang...</option>
-                              {barangOptions.map(o => (
-                                <option key={o.id} value={o.id}>{o.label}</option>
-                              ))}
-                            </select>
+                            <div className="flex-1 min-w-0">
+                              <BarangSearchSelect
+                                value={t.targetId ? String(t.targetId) : ''}
+                                onChange={(id) => updateTarget(i, { targetId: id ? Number(id) : null })}
+                                selectedLabel={(() => {
+                                  const opt = barangOptions.find(o => o.id === t.targetId);
+                                  return opt ? `${opt.label}${opt.kode ? ` · ${opt.kode}` : ''}` : undefined;
+                                })()}
+                              />
+                            </div>
                           )}
                           {t.targetType === 'ALL_TRANSACTION' && <div className="flex-1" />}
                           <button
