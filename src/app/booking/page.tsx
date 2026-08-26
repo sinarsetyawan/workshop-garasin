@@ -1012,39 +1012,6 @@ export default function BookingPage() {
                               <div className="text-sm font-medium text-gray-900">{formatTanggal(item.tanggalBooking)}</div>
                             </div>
                           </div>
-                          <div className="flex space-x-1 items-center">
-                            {item.statusBooking === 'BOOKED' && (
-                              <button
-                                onClick={() => handleCheckin(item)}
-                                className="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
-                                title="Check-in"
-                              >
-                                Check-in
-                              </button>
-                            )}
-                            <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
-                              <PrinterIcon className="h-4 w-4" />
-                            </button>
-                            {hasBookingLayanan(item) && (
-                              <button
-                                onClick={() => setDetailBooking(item)}
-                                className="text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg p-2 transition-colors"
-                                title="Detail layanan"
-                              >
-                                <EyeIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                            {canUpdate && (
-                              <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
-                                <PencilIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                            {canDelete && item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
-                              <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors" title="Batalkan">
-                                <TrashIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                          </div>
                         </div>
 
                         <div className="space-y-2 mt-2 pt-2 border-t border-gray-50">
@@ -1066,6 +1033,40 @@ export default function BookingPage() {
                               </span>
                             )}
                           </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                          {item.statusBooking === 'BOOKED' && (
+                            <button
+                              onClick={() => handleCheckin(item)}
+                              className="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                              title="Check-in"
+                            >
+                              Check-in
+                            </button>
+                          )}
+                          <button onClick={() => handlePrint(item)} className="text-emerald-600 hover:bg-emerald-50 rounded-lg p-2 transition-colors" title="Cetak">
+                            <PrinterIcon className="h-4 w-4" />
+                          </button>
+                          {hasBookingLayanan(item) && (
+                            <button
+                              onClick={() => setDetailBooking(item)}
+                              className="text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg p-2 transition-colors"
+                              title="Detail layanan"
+                            >
+                              <EyeIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canUpdate && (
+                            <button onClick={() => handleEdit(item)} className="text-blue-600 hover:bg-blue-50 rounded-lg p-2 transition-colors">
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canDelete && item.statusBooking !== 'CANCEL' && item.statusBooking !== 'DONE' && (
+                            <button onClick={() => setDeleteConfirmId(item.id)} className="text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors" title="Batalkan">
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))

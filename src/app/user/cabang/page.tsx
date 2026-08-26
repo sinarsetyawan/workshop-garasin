@@ -606,18 +606,6 @@ export default function UserPage() {
                               <div className="text-xs text-gray-500">{item.email}</div>
                             </div>
                           </div>
-                          <div className="flex space-x-1">
-                            {canUpdate && canManageRow(item) && (
-                              <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
-                                <PencilIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                            {canDelete && canManageRow(item) && (
-                              <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
-                                <TrashIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                          </div>
                         </div>
                         <div className="space-y-1 pt-2 border-t border-gray-50">
                           <div className="flex justify-between text-xs text-gray-500">
@@ -638,6 +626,18 @@ export default function UserPage() {
                               {statusLabel(item.status)}
                             </span>
                           </div>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                          {canUpdate && canManageRow(item) && (
+                            <button onClick={() => handleEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canDelete && canManageRow(item) && (
+                            <button onClick={() => setDeleteConfirmId(item.id)} className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors">
+                              <TrashIcon className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))

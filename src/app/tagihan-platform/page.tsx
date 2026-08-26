@@ -11,6 +11,8 @@ import {
   TrashIcon,
   CurrencyDollarIcon,
   PrinterIcon,
+  ClockIcon,
+  ExclamationCircleIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
 import { showSuccess, showError } from '@/lib/toast';
@@ -192,6 +194,10 @@ export default function TagihanPlatformPage() {
   const [payingId, setPayingId] = useState<number | null>(null);
   const [payChoiceItem, setPayChoiceItem] = useState<TagihanPlatform | null>(null);
 
+  // Ringkasan tagihan belum lunas (pending + overdue), independen dari filter/paginasi tabel.
+  const [unpaidBills, setUnpaidBills] = useState<TagihanPlatform[]>([]);
+  const [isDueSummaryLoading, setIsDueSummaryLoading] = useState(true);
+
   // Printer thermal (hook bersama — mirror transaksi)
   const printer = useThermalPrinter();
 
@@ -301,6 +307,34 @@ export default function TagihanPlatformPage() {
     loadTagihan(1);
   }, [loadTagihan]);
 
+  // Ambil tagihan belum lunas (pending + overdue) untuk kartu ringkasan, terlepas dari filter tabel.
+  const loadDueSummary = useCallback(async () => {
+    setIsDueSummaryLoading(true);
+    try {
+      const [pendingRes, overdueRes] = await Promise.all([
+        tagihanPlatformApi.getAll({ status: 'pending', perPage: 50, page: 1 }),
+        tagihanPlatformApi.getAll({ status: 'overdue', perPage: 50, page: 1 }),
+      ]);
+      const pending: TagihanPlatform[] = (pendingRes as any)?.data?.data ?? [];
+      const overdue: TagihanPlatform[] = (overdueRes as any)?.data?.data ?? [];
+      const merged = [...overdue, ...pending].sort((a, b) => {
+        const da = a.jatuhTempo ? new Date(a.jatuhTempo).getTime() : Infinity;
+        const db = b.jatuhTempo ? new Date(b.jatuhTempo).getTime() : Infinity;
+        return da - db;
+      });
+      setUnpaidBills(merged);
+    } catch (err) {
+      console.error('Error loading ringkasan tagihan:', err);
+      setUnpaidBills([]);
+    } finally {
+      setIsDueSummaryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDueSummary();
+  }, [loadDueSummary]);
+
   // ─── Edit ───────────────────────────────────────────────────────────────────
 
   const openEdit = (item: TagihanPlatform) => {
@@ -340,6 +374,7 @@ export default function TagihanPlatformPage() {
       showSuccess('Tagihan berhasil diperbarui');
       closeEdit();
       await loadTagihan(pagination.currentPage);
+      await loadDueSummary();
     } catch (err: any) {
       showError(err.message || 'Terjadi kesalahan');
     } finally {
@@ -361,6 +396,7 @@ export default function TagihanPlatformPage() {
           ? pagination.currentPage - 1
           : pagination.currentPage;
       await loadTagihan(newPage);
+      await loadDueSummary();
     } catch (err: any) {
       showError(err.message || 'Gagal menghapus tagihan');
       setDeleteConfirmId(null);
@@ -389,6 +425,7 @@ export default function TagihanPlatformPage() {
       }
       // Refresh list agar paymentUrl/reference tersimpan tampil, lalu buka halaman bayar.
       await loadTagihan(pagination.currentPage);
+      await loadDueSummary();
       window.open(url, '_blank', 'noopener,noreferrer');
       setPayChoiceItem(null);
     } catch (err: any) {
@@ -426,6 +463,10 @@ export default function TagihanPlatformPage() {
 
   // ─── Render ─────────────────────────────────────────────────────────────────
 
+  const totalOutstanding = unpaidBills.reduce((s, b) => s + toNumber(b.totalFeePlatform), 0);
+  const mostUrgent = unpaidBills[0];
+  const otherUnpaidCount = Math.max(unpaidBills.length - 1, 0);
+
   return (
     <ProtectedRoute>
       <Layout>
@@ -451,6 +492,65 @@ export default function TagihanPlatformPage() {
               </p>
             </div>
           )}
+
+          {/* Ringkasan tagihan saat ini yang harus dibayarkan */}
+          {isDueSummaryLoading ? (
+            <div className="card">
+              <div className="loading-spinner mx-auto"></div>
+            </div>
+          ) : mostUrgent ? (
+            <div
+              className={`card border ${mostUrgent.status?.toLowerCase() === 'overdue'
+                ? 'bg-red-50 border-red-200'
+                : 'bg-amber-50 border-amber-200'
+                }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    {mostUrgent.status?.toLowerCase() === 'overdue' ? (
+                      <ExclamationCircleIcon className="h-5 w-5 text-red-600" />
+                    ) : (
+                      <ClockIcon className="h-5 w-5 text-amber-600" />
+                    )}
+                    <h2 className="text-sm font-semibold text-gray-800">Tagihan Saat Ini</h2>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusBadgeClass(mostUrgent.status)}`}>
+                      {statusLabel(mostUrgent.status)}
+                    </span>
+                  </div>
+                  <p className="text-2xl font-bold text-gray-900">{formatCurrency(totalOutstanding)}</p>
+                  <p className="text-xs text-gray-600 mt-1">
+                    {mostUrgent.invoiceNumber || '-'} · {formatPeriode(mostUrgent.periodeBulan, mostUrgent.periodeTahun)}
+                    {' '}· Jatuh tempo {formatDate(mostUrgent.jatuhTempo)}
+                  </p>
+                  {otherUnpaidCount > 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      +{otherUnpaidCount} tagihan lain menunggu pembayaran
+                    </p>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => openDetail(mostUrgent)}
+                    className="btn-secondary whitespace-nowrap"
+                  >
+                    Lihat Rincian
+                  </button>
+                  <button
+                    onClick={() => handlePay(mostUrgent)}
+                    disabled={payingId === mostUrgent.id}
+                    className="btn-primary whitespace-nowrap disabled:opacity-50"
+                  >
+                    {payingId === mostUrgent.id
+                      ? 'Memproses...'
+                      : mostUrgent.paymentUrl
+                        ? 'Lanjutkan Pembayaran'
+                        : 'Bayar Sekarang'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           {/* Filter */}
           <div className="card grid grid-cols-1 md:grid-cols-4 gap-3">

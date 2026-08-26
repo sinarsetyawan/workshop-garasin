@@ -672,50 +672,6 @@ export default function BarangPage() {
                                 </p>
                               </div>
                             </div>
-                            <div className="flex shrink-0 space-x-1">
-                              <button
-                                onClick={() => openPrintModal([item])}
-                                className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
-                                title="Cetak Label"
-                              >
-                                <PrinterIcon className="h-4 w-4" />
-                              </button>
-                              {canUpdate && (
-                                <button
-                                  onClick={() => setStokCabangItem(item)}
-                                  className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
-                                  title="Stok per Cabang"
-                                >
-                                  <CubeIcon className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canUpdate && (
-                                <button
-                                  onClick={() => handleEdit(item)}
-                                  className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
-                                >
-                                  <PencilIcon className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canUpdate && item.statusCabang === 'NON_AKTIF' && (
-                                <button
-                                  onClick={() => handleActivate(item.id)}
-                                  className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
-                                  title="Aktifkan di cabang ini"
-                                >
-                                  <CheckCircleIcon className="h-4 w-4" />
-                                </button>
-                              )}
-                              {canDelete && item.statusCabang === 'AKTIF' && (
-                                <button
-                                  onClick={() => setDeleteConfirmId(item.id)}
-                                  className="text-red-600 hover:bg-red-50 focus:bg-red-50 rounded-lg p-2 transition-colors"
-                                  title="Nonaktifkan di cabang ini"
-                                >
-                                  <TrashIcon className="h-4 w-4" />
-                                </button>
-                              )}
-                            </div>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2 text-sm mt-3 pt-3 border-t border-gray-50">
@@ -757,6 +713,51 @@ export default function BarangPage() {
                                 Master: {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
                               </span>
                             </div>
+                          </div>
+
+                          <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                            <button
+                              onClick={() => openPrintModal([item])}
+                              className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
+                              title="Cetak Label"
+                            >
+                              <PrinterIcon className="h-4 w-4" />
+                            </button>
+                            {canUpdate && (
+                              <button
+                                onClick={() => setStokCabangItem(item)}
+                                className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
+                                title="Stok per Cabang"
+                              >
+                                <CubeIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canUpdate && (
+                              <button
+                                onClick={() => handleEdit(item)}
+                                className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canUpdate && item.statusCabang === 'NON_AKTIF' && (
+                              <button
+                                onClick={() => handleActivate(item.id)}
+                                className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
+                                title="Aktifkan di cabang ini"
+                              >
+                                <CheckCircleIcon className="h-4 w-4" />
+                              </button>
+                            )}
+                            {canDelete && item.statusCabang === 'AKTIF' && (
+                              <button
+                                onClick={() => setDeleteConfirmId(item.id)}
+                                className="text-red-600 hover:bg-red-50 focus:bg-red-50 rounded-lg p-2 transition-colors"
+                                title="Nonaktifkan di cabang ini"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

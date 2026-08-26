@@ -351,13 +351,13 @@ export default function OperasionalKhususPage() {
                       const dow = d.getDay();
                       const isoDow = dow === 0 ? 7 : dow;
                       return (
-                        <div key={item.id} className="flex items-center justify-between border border-red-100 bg-red-50 rounded-lg px-3 py-2">
+                        <div key={item.id} className="flex items-center justify-between flex-wrap gap-2 border border-red-100 bg-red-50 rounded-lg px-3 py-2">
                           <div>
                             <span className="text-sm font-semibold text-red-800">{item.tanggal}</span>
                             <span className="text-xs text-red-600 ml-2">{HARI_LABELS[isoDow]}</span>
                             {item.keterangan && <p className="text-xs text-gray-600 mt-0.5">{item.keterangan}</p>}
                           </div>
-                          <div className="flex gap-1">
+                          <div className="flex gap-1 shrink-0">
                             {canUpdate && (
                               <button onClick={() => openEdit(item)} className="p-1.5 text-blue-600 hover:bg-white rounded-lg">
                                 <PencilIcon className="h-4 w-4" />

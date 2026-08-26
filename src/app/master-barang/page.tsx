@@ -653,33 +653,6 @@ export default function MasterBarangPage() {
                               </p>
                             </div>
                           </div>
-                          <div className="flex shrink-0 space-x-1">
-                            <button
-                              onClick={() => openPrintModal([item])}
-                              className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
-                              title="Cetak Label"
-                            >
-                              <PrinterIcon className="h-4 w-4" />
-                            </button>
-                            {canUpdate && (
-                              <button
-                                onClick={() => setStokCabangItem(item)}
-                                className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
-                                title="Stok per Cabang"
-                              >
-                                <CubeIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                            {canUpdate && (
-                              <button
-                                onClick={() => handleEdit(item)}
-                                className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
-                                title="Edit Master"
-                              >
-                                <PencilIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                          </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 text-sm mt-3 pt-3 border-t border-gray-50">
@@ -722,6 +695,34 @@ export default function MasterBarangPage() {
                           >
                             Master: {item.status === 'AKTIF' ? 'Aktif' : 'Non-aktif'}
                           </span>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-3 mt-2 border-t border-gray-50">
+                          <button
+                            onClick={() => openPrintModal([item])}
+                            className="text-gray-600 hover:bg-gray-100 focus:bg-gray-100 rounded-lg p-2 transition-colors"
+                            title="Cetak Label"
+                          >
+                            <PrinterIcon className="h-4 w-4" />
+                          </button>
+                          {canUpdate && (
+                            <button
+                              onClick={() => setStokCabangItem(item)}
+                              className="text-emerald-600 hover:bg-emerald-50 focus:bg-emerald-50 rounded-lg p-2 transition-colors"
+                              title="Stok per Cabang"
+                            >
+                              <CubeIcon className="h-4 w-4" />
+                            </button>
+                          )}
+                          {canUpdate && (
+                            <button
+                              onClick={() => handleEdit(item)}
+                              className="text-blue-600 hover:bg-blue-50 focus:bg-blue-50 rounded-lg p-2 transition-colors"
+                              title="Edit Master"
+                            >
+                              <PencilIcon className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))
