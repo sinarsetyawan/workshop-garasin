@@ -39,7 +39,6 @@ import {
   SITE_URL,
   WA_LINK,
   APP_PLAYSTORE_URL,
-  APP_APPSTORE_URL,
 } from '@/lib/site';
 
 /**
@@ -497,15 +496,13 @@ export default function Home() {
                 <DevicePhoneMobileIcon className="h-5 w-5" aria-hidden="true" />
                 Unduh di Play Store
               </a>
-              <a
-                href={APP_APPSTORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/30 px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+              <span
+                aria-disabled="true"
+                className="inline-flex cursor-not-allowed items-center justify-center gap-2.5 rounded-xl border border-white/20 px-5 py-3.5 text-sm font-semibold text-white/50"
               >
                 <DevicePhoneMobileIcon className="h-5 w-5" aria-hidden="true" />
-                Unduh di App Store
-              </a>
+                Segera Hadir di App Store
+              </span>
             </div>
           </Reveal>
 
