@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Modal from '@/components/ui/Modal';
 import FormField from '@/components/ui/FormField';
 import { showSuccess, showError } from '@/lib/toast';
@@ -23,22 +23,46 @@ interface PrintLabelModalProps {
   items: Barang[];
 }
 
+/**
+ * Input angka yang menyimpan teks mentah selama diketik, supaya user bebas
+ * menghapus/mengganti isi field. Clamp hanya jalan saat blur & saat nilai dibaca —
+ * kalau di-clamp tiap keystroke, blok "40" lalu ketik "30" jadi "100" (3 → 10 → 100).
+ */
+function useNumberField(fallback: number, min: number, max: number, mode: 'int' | 'float' = 'int') {
+  const [text, setText] = useState(String(fallback));
+  const clamp = useCallback((n: number) => Math.min(max, Math.max(min, n)), [min, max]);
+  const raw = mode === 'int' ? parseInt(text, 10) : parseFloat(text);
+  const value = Number.isFinite(raw) ? clamp(raw) : fallback;
+  return {
+    text,
+    value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setText(e.target.value),
+    // Normalisasi tampilan setelah user selesai mengetik.
+    onBlur: () => setText(String(value)),
+    // Set nilai dari luar (mis. load config tersimpan).
+    set: useCallback((n: number) => setText(String(clamp(n))), [clamp]),
+  };
+}
+
 export default function PrintLabelModal({ open, onClose, items }: PrintLabelModalProps) {
-  const [copies, setCopies] = useState(1);
+  const copies = useNumberField(1, 1, 999);
   const [labelType, setLabelType] = useState<LabelType>('qr');
-  const [labelHeightMm, setLabelHeightMm] = useState(DEFAULT_LABEL_OPTIONS.labelHeightMm);
-  const [labelWidthMm, setLabelWidthMm] = useState(DEFAULT_LABEL_OPTIONS.labelWidthMm);
-  const [columns, setColumns] = useState(DEFAULT_LABEL_OPTIONS.columns);
+  const labelHeight = useNumberField(DEFAULT_LABEL_OPTIONS.labelHeightMm, 10, 100);
+  const labelWidth = useNumberField(DEFAULT_LABEL_OPTIONS.labelWidthMm, 10, 80);
+  const columns = useNumberField(DEFAULT_LABEL_OPTIONS.columns, 1, 3);
   const [showKode, setShowKode] = useState(true);
   const [showNama, setShowNama] = useState(true);
   const [showHarga, setShowHarga] = useState(true);
   const [codeSource, setCodeSource] = useState<'internal' | 'barcode'>('internal');
-  const [marginTopMm, setMarginTopMm] = useState(DEFAULT_LABEL_OPTIONS.marginTopMm);
-  const [marginRightMm, setMarginRightMm] = useState(DEFAULT_LABEL_OPTIONS.marginRightMm);
-  const [marginBottomMm, setMarginBottomMm] = useState(DEFAULT_LABEL_OPTIONS.marginBottomMm);
-  const [marginLeftMm, setMarginLeftMm] = useState(DEFAULT_LABEL_OPTIONS.marginLeftMm);
+  const marginTop = useNumberField(DEFAULT_LABEL_OPTIONS.marginTopMm, 0, 10, 'float');
+  const marginRight = useNumberField(DEFAULT_LABEL_OPTIONS.marginRightMm, 0, 10, 'float');
+  const marginBottom = useNumberField(DEFAULT_LABEL_OPTIONS.marginBottomMm, 0, 10, 'float');
+  const marginLeft = useNumberField(DEFAULT_LABEL_OPTIONS.marginLeftMm, 0, 10, 'float');
 
-  const clampMargin = (value: number) => Math.min(10, Math.max(0, value));
+  const setMarginTop = marginTop.set;
+  const setMarginRight = marginRight.set;
+  const setMarginBottom = marginBottom.set;
+  const setMarginLeft = marginLeft.set;
 
   useEffect(() => {
     if (!open) return;
@@ -46,30 +70,30 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
       const saved = localStorage.getItem(LABEL_MARGIN_STORAGE_KEY);
       if (!saved) return;
       const cfg = JSON.parse(saved) as Partial<LabelOptions>;
-      if (typeof cfg.marginTopMm === 'number') setMarginTopMm(clampMargin(cfg.marginTopMm));
-      if (typeof cfg.marginRightMm === 'number') setMarginRightMm(clampMargin(cfg.marginRightMm));
-      if (typeof cfg.marginBottomMm === 'number') setMarginBottomMm(clampMargin(cfg.marginBottomMm));
-      if (typeof cfg.marginLeftMm === 'number') setMarginLeftMm(clampMargin(cfg.marginLeftMm));
+      if (typeof cfg.marginTopMm === 'number') setMarginTop(cfg.marginTopMm);
+      if (typeof cfg.marginRightMm === 'number') setMarginRight(cfg.marginRightMm);
+      if (typeof cfg.marginBottomMm === 'number') setMarginBottom(cfg.marginBottomMm);
+      if (typeof cfg.marginLeftMm === 'number') setMarginLeft(cfg.marginLeftMm);
     } catch { /* ignore */ }
-  }, [open]);
+  }, [open, setMarginTop, setMarginRight, setMarginBottom, setMarginLeft]);
 
   const hasAnyBarcode = items.some(it => (it.barcodes?.length ?? 0) > 0);
 
   const printer = useThermalPrinter();
 
-  const totalLabels = items.length * copies;
-  const canPrint = items.length > 0 && copies >= 1 && !printer.isPrinting;
+  const totalLabels = items.length * copies.value;
+  const canPrint = items.length > 0 && !printer.isPrinting;
 
   const buildOptions = (): LabelOptions => ({
     type: labelType,
-    copiesPerItem: copies,
-    columns,
-    labelWidthMm,
-    labelHeightMm,
-    marginTopMm,
-    marginRightMm,
-    marginBottomMm,
-    marginLeftMm,
+    copiesPerItem: copies.value,
+    columns: columns.value,
+    labelWidthMm: labelWidth.value,
+    labelHeightMm: labelHeight.value,
+    marginTopMm: marginTop.value,
+    marginRightMm: marginRight.value,
+    marginBottomMm: marginBottom.value,
+    marginLeftMm: marginLeft.value,
     showKode,
     showNama,
     showHarga,
@@ -78,7 +102,12 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
   const saveMarginConfig = () => {
     localStorage.setItem(
       LABEL_MARGIN_STORAGE_KEY,
-      JSON.stringify({ marginTopMm, marginRightMm, marginBottomMm, marginLeftMm }),
+      JSON.stringify({
+        marginTopMm: marginTop.value,
+        marginRightMm: marginRight.value,
+        marginBottomMm: marginBottom.value,
+        marginLeftMm: marginLeft.value,
+      }),
     );
   };
 
@@ -201,26 +230,29 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
           <div className="grid grid-cols-3 gap-3">
             <FormField label="Lebar (mm)" htmlFor="labelWidth">
               <input
-                type="number" id="labelWidth" min={20} max={80}
+                type="number" id="labelWidth" min={10} max={80}
                 className="input-field"
-                value={labelWidthMm}
-                onChange={e => setLabelWidthMm(Math.max(10, parseInt(e.target.value) || 40))}
+                value={labelWidth.text}
+                onChange={labelWidth.onChange}
+                onBlur={labelWidth.onBlur}
               />
             </FormField>
             <FormField label="Tinggi (mm)" htmlFor="labelHeight">
               <input
                 type="number" id="labelHeight" min={10} max={100}
                 className="input-field"
-                value={labelHeightMm}
-                onChange={e => setLabelHeightMm(Math.max(10, parseInt(e.target.value) || 20))}
+                value={labelHeight.text}
+                onChange={labelHeight.onChange}
+                onBlur={labelHeight.onBlur}
               />
             </FormField>
             <FormField label="Kolom" htmlFor="labelColumns">
               <input
                 type="number" id="labelColumns" min={1} max={3}
                 className="input-field"
-                value={columns}
-                onChange={e => setColumns(Math.min(3, Math.max(1, parseInt(e.target.value) || 2)))}
+                value={columns.text}
+                onChange={columns.onChange}
+                onBlur={columns.onBlur}
               />
             </FormField>
           </div>
@@ -236,8 +268,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                   max={10}
                   step={0.5}
                   className="input-field mt-0.5"
-                  value={marginTopMm}
-                  onChange={e => setMarginTopMm(clampMargin(parseFloat(e.target.value) || 0))}
+                  value={marginTop.text}
+                  onChange={marginTop.onChange}
+                  onBlur={marginTop.onBlur}
                 />
               </div>
               <div>
@@ -249,8 +282,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                   max={10}
                   step={0.5}
                   className="input-field mt-0.5"
-                  value={marginRightMm}
-                  onChange={e => setMarginRightMm(clampMargin(parseFloat(e.target.value) || 0))}
+                  value={marginRight.text}
+                  onChange={marginRight.onChange}
+                  onBlur={marginRight.onBlur}
                 />
               </div>
               <div>
@@ -262,8 +296,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                   max={10}
                   step={0.5}
                   className="input-field mt-0.5"
-                  value={marginBottomMm}
-                  onChange={e => setMarginBottomMm(clampMargin(parseFloat(e.target.value) || 0))}
+                  value={marginBottom.text}
+                  onChange={marginBottom.onChange}
+                  onBlur={marginBottom.onBlur}
                 />
               </div>
               <div>
@@ -275,8 +310,9 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                   max={10}
                   step={0.5}
                   className="input-field mt-0.5"
-                  value={marginLeftMm}
-                  onChange={e => setMarginLeftMm(clampMargin(parseFloat(e.target.value) || 0))}
+                  value={marginLeft.text}
+                  onChange={marginLeft.onChange}
+                  onBlur={marginLeft.onBlur}
                 />
               </div>
             </div>
@@ -308,9 +344,11 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
               type="number"
               id="copies"
               min={1}
+              max={999}
               className="input-field"
-              value={copies}
-              onChange={e => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
+              value={copies.text}
+              onChange={copies.onChange}
+              onBlur={copies.onBlur}
             />
           </FormField>
 
