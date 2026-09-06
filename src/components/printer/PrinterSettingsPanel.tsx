@@ -21,6 +21,7 @@ export default function PrinterSettingsPanel({ printer, onPicked }: PrinterSetti
     defaultPrinter, clearDefaultPrinter, saveDefaultPrinter,
     isSavingPrinter, authorizedUsbDevices,
     isTestingUsb, testUsbDevice, isTestingBluetooth, testBluetoothPrint,
+    bleConnected, isConnectingBluetooth, connectBluetooth, disconnectBluetooth,
     pickAndSaveBluetooth, pickAndSaveUSB, saveUsbDevice,
   } = printer;
 
@@ -39,6 +40,34 @@ export default function PrinterSettingsPanel({ printer, onPicked }: PrinterSetti
             </div>
             <button onClick={clearDefaultPrinter} className="text-xs font-bold text-red-500 hover:text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50 transition-all border border-red-200">Hapus</button>
           </div>
+          {defaultPrinter.type === 'bluetooth' && (
+            <div className={`flex items-center justify-between gap-2 p-3 rounded-xl border ${bleConnected ? 'bg-blue-50 border-blue-200' : 'bg-gray-50 border-gray-200'}`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`w-2 h-2 rounded-full shrink-0 ${bleConnected ? 'bg-blue-500' : 'bg-gray-300'}`} />
+                <div className="min-w-0">
+                  <p className={`text-xs font-bold ${bleConnected ? 'text-blue-800' : 'text-gray-600'}`}>
+                    {bleConnected ? 'Terhubung' : 'Belum terhubung'}
+                  </p>
+                  <p className="text-[10px] text-gray-400 leading-tight">
+                    {bleConnected
+                      ? 'Koneksi dijaga tetap hidup agar cetak berikutnya langsung jalan.'
+                      : 'Nyalakan printer, lalu klik Hubungkan.'}
+                  </p>
+                </div>
+              </div>
+              {bleConnected ? (
+                <button onClick={disconnectBluetooth}
+                  className="shrink-0 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-[10px] font-bold text-gray-600 hover:bg-gray-100">
+                  Putuskan
+                </button>
+              ) : (
+                <button onClick={connectBluetooth} disabled={isConnectingBluetooth}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 text-[10px] font-bold text-white hover:bg-blue-700 disabled:opacity-50">
+                  {isConnectingBluetooth ? 'Menghubungkan...' : 'Hubungkan'}
+                </button>
+              )}
+            </div>
+          )}
           {defaultPrinter.type === 'bluetooth' && (
             <button onClick={testBluetoothPrint} disabled={isTestingBluetooth}
               className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-all disabled:opacity-50">
@@ -90,6 +119,12 @@ export default function PrinterSettingsPanel({ printer, onPicked }: PrinterSetti
         <p className="text-[10px] text-gray-400 -mt-1 leading-relaxed">
           <b>USB (WebUSB)</b> — di macOS/Linux hapus dulu printer dari System Settings &gt; Printers.
           Di <b>Windows</b>, ganti driver printer ke WinUSB via Zadig agar tidak &quot;Access denied&quot;.
+        </p>
+
+        <p className="text-[10px] text-gray-400 -mt-1 leading-relaxed">
+          <b>Bluetooth</b> — koneksi dijaga tetap hidup selama tab terbuka. Setelah reload halaman
+          Chrome perlu memilih perangkat sekali lagi; supaya bisa nyambung otomatis tanpa popup,
+          aktifkan <code>chrome://flags/#enable-experimental-web-platform-features</code>.
         </p>
 
         {authorizedUsbDevices.length > 0 && (

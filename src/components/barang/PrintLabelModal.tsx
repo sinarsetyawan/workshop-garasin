@@ -162,9 +162,22 @@ export default function PrintLabelModal({ open, onClose, items }: PrintLabelModa
                 </p>
               </div>
             </div>
-            <span className="text-[10px] text-gray-400 shrink-0 text-right leading-tight">
-              Atur di menu<br />Pengaturan Printer
-            </span>
+            {printer.defaultPrinter?.type === 'bluetooth' && !printer.bleConnected ? (
+              // Handle perangkat BLE hilang setelah reload/idle — tombol ini memberi
+              // gesture user yang dibutuhkan Chrome untuk memindai & menyambung ulang.
+              <button
+                type="button"
+                onClick={printer.connectBluetooth}
+                disabled={printer.isConnectingBluetooth}
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 text-[10px] font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {printer.isConnectingBluetooth ? 'Menghubungkan...' : 'Hubungkan'}
+              </button>
+            ) : (
+              <span className="text-[10px] text-gray-400 shrink-0 text-right leading-tight">
+                Atur di menu<br />Pengaturan Printer
+              </span>
+            )}
           </div>
 
           <FormField label="Jenis Label" htmlFor="labelType">

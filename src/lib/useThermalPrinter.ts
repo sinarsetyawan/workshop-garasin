@@ -10,17 +10,22 @@ import { useState, useEffect, useCallback } from 'react';
 import { showSuccess, showError } from '@/lib/toast';
 import {
   printRawBluetooth,
-  getAuthorizedBluetoothDevices,
   requestUsbPrinter,
   getAuthorizedUsbDevices,
   printRawUsb,
   buildReceiptBytesWithLogo,
   printReceiptHTML,
+  requestBlePrinter,
+  connectBlePrinter,
+  disconnectBlePrinter,
+  isBleConnected,
+  subscribeBleStatus,
   type PrintData,
 } from '@/lib/thermal-printer';
 
 export type PrinterConfig =
-  | { type: 'bluetooth'; name: string }
+  // `id` (BluetoothDevice.id) opsional — config lama yang hanya punya `name` tetap terbaca.
+  | { type: 'bluetooth'; name: string; id?: string }
   | { type: 'usb'; name: string; vid: number; pid: number }
   | { type: 'pdf' };
 
@@ -29,6 +34,11 @@ export type PrinterConfig =
 // dipakai penjualan agar setelan lama tetap terbaca.
 export const GLOBAL_PRINTER_STORAGE_KEY = 'default_printer_config';
 
+/** User menutup/membatalkan picker perangkat — bukan error yang perlu ditoast. */
+function isUserCancel(err: any): boolean {
+  return err?.name === 'NotFoundError' || !!err?.message?.includes('cancel');
+}
+
 export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KEY) {
   const [defaultPrinter, setDefaultPrinterState] = useState<PrinterConfig | null>(null);
   const [isSavingPrinter, setIsSavingPrinter] = useState(false);
@@ -36,6 +46,15 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
   const [authorizedUsbDevices, setAuthorizedUsbDevices] = useState<any[]>([]);
   const [isTestingUsb, setIsTestingUsb] = useState<number | null>(null);
   const [isTestingBluetooth, setIsTestingBluetooth] = useState(false);
+  const [bleConnected, setBleConnected] = useState(false);
+  const [isConnectingBluetooth, setIsConnectingBluetooth] = useState(false);
+
+  // Status koneksi BLE dipegang di level modul (thermal-printer), jadi semua
+  // instance hook ikut ter-update saat printer connect/disconnect.
+  useEffect(() => {
+    setBleConnected(isBleConnected());
+    return subscribeBleStatus(() => setBleConnected(isBleConnected()));
+  }, []);
 
   const saveDefaultPrinter = useCallback((config: PrinterConfig) => {
     setDefaultPrinterState(config);
@@ -45,6 +64,7 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
   const clearDefaultPrinter = useCallback(() => {
     setDefaultPrinterState(null);
     localStorage.removeItem(storageKey);
+    disconnectBlePrinter();
   }, [storageKey]);
 
   const loadAuthorizedUsbDevices = useCallback(async () => {
@@ -73,45 +93,58 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
     } finally { setIsTestingUsb(null); }
   }, []);
 
+  /** Kriteria pencocokan perangkat BLE dari config tersimpan. */
+  const bleMatch = defaultPrinter?.type === 'bluetooth'
+    ? { id: defaultPrinter.id, name: defaultPrinter.name }
+    : undefined;
+
   const testBluetoothPrint = useCallback(async () => {
     setIsTestingBluetooth(true);
     try {
       const enc = new TextEncoder();
       const bytes = new Uint8Array([0x1b, 0x40, ...enc.encode('TES KONEKSI BLUETOOTH\n\n\n')]);
-      const authorized = await getAuthorizedBluetoothDevices();
-      const bleDevice = defaultPrinter?.type === 'bluetooth'
-        ? authorized.find(d => d.name === defaultPrinter.name)
-        : undefined;
-      await printRawBluetooth(bytes, bleDevice);
+      await printRawBluetooth(bytes, undefined, bleMatch);
       showSuccess('✅ Test BLE BERHASIL!');
     } catch (err: any) {
-      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        showError(`Test BLE gagal: ${err.message}`);
+      if (!isUserCancel(err)) showError(`Test BLE gagal: ${err.message}`);
     } finally { setIsTestingBluetooth(false); }
-  }, [defaultPrinter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bleMatch?.id, bleMatch?.name]);
+
+  /**
+   * Hubungkan ke printer BLE tanpa mencetak. Dipanggil dari tombol (gesture user),
+   * jadi boleh memunculkan picker bila handle perangkat sudah hilang — di Chrome
+   * stabil picker adalah satu-satunya cara memindai ulang perangkat.
+   */
+  const connectBluetooth = useCallback(async () => {
+    setIsConnectingBluetooth(true);
+    try {
+      await connectBlePrinter(undefined, bleMatch);
+      showSuccess('Printer Bluetooth terhubung');
+    } catch (err: any) {
+      if (!isUserCancel(err)) showError(err.message || 'Gagal menghubungkan printer Bluetooth');
+    } finally { setIsConnectingBluetooth(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bleMatch?.id, bleMatch?.name]);
+
+  const disconnectBluetooth = useCallback(() => {
+    disconnectBlePrinter();
+    showSuccess('Koneksi printer Bluetooth diputus');
+  }, []);
 
   const pickAndSaveBluetooth = useCallback(async () => {
     setIsSavingPrinter(true);
     try {
-      const device: any = await (navigator as any).bluetooth.requestDevice({
-        filters: [
-          { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
-          { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'BT' },
-          { namePrefix: 'ZJ' }, { namePrefix: 'MP' }, { namePrefix: 'ESC' },
-          { namePrefix: 'SPP' }, { namePrefix: 'Goojprt' }, { namePrefix: 'Star' },
-        ],
-        optionalServices: [
-          '000018f0-0000-1000-8000-00805f9b34fb', '00001101-0000-1000-8000-00805f9b34fb',
-          '0000ff00-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-          '6e400001-b5a3-f393-e0a9-e50e24dcca9e', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-        ],
-      });
+      // requestBlePrinter() sekaligus menyimpan handle perangkatnya di modul,
+      // supaya cetak pertama setelah ini tidak memunculkan picker lagi.
+      const device = await requestBlePrinter();
       const name = device.name || 'Bluetooth Printer';
-      saveDefaultPrinter({ type: 'bluetooth', name });
+      saveDefaultPrinter({ type: 'bluetooth', name, id: (device as any).id });
       showSuccess(`Printer "${name}" disimpan`);
+      // Langsung hubungkan supaya printer siap pakai & statusnya terlihat di UI.
+      try { await connectBlePrinter(device); } catch { /* biar user pakai tombol Hubungkan */ }
     } catch (err: any) {
-      if (err.name !== 'NotFoundError' && !err.message?.includes('cancel'))
-        showError(err.message || 'Gagal memilih printer Bluetooth');
+      if (!isUserCancel(err)) showError(err.message || 'Gagal memilih printer Bluetooth');
     } finally { setIsSavingPrinter(false); }
   }, [saveDefaultPrinter]);
 
@@ -158,9 +191,7 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
       }
       const bytes = await buildBytes();
       if (defaultPrinter.type === 'bluetooth') {
-        const authorized = await getAuthorizedBluetoothDevices();
-        const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
-        await printRawBluetooth(bytes, bleDevice);
+        await printRawBluetooth(bytes, undefined, { id: defaultPrinter.id, name: defaultPrinter.name });
         showSuccess(`✅ ${okMsg} via Bluetooth`);
       } else {
         const cfg = defaultPrinter;
@@ -172,7 +203,7 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
       }
       return true;
     } catch (err: any) {
-      showError(err.message || 'Gagal mencetak');
+      if (!isUserCancel(err)) showError(err.message || 'Gagal mencetak');
       return true;
     } finally { setIsPrinting(false); }
   }, [defaultPrinter]);
@@ -191,6 +222,7 @@ export function useThermalPrinter(storageKey: string = GLOBAL_PRINTER_STORAGE_KE
     authorizedUsbDevices, loadAuthorizedUsbDevices,
     isTestingUsb, testUsbDevice,
     isTestingBluetooth, testBluetoothPrint,
+    bleConnected, isConnectingBluetooth, connectBluetooth, disconnectBluetooth,
     pickAndSaveBluetooth, pickAndSaveUSB, saveUsbDevice,
     executePrint, printReceipt,
   };

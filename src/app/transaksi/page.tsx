@@ -50,7 +50,6 @@ import {
   printToUsbPrinter,
   printReceiptHTML,
   PrintData,
-  getAuthorizedBluetoothDevices,
   getAuthorizedUsbDevices,
 } from '@/lib/thermal-printer';
 import { GLOBAL_PRINTER_STORAGE_KEY } from '@/lib/useThermalPrinter';
@@ -973,14 +972,9 @@ export default function TransaksiPage() {
     const printData = buildPrintData(target);
     try {
       if (defaultPrinter.type === 'bluetooth') {
-        const authorized = await getAuthorizedBluetoothDevices();
-        const bleDevice = authorized.find(d => d.name === defaultPrinter.name);
-        if (bleDevice) {
-          await connectAndPrint(printData, bleDevice);
-          showSuccess('✅ Struk dicetak via Bluetooth');
-          return;
-        }
-        await connectAndPrint(printData);
+        // Resolusi perangkat (sesi hidup → cache → getDevices → picker) ditangani lib.
+        const cfg = defaultPrinter as any;
+        await connectAndPrint(printData, undefined, { id: cfg.id, name: cfg.name });
         showSuccess('✅ Struk dicetak via Bluetooth');
       } else if (defaultPrinter.type === 'usb') {
         const cfg = defaultPrinter as any;

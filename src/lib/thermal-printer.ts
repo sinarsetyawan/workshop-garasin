@@ -573,110 +573,321 @@ export async function getAuthorizedSerialPorts(): Promise<SerialPort[]> {
   }
 }
 
+// ─── Sesi koneksi BLE ─────────────────────────────────────────────────────────
+//
+// Koneksi GATT SENGAJA dipertahankan setelah cetak (tidak di-disconnect). Alasannya:
+// Chrome hanya bisa gatt.connect() ke perangkat yang masih ada di cache scan-nya.
+// Kalau kita putus tiap selesai cetak, beberapa menit kemudian handle-nya basi dan
+// connect() gagal dengan "Bluetooth Device is no longer in range" — tanpa cara untuk
+// scan ulang di Chrome stabil (getDevices()/watchAdvertisements() masih di balik flag
+// chrome://flags/#enable-experimental-web-platform-features). Dengan koneksi tetap
+// hidup, cetak berikutnya langsung jalan.
+
+interface BleSession {
+  device: BluetoothDevice;
+  writeChar: BluetoothRemoteGATTCharacteristic;
+}
+
+let bleSession: BleSession | null = null;
+
 // Perangkat Bluetooth terakhir yang berhasil dipakai — disimpan selama sesi
 // (tab belum di-reload) supaya cetak berikutnya tidak memunculkan popup pair.
 let cachedBleDevice: BluetoothDevice | null = null;
 
-// ─── connectAndPrint: Can take an existing device or trigger a picker ────────
-export async function connectAndPrint(data: PrintData, device?: BluetoothDevice): Promise<void> {
-  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
-  await printRawBluetooth(receiptBytes, device);
+// Device yang listener 'gattserverdisconnected'-nya sudah dipasang (jangan dobel).
+const disconnectWatched = new WeakSet<BluetoothDevice>();
+
+type BleStatusListener = () => void;
+const bleStatusListeners = new Set<BleStatusListener>();
+
+function notifyBleStatus(): void {
+  bleStatusListeners.forEach(cb => { try { cb(); } catch { /* ignore */ } });
+}
+
+/** Berlangganan perubahan status koneksi BLE (untuk render status di UI). */
+export function subscribeBleStatus(cb: BleStatusListener): () => void {
+  bleStatusListeners.add(cb);
+  return () => { bleStatusListeners.delete(cb); };
+}
+
+/** True bila sesi BLE masih terhubung ke printer. */
+export function isBleConnected(): boolean {
+  return !!bleSession?.device.gatt?.connected;
+}
+
+/** Nama printer BLE yang sedang terhubung (untuk ditampilkan di UI). */
+export function connectedBleName(): string | null {
+  return isBleConnected() ? (bleSession!.device.name || 'Bluetooth Printer') : null;
 }
 
 /**
- * Kirim byte ESC/POS mentah (struk ATAU label) ke printer Bluetooth LE.
- * Menangani resolusi device (cache sesi / getDevices / picker), koneksi GATT,
- * pencarian characteristic writable, lalu mengirim byte per-chunk.
+ * Simpan handle perangkat hasil picker supaya cetak berikutnya tidak memunculkan
+ * popup lagi. Handle BluetoothDevice tidak bisa di-serialize ke localStorage, jadi
+ * ini satu-satunya cara mempertahankannya selama tab hidup.
  */
-export async function printRawBluetooth(receiptBytes: Uint8Array, device?: BluetoothDevice): Promise<void> {
+export function rememberBleDevice(device: BluetoothDevice): void {
+  cachedBleDevice = device;
+}
+
+export function getRememberedBleDevice(): BluetoothDevice | null {
+  return cachedBleDevice;
+}
+
+/** Putuskan koneksi BLE secara manual (mis. saat printer default dihapus). */
+export function disconnectBlePrinter(): void {
+  try { bleSession?.device.gatt?.disconnect(); } catch { /* ignore */ }
+  bleSession = null;
+  notifyBleStatus();
+}
+
+const BLE_OPTIONAL_SERVICES = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  '00001101-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+];
+
+const BLE_NAME_FILTERS = [
+  { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
+  { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'Receipt' },
+  { namePrefix: 'BT' }, { namePrefix: 'ZJ' }, { namePrefix: 'MP' },
+  { namePrefix: 'PT' }, { namePrefix: 'ESC' }, { namePrefix: 'SPP' },
+  { namePrefix: 'Goojprt' }, { namePrefix: 'ITPP' }, { namePrefix: 'InnerPrint' },
+  { namePrefix: 'iDPRT' }, { namePrefix: 'DP' }, { namePrefix: 'Star' },
+  { namePrefix: 'TSP' }, { namePrefix: 'SM' },
+];
+
+/** Munculkan picker Bluetooth Chrome. WAJIB dipanggil dari gesture user (klik). */
+export async function requestBlePrinter(): Promise<BluetoothDevice> {
+  const device: BluetoothDevice = await (navigator as any).bluetooth.requestDevice({
+    filters: BLE_NAME_FILTERS,
+    optionalServices: BLE_OPTIONAL_SERVICES,
+  });
+  rememberBleDevice(device);
+  return device;
+}
+
+/** Error saat printer tidak bisa dijangkau — dipakai UI untuk pesan yang ramah. */
+export class BlePrinterUnreachableError extends Error {
+  constructor(deviceName?: string | null) {
+    super(
+      `Printer ${deviceName ? `"${deviceName}" ` : ''}tidak terjangkau. ` +
+      'Pastikan printer menyala & dekat, lalu klik "Hubungkan" di Pengaturan Printer.'
+    );
+    this.name = 'BlePrinterUnreachableError';
+  }
+}
+
+/** Deteksi error khas "perangkat tidak ada di jangkauan/cache scan Chrome". */
+function isOutOfRangeError(err: any): boolean {
+  const msg = String(err?.message || '');
+  return err?.name === 'NetworkError'
+    || /no longer in range|not in range|GATT Server is disconnected|Connection failed/i.test(msg);
+}
+
+/** Tunggu satu paket advertisement dari device (butuh flag eksperimental Chrome). */
+async function waitForAdvertisement(device: any, timeoutMs = 8000): Promise<void> {
+  const abort = new AbortController();
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      abort.abort();
+      reject(new Error('timeout menunggu advertisement'));
+    }, timeoutMs);
+    device.addEventListener('advertisementreceived', () => {
+      clearTimeout(timer);
+      abort.abort();
+      resolve();
+    }, { once: true });
+    device.watchAdvertisements({ signal: abort.signal }).catch((e: any) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+/**
+ * Connect ke GATT dengan pemulihan bertingkat: pakai koneksi hidup → connect biasa →
+ * tunggu advertisement (bila didukung) → retry beberapa kali.
+ */
+async function connectGatt(device: BluetoothDevice): Promise<BluetoothRemoteGATTServer> {
+  if (!device.gatt) throw new Error('Perangkat tidak mendukung GATT');
+  if (device.gatt.connected) return device.gatt;
+
+  try {
+    return await device.gatt.connect();
+  } catch (err) {
+    if (!isOutOfRangeError(err)) throw err;
+
+    // Jalur resmi Web Bluetooth: tunggu perangkat mengirim advertisement dulu,
+    // baru connect. Hanya tersedia bila flag eksperimental Chrome aktif.
+    if (typeof (device as any).watchAdvertisements === 'function') {
+      try {
+        await waitForAdvertisement(device);
+        return await device.gatt.connect();
+      } catch { /* lanjut ke retry biasa */ }
+    }
+
+    // Fallback: printer kadang butuh beberapa detik untuk bangun dari idle.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await sleep(700);
+      try { return await device.gatt.connect(); } catch { /* coba lagi */ }
+    }
+    throw new BlePrinterUnreachableError(device.name);
+  }
+}
+
+/** Cari characteristic writable pertama pada server GATT yang sudah terhubung. */
+async function findWriteCharacteristic(
+  server: BluetoothRemoteGATTServer,
+): Promise<BluetoothRemoteGATTCharacteristic | null> {
+  const services = await server.getPrimaryServices();
+  for (const svc of services) {
+    try {
+      const chars = await svc.getCharacteristics();
+      for (const ch of chars) {
+        if (ch.properties.write || ch.properties.writeWithoutResponse) return ch;
+      }
+    } catch { /* service may not have readable chars */ }
+  }
+  return null;
+}
+
+/** Cari perangkat yang sudah diizinkan berdasarkan id (prioritas) lalu nama. */
+async function findAuthorizedBleDevice(match?: { id?: string; name?: string }): Promise<BluetoothDevice | undefined> {
+  const authorized = await getAuthorizedBluetoothDevices();
+  if (!authorized.length) return undefined;
+  if (match?.id) {
+    const byId = authorized.find(d => (d as any).id === match.id);
+    if (byId) return byId;
+  }
+  if (match?.name) {
+    const byName = authorized.find(d => d.name === match.name);
+    if (byName) return byName;
+  }
+  return authorized.length === 1 ? authorized[0] : undefined;
+}
+
+/**
+ * Pastikan ada sesi BLE siap pakai. `device` opsional; bila tidak diberikan akan
+ * memakai sesi/cache yang ada, lalu getDevices(), dan terakhir picker (butuh gesture).
+ * Mengembalikan sesi + apakah koneksinya baru saja dibuka (untuk warm-up).
+ */
+async function ensureBleSession(
+  device?: BluetoothDevice,
+  match?: { id?: string; name?: string },
+): Promise<{ session: BleSession; freshConnect: boolean }> {
   if (!('bluetooth' in navigator)) {
     throw new Error(
       'Web Bluetooth tidak didukung. Gunakan Chrome/Edge terbaru dan pastikan HTTPS atau localhost.'
     );
   }
 
-  let targetDevice = device;
-
-  // Sebelum memunculkan picker, coba pakai perangkat yang sudah pernah diizinkan:
-  // 1) cache sesi ini, lalu 2) daftar getDevices() (izin persisten Chrome 105+).
-  if (!targetDevice) targetDevice = cachedBleDevice ?? undefined;
-  if (!targetDevice) {
-    const authorized = await getAuthorizedBluetoothDevices();
-    if (authorized.length === 1) targetDevice = authorized[0];
+  // Sesi hidup untuk perangkat yang sama → pakai ulang, tanpa discovery ulang.
+  if (bleSession?.device.gatt?.connected && (!device || device === bleSession.device)) {
+    return { session: bleSession, freshConnect: false };
   }
 
-  if (!targetDevice) {
-    // STEP 1 – requestDevice (triggers picker)
-    const optionalServices = [
-      '000018f0-0000-1000-8000-00805f9b34fb',
-      '00001101-0000-1000-8000-00805f9b34fb',
-      '0000ff00-0000-1000-8000-00805f9b34fb',
-      '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-      '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
-      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-    ];
-
-    targetDevice = await (navigator as any).bluetooth.requestDevice({
-      filters: [
-        { namePrefix: 'RPP' }, { namePrefix: 'MTP' }, { namePrefix: 'POS' },
-        { namePrefix: 'Printer' }, { namePrefix: 'Thermal' }, { namePrefix: 'Receipt' },
-        { namePrefix: 'BT' }, { namePrefix: 'ZJ' }, { namePrefix: 'MP' },
-        { namePrefix: 'PT' }, { namePrefix: 'ESC' }, { namePrefix: 'SPP' },
-        { namePrefix: 'Goojprt' }, { namePrefix: 'ITPP' }, { namePrefix: 'InnerPrint' },
-        { namePrefix: 'iDPRT' }, { namePrefix: 'DP' }, { namePrefix: 'Star' },
-        { namePrefix: 'TSP' }, { namePrefix: 'SM' },
-      ],
-      optionalServices,
-    });
-  }
+  const targetDevice = device
+    ?? bleSession?.device
+    ?? cachedBleDevice
+    ?? await findAuthorizedBleDevice(match)
+    ?? await requestBlePrinter();
 
   if (!targetDevice) throw new Error('Perangkat tidak ditemukan');
 
-  // STEP 2 – Connect to GATT server
-  if (!targetDevice.gatt) throw new Error('Perangkat tidak mendukung GATT');
-  const server = await targetDevice.gatt.connect();
-  // Ingat perangkat ini untuk cetak berikutnya (tanpa popup pair).
-  cachedBleDevice = targetDevice;
+  const server = await connectGatt(targetDevice);
+  rememberBleDevice(targetDevice);
 
-  // STEP 3 – Find any writable characteristic
-  let writeChar: BluetoothRemoteGATTCharacteristic | null = null;
+  // Bersihkan sesi begitu printer/OS memutus koneksi supaya UI tahu & cetak
+  // berikutnya menempuh jalur connect ulang.
+  if (!disconnectWatched.has(targetDevice)) {
+    disconnectWatched.add(targetDevice);
+    targetDevice.addEventListener('gattserverdisconnected', () => {
+      if (bleSession?.device === targetDevice) bleSession = null;
+      notifyBleStatus();
+    });
+  }
+
+  let writeChar: BluetoothRemoteGATTCharacteristic | null;
   try {
-    const services = await server.getPrimaryServices();
-    for (const svc of services) {
-      try {
-        const chars = await svc.getCharacteristics();
-        for (const ch of chars) {
-          if (ch.properties.write || ch.properties.writeWithoutResponse) {
-            writeChar = ch;
-            break;
-          }
-        }
-      } catch (_) { /* service may not have readable chars */ }
-      if (writeChar) break;
-    }
+    writeChar = await findWriteCharacteristic(server);
   } catch (e) {
-    targetDevice.gatt.disconnect();
+    targetDevice.gatt?.disconnect();
     throw new Error(`Gagal membaca layanan GATT: ${(e as Error).message}`);
   }
 
   if (!writeChar) {
-    targetDevice.gatt.disconnect();
+    targetDevice.gatt?.disconnect();
     throw new Error(
       `Printer ditemukan (${targetDevice.name || 'Unknown'}) tapi tidak ada channel write yang tersedia.`
     );
   }
 
-  // STEP 4 – Stabilize, warm-up, send bytes, flush before disconnect
-  try {
-    // Let the BLE radio/printer wake from idle before the first payload.
-    await sleep(800);
-    await sendBytesViaBle(writeChar, CMD.INIT());
+  bleSession = { device: targetDevice, writeChar };
+  notifyBleStatus();
+  return { session: bleSession, freshConnect: true };
+}
+
+/**
+ * Hubungkan (atau pastikan terhubung) ke printer BLE tanpa mencetak apa pun.
+ * Dipakai tombol "Hubungkan" — aman memunculkan picker karena dipicu klik user.
+ */
+export async function connectBlePrinter(
+  device?: BluetoothDevice,
+  match?: { id?: string; name?: string },
+): Promise<void> {
+  await ensureBleSession(device, match);
+}
+
+// ─── connectAndPrint: Can take an existing device or trigger a picker ────────
+export async function connectAndPrint(
+  data: PrintData,
+  device?: BluetoothDevice,
+  match?: { id?: string; name?: string },
+): Promise<void> {
+  const receiptBytes = buildReceiptBytes(await withLogoRaster(data));
+  await printRawBluetooth(receiptBytes, device, match);
+}
+
+/**
+ * Kirim byte ESC/POS mentah (struk ATAU label) ke printer Bluetooth LE.
+ * Memakai sesi BLE yang dipertahankan antar cetak; koneksi TIDAK diputus setelah
+ * selesai (lihat catatan di atas soal "no longer in range").
+ */
+export async function printRawBluetooth(
+  receiptBytes: Uint8Array,
+  device?: BluetoothDevice,
+  match?: { id?: string; name?: string },
+): Promise<void> {
+  // Ditandai tepat sebelum byte struk/label mulai dikirim, supaya kegagalan di
+  // tengah cetak tidak diulang (menghindari cetakan dobel).
+  let payloadStarted = false;
+
+  const send = async (): Promise<void> => {
+    const { session, freshConnect } = await ensureBleSession(device, match);
+    // Koneksi baru perlu jeda agar radio/printer bangun dari idle; sesi yang sudah
+    // hidup tidak perlu menunggu selama itu.
+    await sleep(freshConnect ? 800 : 120);
+    await sendBytesViaBle(session.writeChar, CMD.INIT());
     await sleep(200);
-    await sendBytesViaBle(writeChar, receiptBytes);
-    // Allow footer + cut command to finish printing before tearing down GATT.
-    await sleep(800);
-  } finally {
-    targetDevice.gatt.disconnect();
+    payloadStarted = true;
+    await sendBytesViaBle(session.writeChar, receiptBytes);
+    // Beri waktu footer + perintah cut selesai sebelum kembali.
+    await sleep(600);
+  };
+
+  const reusedSession = !!bleSession?.device.gatt?.connected;
+  try {
+    await send();
+  } catch (err) {
+    // Hanya ulangi bila tadi memakai sesi lama yang ternyata sudah mati (printer
+    // sempat off) DAN belum ada byte struk yang terkirim. Selain itu lempar apa adanya.
+    if (!reusedSession || payloadStarted) throw err;
+    bleSession = null;
+    notifyBleStatus();
+    await send();
   }
 }
 
