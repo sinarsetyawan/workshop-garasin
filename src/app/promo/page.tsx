@@ -46,6 +46,28 @@ const toDateInput = (iso?: string | null) => (iso ? iso.slice(0, 10) : '');
 const startOfDay = (d: string) => (d ? `${d}T00:00:00` : '');
 const endOfDay = (d: string) => (d ? `${d}T23:59:59` : '');
 
+/** Tanggal hari ini sebagai "YYYY-MM-DD" waktu lokal (untuk banding dgn tanggalSelesai). */
+const todayInput = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Promo sudah lewat tanggal selesainya (banding per tanggal, bukan per detik). */
+const isPromoExpired = (p: Promo) =>
+  !!p.tanggalSelesai && toDateInput(p.tanggalSelesai) < todayInput();
+
+/**
+ * Alasan promo tidak boleh dipublikasikan (null = boleh). Syaratnya kebalikan dari
+ * PromoRepository.findAktif di backend — kecuali promo yang belum mulai, itu tetap
+ * boleh diumumkan lebih awal.
+ */
+const publishBlockReason = (p: Promo): string | null => {
+  if (isPromoExpired(p)) return `Promo sudah berakhir ${formatDate(p.tanggalSelesai)}`;
+  if (p.kuota != null && (p.kuotaTerpakai ?? 0) >= p.kuota) return 'Kuota promo sudah habis';
+  if (p.status !== '1') return 'Promo non-aktif';
+  return null;
+};
+
 interface Option {
   id: number;
   label: string;
@@ -341,6 +363,11 @@ export default function PromoPage() {
   // ─── Publish (kirim notifikasi FCM) ──────────────────────────────────────────
 
   const openPublish = (promo: Promo) => {
+    const blocked = publishBlockReason(promo);
+    if (blocked) {
+      showError(`${blocked} — tidak dapat dipublikasikan`);
+      return;
+    }
     setPublishTarget(promo);
     setPublishTitle(promo.nama ?? '');
     setPublishMessage(promo.deskripsi ?? '');
@@ -348,6 +375,14 @@ export default function PromoPage() {
 
   const handlePublish = async () => {
     if (!publishTarget) return;
+    // Cek ulang sebelum kirim — data di layar bisa basi bila promo diubah dari tab/user lain.
+    const blocked = publishBlockReason(publishTarget);
+    if (blocked) {
+      showError(`${blocked} — tidak dapat dipublikasikan`);
+      setPublishTarget(null);
+      await loadPromo(pagination.currentPage);
+      return;
+    }
     if (!publishTitle.trim()) {
       showError('Judul notifikasi wajib diisi');
       return;
@@ -453,6 +488,11 @@ export default function PromoPage() {
                             <td className="table-cell text-gray-600">{item.namaCabang || 'Semua Cabang'}</td>
                             <td className="table-cell text-gray-600 whitespace-nowrap">
                               {formatDate(item.tanggalMulai)} – {formatDate(item.tanggalSelesai)}
+                              {isPromoExpired(item) && (
+                                <span className="ml-2 px-1.5 py-0.5 rounded bg-red-50 text-red-600 text-[10px] font-semibold">
+                                  Berakhir
+                                </span>
+                              )}
                             </td>
                             <td className="table-cell text-gray-600">
                               {item.kuota != null
@@ -471,15 +511,24 @@ export default function PromoPage() {
                             </td>
                             <td className="table-cell">
                               <div className="flex space-x-2">
-                                {canPublish && (
-                                  <button
-                                    onClick={() => openPublish(item)}
-                                    className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
-                                    title="Publikasi & kirim notifikasi"
-                                  >
-                                    <MegaphoneIcon className="h-4 w-4" />
-                                  </button>
-                                )}
+                                {canPublish && (() => {
+                                  // Promo kedaluwarsa / kuota habis / non-aktif tidak boleh
+                                  // dikirim ke pelanggan — alasannya ditaruh di tooltip.
+                                  const blocked = publishBlockReason(item);
+                                  return (
+                                    <button
+                                      onClick={() => openPublish(item)}
+                                      disabled={!!blocked}
+                                      className={`p-2 rounded-lg transition-colors ${blocked
+                                        ? 'text-gray-300 cursor-not-allowed'
+                                        : 'text-green-600 hover:bg-green-50'
+                                        }`}
+                                      title={blocked ? `${blocked} — tidak dapat dipublikasikan` : 'Publikasi & kirim notifikasi'}
+                                    >
+                                      <MegaphoneIcon className="h-4 w-4" />
+                                    </button>
+                                  );
+                                })()}
                                 {canUpdate && (
                                   <button
                                     onClick={() => openEdit(item.id)}
