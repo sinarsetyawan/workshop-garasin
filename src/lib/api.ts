@@ -1,7 +1,10 @@
 import type { PaginationResponse } from '@/types/api';
-import type { Barang, Satuan, Kategori, SupplierRef } from '@/types/barang';
+import type { Barang, Satuan, Kategori, SupplierRef, ImportBarangItem, ImportBarangResult } from '@/types/barang';
+import type { ImportSupplierItem, ImportSupplierResult } from '@/types/supplier';
+import type { ImportKategoriBarangItem, ImportKategoriBarangResult } from '@/types/kategoriBarang';
+import type { ImportDaftarKendaraanItem, ImportDaftarKendaraanResult } from '@/types/daftarKendaraan';
 import type { Booking, DailySummary } from '@/types/booking';
-import type { Layanan, LayananCabangRow } from '@/types/layanan';
+import type { Layanan, LayananCabangRow, ImportLayananItem, ImportLayananResult } from '@/types/layanan';
 import type { Transaksi, LayananData, MekanikData } from '@/types/transaksi';
 import type { AkunKas, KategoriKas, MutasiKas, ArusKasSummary, Pembayaran } from '@/types/kas';
 import { isPublicPath } from '@/lib/marketingRoutes';
@@ -382,6 +385,13 @@ export const daftarKendaraanApi = {
   },
   create: (data: { merk: string; tipe: string }) =>
     apiClient.post('/daftar-kendaraan', data),
+  /**
+   * Impor massal kendaraan. Selalu membalas 200 dengan laporan per baris — baris yang
+   * gagal tidak membatalkan baris lain (tiap baris = transaksi terpisah di backend).
+   * Satu request = satu token rate-limit tulis, jadi JANGAN diganti loop create().
+   */
+  importBulk: (data: { items: ImportDaftarKendaraanItem[] }) =>
+    apiClient.post<ImportDaftarKendaraanResult>('/daftar-kendaraan/bulk', data),
   update: (data: { id: number; merk: string; tipe: string }) =>
     apiClient.post('/daftar-kendaraan/update-kendaraan', data),
   delete: (id: number) => apiClient.delete(`/daftar-kendaraan/${id}`),
@@ -445,6 +455,13 @@ export const layananApi = {
     durasiOverride?: number | null;
     isPublish?: boolean;
   }) => apiClient.post('/layanan', data),
+  /**
+   * Impor massal layanan. Selalu membalas 200 dengan laporan per baris — baris yang
+   * gagal tidak membatalkan baris lain (tiap baris = transaksi terpisah di backend).
+   * Satu request = satu token rate-limit tulis, jadi JANGAN diganti loop create().
+   */
+  importBulk: (data: { items: ImportLayananItem[] }) =>
+    apiClient.post<ImportLayananResult>('/layanan/bulk', data),
   update: (data: {
     id: number;
     namaLayanan: string;
@@ -617,6 +634,13 @@ export const kategoriBarangApi = {
   },
   create: (data: { nama: string; status?: string }) =>
     apiClient.post('/kategori-barang', data),
+  /**
+   * Impor massal kategori barang. Selalu membalas 200 dengan laporan per baris — baris
+   * yang gagal tidak membatalkan baris lain (tiap baris = transaksi terpisah di backend).
+   * Satu request = satu token rate-limit tulis, jadi JANGAN diganti loop create().
+   */
+  importBulk: (data: { items: ImportKategoriBarangItem[] }) =>
+    apiClient.post<ImportKategoriBarangResult>('/kategori-barang/bulk', data),
   update: (data: { id: number; nama: string; status?: string }) =>
     apiClient.post('/kategori-barang/update-kategori', data),
   delete: (id: number) => apiClient.delete(`/kategori-barang/${id}`),
@@ -641,6 +665,13 @@ export const supplierApi = {
     alamat: string;
     namaKontak?: string;
   }) => apiClient.post('/supplier', data),
+  /**
+   * Impor massal supplier. Selalu membalas 200 dengan laporan per baris — baris yang
+   * gagal tidak membatalkan baris lain (tiap baris = transaksi terpisah di backend).
+   * Satu request = satu token rate-limit tulis, jadi JANGAN diganti loop create().
+   */
+  importBulk: (data: { items: ImportSupplierItem[] }) =>
+    apiClient.post<ImportSupplierResult>('/supplier/bulk', data),
   update: (data: {
     id: number;
     namaSupplier: string;
@@ -694,6 +725,13 @@ export const barangApi = {
     hargaJualOverride?: number | null;
     hargaBeliOverride?: number | null;
   }) => apiClient.post('/barang', data),
+  /**
+   * Impor massal barang. Selalu membalas 200 dengan laporan per baris — baris yang
+   * gagal tidak membatalkan baris lain (tiap baris = transaksi terpisah di backend).
+   * Satu request = satu token rate-limit tulis, jadi JANGAN diganti loop create().
+   */
+  importBulk: (data: { items: ImportBarangItem[] }) =>
+    apiClient.post<ImportBarangResult>('/barang/bulk', data),
   update: (data: {
     id: number;
     namaBarang: string;

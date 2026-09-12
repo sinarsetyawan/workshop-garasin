@@ -31,3 +31,36 @@ export interface LayananCabangRow {
   status?: string;
   isPublish?: boolean;
 }
+
+// ─── Impor massal layanan (POST /layanan/bulk) ──────────────────────────────
+
+/**
+ * Satu baris payload impor. Tidak ada kodeLayanan — kode selalu dibuat otomatis
+ * oleh backend, sama seperti kodeBarang.
+ */
+export interface ImportLayananItem {
+  rowNumber: number;
+  namaLayanan: string;
+  durasi: number;
+  hargaLayanan: number;
+  statusLayanan?: string;
+  namaOverride?: string;
+  hargaLayananOverride?: number;
+  durasiOverride?: number;
+}
+
+/** Hasil satu baris impor. kodeLayanan kosong bila baris gagal. */
+export interface ImportLayananRowResult {
+  rowNumber: number;
+  success: boolean;
+  kodeLayanan?: string | null;
+  namaLayanan: string;
+  message: string;
+}
+
+export interface ImportLayananResult {
+  totalRows: number;
+  successCount: number;
+  failedCount: number;
+  results: ImportLayananRowResult[];
+}

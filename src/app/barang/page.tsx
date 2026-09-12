@@ -14,6 +14,7 @@ import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
 import PrintLabelModal from '@/components/barang/PrintLabelModal';
 import StokCabangModal from '@/components/barang/StokCabangModal';
+import ImportBarangModal from '@/components/barang/ImportBarangModal';
 import type { PaginationInfo } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef as Supplier } from '@/types/barang';
 import {
@@ -83,6 +84,7 @@ export default function BarangPage() {
 
   const [printItems, setPrintItems] = useState<Barang[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [stokCabangItem, setStokCabangItem] = useState<Barang | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
@@ -432,6 +434,15 @@ export default function BarangPage() {
                 >
                   <PrinterIcon className="h-5 w-5 mr-2" />
                   Cetak Label ({selectedIds.size})
+                </button>
+              )}
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
                 </button>
               )}
               {canCreate && (
@@ -1083,6 +1094,15 @@ export default function BarangPage() {
           open={stokCabangItem !== null}
           onClose={() => setStokCabangItem(null)}
           barang={stokCabangItem}
+        />
+
+        {/* ── Modal Import Barang dari Excel (khusus cabang: Stok, Stok Minimum, Lokasi Rak) ── */}
+        <ImportBarangModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          satuanList={satuanList}
+          onImported={() => loadBarang(1)}
+          includeStokFields
         />
 
         {/* ── Modal Konfirmasi Hapus ── */}

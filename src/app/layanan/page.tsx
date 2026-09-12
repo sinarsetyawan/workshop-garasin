@@ -10,6 +10,7 @@ import { formatCurrency } from '@/lib/format';
 import Modal from '@/components/ui/Modal';
 import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
+import ImportLayananModal from '@/components/layanan/ImportLayananModal';
 import type { PaginationInfo } from '@/types/api';
 import type { Layanan } from '@/types/layanan';
 import {
@@ -52,6 +53,7 @@ export default function LayananPage() {
   });
 
   const [showModal, setShowModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingLayanan, setEditingLayanan] = useState<Layanan | null>(null);
   const [formData, setFormData] = useState({
     namaLayanan: '',
@@ -221,12 +223,23 @@ export default function LayananPage() {
               <h1 className="text-2xl font-bold text-gray-900">Data Layanan</h1>
               <p className="text-gray-600">Kelola layanan operasional di cabang ini</p>
             </div>
-            {canCreate && (
-              <button onClick={() => setShowModal(true)} className="btn-primary flex items-center">
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Layanan
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
+                </button>
+              )}
+              {canCreate && (
+                <button onClick={() => setShowModal(true)} className="btn-primary flex items-center">
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Tambah Layanan
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="card grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -423,6 +436,13 @@ export default function LayananPage() {
             </form>
           </div>
         </Modal>
+
+        {/* ── Modal Import Layanan dari Excel ── */}
+        <ImportLayananModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImported={() => loadLayanan(1)}
+        />
 
         {deleteConfirmId !== null && (
           <div className="modal-overlay" onClick={() => setDeleteConfirmId(null)}>

@@ -13,11 +13,14 @@ import {
   MagnifyingGlassIcon,
 } from '@/components/Icons';
 import DateRangePicker from '@/components/DateRangePicker';
+import ImportSupplierModal from '@/components/ImportSupplierModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Supplier {
   id: number;
+  // Kode unik per perusahaan: 2 digit nomor cabang + 3 digit sequence (mis. "01001").
+  kodeSupplier?: string | null;
   namaSupplier: string;
   noHp: string;
   email: string;
@@ -62,6 +65,7 @@ export default function SupplierPage() {
   });
 
   const [showModal, setShowModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [formData, setFormData] = useState({
     namaSupplier: '',
@@ -224,15 +228,26 @@ export default function SupplierPage() {
               <h1 className="text-2xl font-bold text-gray-900">Master Data Supplier</h1>
               <p className="text-gray-600">Kelola data supplier bengkel Anda</p>
             </div>
-            {canCreate && (
-              <button
-                onClick={() => setShowModal(true)}
-                className="btn-primary flex items-center"
-              >
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Supplier
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
+                </button>
+              )}
+              {canCreate && (
+                <button
+                  onClick={() => setShowModal(true)}
+                  className="btn-primary flex items-center"
+                >
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Tambah Supplier
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Filter & Search */}
@@ -241,7 +256,7 @@ export default function SupplierPage() {
               <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Cari supplier (min. 3 karakter)..."
+                placeholder="Cari nama, kode, atau kontak (min. 3 karakter)..."
                 className="input-field pl-10"
                 value={inputSearch}
                 onChange={e => setInputSearch(e.target.value)}
@@ -284,6 +299,7 @@ export default function SupplierPage() {
                     <thead className="bg-gray-50">
                       <tr>
                         <th className="table-header">No</th>
+                        <th className="table-header">Kode</th>
                         <th className="table-header">Nama Supplier</th>
                         <th className="table-header">Kontak</th>
                         <th className="table-header">Nama Kontak</th>
@@ -294,7 +310,7 @@ export default function SupplierPage() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {supplierList.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="table-cell text-center py-8 text-gray-500">
+                          <td colSpan={7} className="table-cell text-center py-8 text-gray-500">
                             {searchTerm ? 'Tidak ada data supplier yang ditemukan' : 'Belum ada data supplier'}
                           </td>
                         </tr>
@@ -303,6 +319,9 @@ export default function SupplierPage() {
                           <tr key={item.id} className="hover:bg-gray-50">
                             <td className="table-cell text-gray-500">
                               {(pagination.currentPage - 1) * pagination.perPage + idx + 1}
+                            </td>
+                            <td className="table-cell">
+                              <span className="text-xs font-mono text-gray-500">{item.kodeSupplier || '-'}</span>
                             </td>
                             <td className="table-cell">
                               <div className="text-sm font-medium text-gray-900">{item.namaSupplier}</div>
@@ -366,6 +385,9 @@ export default function SupplierPage() {
                       <div key={item.id} className="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
                         <div className="flex items-start justify-between mb-3">
                           <div>
+                            {item.kodeSupplier && (
+                              <p className="text-xs font-mono text-gray-500">{item.kodeSupplier}</p>
+                            )}
                             <h4 className="text-sm font-medium text-gray-900">{item.namaSupplier}</h4>
                             {item.namaKontak && (
                               <p className="text-xs text-gray-500">Kontak: {item.namaKontak}</p>
@@ -603,6 +625,13 @@ export default function SupplierPage() {
             </div>
           </div>
         )}
+
+        {/* ── Modal Import Supplier dari Excel ── */}
+        <ImportSupplierModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImported={() => loadSupplier(1)}
+        />
 
         {/* ── Modal Konfirmasi Hapus ── */}
         {deleteConfirmId !== null && (

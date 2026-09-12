@@ -13,6 +13,7 @@ import {
   XMarkIcon,
 } from '@/components/Icons';
 import { showSuccess, showError } from '@/lib/toast';
+import ImportDaftarKendaraanModal from '@/components/ImportDaftarKendaraanModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -67,6 +68,7 @@ export default function DaftarKendaraanPage() {
   });
 
   const [showModal, setShowModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingItem, setEditingItem] = useState<DaftarKendaraan | null>(null);
   const [formData, setFormData] = useState({ merk: '', tipe: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -200,19 +202,30 @@ export default function DaftarKendaraanPage() {
               <h1 className="text-2xl font-bold text-gray-900">Daftar Kendaraan</h1>
               <p className="text-gray-600">Kelola data master kendaraan bengkel.</p>
             </div>
-            {canCreate && (
-              <button
-                onClick={() => {
-                  setEditingItem(null);
-                  setFormData({ merk: '', tipe: '' });
-                  setShowModal(true);
-                }}
-                className="btn-primary flex items-center"
-              >
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Kendaraan
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
+                </button>
+              )}
+              {canCreate && (
+                <button
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormData({ merk: '', tipe: '' });
+                    setShowModal(true);
+                  }}
+                  className="btn-primary flex items-center"
+                >
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Tambah Kendaraan
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Search & Filter */}
@@ -492,6 +505,13 @@ export default function DaftarKendaraanPage() {
             </div>
           </div>
         )}
+
+        {/* ── Modal Import Daftar Kendaraan dari Excel ── */}
+        <ImportDaftarKendaraanModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImported={() => loadData(1)}
+        />
 
         {/* ── Modal Konfirmasi Hapus ── */}
         {deleteConfirmId !== null && (

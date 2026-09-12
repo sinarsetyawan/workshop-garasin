@@ -19,7 +19,7 @@ export default function SupplierSearchSelect({
   onChange,
   selectedLabel,
   disabled = false,
-  placeholder = 'Cari nama supplier…',
+  placeholder = 'Cari nama atau kode supplier…',
 }: SupplierSearchSelectProps) {
   const [searchInput, setSearchInput] = useState('');
   const [options, setOptions] = useState<SupplierRef[]>([]);
@@ -127,6 +127,9 @@ export default function SupplierSearchSelect({
                   onClick={() => handleSelect(s)}
                   className="w-full text-left px-3 py-2.5 hover:bg-blue-50 transition-colors border-b border-gray-50 last:border-0 text-sm text-gray-900"
                 >
+                  {s.kodeSupplier && (
+                    <span className="font-mono text-xs text-gray-500 mr-2">{s.kodeSupplier}</span>
+                  )}
                   {s.namaSupplier}
                 </button>
               ))

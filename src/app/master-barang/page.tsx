@@ -16,6 +16,7 @@ import Pagination from '@/components/ui/Pagination';
 import FormField from '@/components/ui/FormField';
 import PrintLabelModal from '@/components/barang/PrintLabelModal';
 import StokCabangModal from '@/components/barang/StokCabangModal';
+import ImportBarangModal from '@/components/barang/ImportBarangModal';
 import type { PaginationInfo } from '@/types/api';
 import type { Barang, Satuan, Kategori, SupplierRef as Supplier } from '@/types/barang';
 import {
@@ -79,6 +80,7 @@ export default function MasterBarangPage() {
 
   const [printItems, setPrintItems] = useState<Barang[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [stokCabangItem, setStokCabangItem] = useState<Barang | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
@@ -443,6 +445,15 @@ export default function MasterBarangPage() {
               >
                 {isExporting ? 'Mengekspor...' : 'Export Excel'}
               </button>
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
+                </button>
+              )}
               {canCreate && (
                 <button
                   onClick={() => {
@@ -968,6 +979,14 @@ export default function MasterBarangPage() {
           open={showPrintModal}
           onClose={() => setShowPrintModal(false)}
           items={printItems}
+        />
+
+        {/* ── Modal Import Barang dari Excel ── */}
+        <ImportBarangModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          satuanList={satuanList}
+          onImported={() => loadBarang(1)}
         />
 
         {/* ── Modal Kelola Stok per Cabang ── */}

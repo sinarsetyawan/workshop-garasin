@@ -13,6 +13,7 @@ import {
   XMarkIcon,
 } from '@/components/Icons';
 import { showSuccess, showError } from '@/lib/toast';
+import ImportKategoriBarangModal from '@/components/ImportKategoriBarangModal';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,7 @@ export default function KategoriBarangPage() {
   });
 
   const [showModal, setShowModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
   const [editingItem, setEditingItem] = useState<KategoriBarang | null>(null);
   const [formData, setFormData] = useState({ nama: '', status: '1' });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -212,19 +214,30 @@ export default function KategoriBarangPage() {
               <h1 className="text-2xl font-bold text-gray-900">Kategori Barang</h1>
               <p className="text-gray-600">Kelola data kategori barang bengkel.</p>
             </div>
-            {canCreate && (
-              <button
-                onClick={() => {
-                  setEditingItem(null);
-                  setFormData({ nama: '', status: '1' });
-                  setShowModal(true);
-                }}
-                className="btn-primary flex items-center"
-              >
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Tambah Kategori
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {canCreate && (
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(true)}
+                  className="btn-secondary flex items-center"
+                >
+                  Import Excel
+                </button>
+              )}
+              {canCreate && (
+                <button
+                  onClick={() => {
+                    setEditingItem(null);
+                    setFormData({ nama: '', status: '1' });
+                    setShowModal(true);
+                  }}
+                  className="btn-primary flex items-center"
+                >
+                  <PlusIcon className="h-5 w-5 mr-2" />
+                  Tambah Kategori
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Search & Filter */}
@@ -497,6 +510,13 @@ export default function KategoriBarangPage() {
             </div>
           </div>
         )}
+
+        {/* ── Modal Import Kategori Barang dari Excel ── */}
+        <ImportKategoriBarangModal
+          open={showImportModal}
+          onClose={() => setShowImportModal(false)}
+          onImported={() => loadData(1)}
+        />
 
         {/* ── Modal Konfirmasi Hapus ── */}
         {deleteConfirmId !== null && (

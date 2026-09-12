@@ -14,6 +14,8 @@ export interface Kategori {
 export interface SupplierRef {
   id: number;
   namaSupplier: string;
+  // Kode unik per perusahaan: 2 digit nomor cabang + 3 digit sequence (mis. "01001").
+  kodeSupplier?: string | null;
 }
 
 export interface Barang {
@@ -51,4 +53,44 @@ export interface Barang {
   aktifDiCabangIni?: boolean;
   createdAt: string;
   updatedAt: string | null;
+}
+
+// ─── Impor massal barang (POST /barang/bulk) ────────────────────────────────
+
+/**
+ * Satu baris payload impor. Kategori/Satuan/Supplier sudah di-resolve jadi ID di
+ * sisi klien; stok selalu 0 dan kodeBarang dibuat backend.
+ */
+export interface ImportBarangItem {
+  rowNumber: number;
+  namaBarang: string;
+  kategoriId: number;
+  satuanId: number;
+  hargaBeli: number;
+  hargaJual: number;
+  supplierId?: number;
+  deskripsi?: string;
+  intervalKm?: number;
+  intervalBulan?: number;
+  isReminder?: boolean;
+  barcodes?: string[];
+  stok?: number;
+  stokMinimum?: number;
+  lokasiRak?: string;
+}
+
+/** Hasil satu baris impor. kodeBarang kosong bila baris gagal. */
+export interface ImportBarangRowResult {
+  rowNumber: number;
+  success: boolean;
+  kodeBarang?: string | null;
+  namaBarang: string;
+  message: string;
+}
+
+export interface ImportBarangResult {
+  totalRows: number;
+  successCount: number;
+  failedCount: number;
+  results: ImportBarangRowResult[];
 }
